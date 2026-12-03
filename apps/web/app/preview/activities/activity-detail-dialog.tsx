@@ -1,12 +1,47 @@
 'use client';
 
-import { DUTY_TYPE_LABELS, toBeijingParts, toBeijingPicker } from '@artzoo/domain';
-import { type CSSProperties, useId, useRef } from 'react';
-import type { PreviewActivity } from './activities-preview-data';
+import { DUTY_TYPE_LABELS, beijingDateKey, toBeijingParts, toBeijingPicker } from '@artzoo/domain';
+import { ConfigProvider } from 'antd';
+import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import OperationMenu from '../../../components/operation-menu';
+import { artzooTheme } from '../../../components/providers';
+import homeStyles from '../home/home-preview.module.css';
+import controlStyles from '../preview-icon-controls.module.css';
+import { formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
+import PreviewActivityAttendance from './preview-activity-attendance';
+import PreviewActivityManagement, {
+  previewManagementAvailability,
+  type PreviewManagementConfirmation
+} from './preview-activity-management';
+import PreviewActivityParticipation from './preview-activity-participation';
+import { usePreviewActivityRegistration } from './preview-activity-registrations';
+import PreviewActivityStatusTag from './preview-activity-status-tag';
+import PreviewActivityTypeTag from './preview-activity-type-tag';
+
+const activityMenuItems = [
+  { key: 'moderate', label: '违规删除', danger: true, disabled: true, className: styles.moderationMenuItem }
+];
 
 function clockTime(instant: string) {
   return toBeijingPicker(instant).slice(11);
+}
+
+function isBackdropPointer({ currentTarget, target, clientX, clientY }: PointerEvent<HTMLDialogElement>) {
+  if (!(target instanceof Element) || target.closest('dialog') !== currentTarget) return false;
+  const { top, right, bottom, left } = currentTarget.getBoundingClientRect();
+  return clientX < left || clientX >= right || clientY < top || clientY >= bottom;
+}
+
+function boundedScrollTop(pane: HTMLElement) {
+  return Math.max(0, Math.min(pane.scrollTop, pane.scrollHeight - pane.clientHeight));
+}
+
+function syncCoverBackdrop(cover: HTMLElement, rawTop: number, top: number) {
+  cover.style.translate = top ? `0 ${-top}px` : '';
+  const extension = rawTop < 0 ? `${-rawTop}px` : '';
+  if (cover.style.getPropertyValue('--detail-cover-extension') !== extension)
+    cover.style.setProperty('--detail-cover-extension', extension);
 }
 
 function ActivityDateTime({ instant }: { instant: string }) {
@@ -22,129 +57,349 @@ function ActivityDateTime({ instant }: { instant: string }) {
   );
 }
 
-export default function ActivityDetailDialog({ activity }: { activity: PreviewActivity }) {
+export default function ActivityDetailDialog({
+  activity,
+  triggerClassName,
+  onEdit
+}: {
+  activity: PreviewActivity;
+  triggerClassName?: string;
+  onEdit?(activity: PreviewActivity): void;
+}) {
   const titleId = useId();
+  const agendaTitleId = titleId + '-agenda';
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const scrollPaneRef = useRef<HTMLDivElement>(null);
+  const scrollbarRef = useRef<HTMLDivElement>(null);
+  const agendaRef = useRef<HTMLOListElement>(null);
+  const managementRef = useRef<HTMLDialogElement>(null);
+  const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
+  const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
+  const [dialogSession, setDialogSession] = useState({ open: false, id: 0 });
+  useLayoutEffect(() => {
+    if (!dialogSession.open) return;
+    const pane = scrollPaneRef.current;
+    const cover = coverRef.current;
+    const header = headerRef.current;
+    const scrollbar = scrollbarRef.current;
+    const content = pane?.firstElementChild;
+    const scrollbarContent = scrollbar?.firstElementChild;
+    if (!pane || !cover || !header || !scrollbar || !content || !(scrollbarContent instanceof HTMLElement))
+      return;
+
+    const updateScrollRange = () => {
+      cover.style.setProperty('--detail-cover-height', `${header.getBoundingClientRect().height}px`);
+      syncCoverBackdrop(cover, pane.scrollTop, boundedScrollTop(pane));
+      // Give the overlaid native bar the same scroll range without reserving a gutter in the content.
+      const range = pane.scrollHeight - pane.clientHeight;
+      scrollbar.hidden = range <= 0;
+      if (range <= 0) return;
+      scrollbarContent.style.height = `${scrollbar.clientHeight + range}px`;
+      scrollbar.scrollTop = boundedScrollTop(pane);
+    };
+
+    updateScrollRange();
+    const observer = new ResizeObserver(updateScrollRange);
+    observer.observe(pane);
+    observer.observe(content);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [dialogSession.open]);
   const start = Date.parse(activity.startsAt);
   const endsAt = new Date(start + activity.durationMinutes * 60_000).toISOString();
+  const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
+  const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
+  const detailLabel = `活动详情：${activity.title}${period ? `，${period}` : ''}`;
   const artworkStyle = activity.artwork
     ? ({ '--detail-artwork': `url("${activity.artwork}")` } as CSSProperties)
     : undefined;
+  const { registeredCount } = usePreviewActivityRegistration(activity);
+  const available = previewManagementAvailability(activity, registeredCount);
+  const manageHere = Boolean(onEdit && activity.owned && !activity.canceled);
+  const managementItems = manageHere
+    ? [
+        ...(activity.mode === 'SERIES' && !activity.confirmed
+          ? activity.period.number === 1
+            ? [{ key: 'confirm', label: '确认成团', disabled: !available.confirm }]
+            : []
+          : [
+              {
+                key: 'edit',
+                label: '编辑活动',
+                disabled: !available.edit
+              },
+              ...(available.continue ? [{ key: 'continue', label: '继续举行' }] : []),
+              {
+                key: 'cancel',
+                label: activity.mode === 'SERIES' ? '取消本期' : '取消活动',
+                disabled: !available.cancel,
+                danger: true,
+                className: styles.moderationMenuItem
+              }
+            ])
+      ]
+    : [];
+  const menuKey = [
+    dialogSession.id,
+    ...managementItems.map(({ key, disabled }) => key + Boolean(disabled))
+  ].join(':');
+
+  function openManagement(key: string) {
+    if (key === 'edit' && available.edit) {
+      dialogRef.current?.close();
+      onEdit?.(activity);
+    } else if ((key === 'cancel' || key === 'confirm' || key === 'continue') && available[key]) {
+      setManagement(key);
+      managementRef.current?.showModal();
+    }
+  }
 
   return (
     <>
       <button
-        className={styles.trigger}
+        className={triggerClassName ? styles.trigger + ' ' + triggerClassName : styles.trigger}
         type="button"
         aria-haspopup="dialog"
-        aria-label={'活动详情：' + activity.title}
+        aria-label={detailLabel}
         onClick={() => {
           const dialog = dialogRef.current;
           if (!dialog) return;
           dialog.showModal();
-          dialog.scrollTop = 0;
+          if (scrollPaneRef.current) scrollPaneRef.current.scrollTop = 0;
+          if (agendaRef.current) agendaRef.current.scrollTop = 0;
+          setDialogSession(({ id }) => ({ open: true, id: id + 1 }));
         }}
       >
         活动详情
       </button>
-      <dialog className={styles.dialog} ref={dialogRef} aria-labelledby={titleId}>
-        <form method="dialog" className={styles.toolbar}>
-          <button className={styles.close} type="submit" aria-label="关闭活动详情" autoFocus />
-        </form>
-        <header className={styles.header} style={artworkStyle}>
-          <div className={styles.heading}>
-            <p className={styles.type}>单次任务</p>
-            <h2 id={titleId}>{activity.title}</h2>
-          </div>
-        </header>
-        <div className={styles.body}>
-          <div className={styles.info}>
-            <section className={styles.section}>
-              <h3>基本信息</h3>
-              <dl className={styles.facts}>
-                <div>
-                  <dt>{activity.dutyType ? '具体副本' : '活动地点'}</dt>
-                  <dd>{activity.location}</dd>
-                </div>
-                {activity.dutyType && (
-                  <div>
-                    <dt>副本类型</dt>
-                    <dd>{DUTY_TYPE_LABELS[activity.dutyType]}</dd>
-                  </div>
+      <dialog
+        className={styles.dialog}
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        closedby="any"
+        onClose={(event) => {
+          if (!event.currentTarget.open) setDialogSession(({ id }) => ({ open: false, id }));
+        }}
+        onPointerDown={(event) => {
+          backdropPress.current =
+            event.isPrimary && event.button === 0 && isBackdropPointer(event)
+              ? { pointerId: event.pointerId, released: false }
+              : null;
+        }}
+        onPointerUp={(event) => {
+          // Touch hit testing can move the synthesized click inside the panel after an outside tap.
+          backdropPress.current =
+            backdropPress.current?.pointerId === event.pointerId && isBackdropPointer(event)
+              ? { pointerId: event.pointerId, released: true }
+              : null;
+        }}
+        onPointerCancel={() => {
+          backdropPress.current = null;
+        }}
+        onClick={(event) => {
+          const shouldClose = backdropPress.current?.released;
+          backdropPress.current = null;
+          if (shouldClose && event.currentTarget.open) event.currentTarget.close();
+        }}
+      >
+        <div className={styles.coverBackdrop} ref={coverRef} style={artworkStyle} aria-hidden="true" />
+        <div
+          className={styles.scrollPane}
+          ref={scrollPaneRef}
+          role="region"
+          aria-label="活动详情内容"
+          tabIndex={0}
+          onScroll={(event) => {
+            const pane = event.currentTarget;
+            const scrollbar = scrollbarRef.current;
+            const top = boundedScrollTop(pane);
+            if (coverRef.current) syncCoverBackdrop(coverRef.current, pane.scrollTop, top);
+            if (scrollbar && Math.abs(scrollbar.scrollTop - top) > 0.5) scrollbar.scrollTop = top;
+          }}
+        >
+          <div>
+            <form method="dialog" className={styles.toolbar}>
+              <div className={`${styles.controls} ${controlStyles.menu}`}>
+                {dialogSession.open && (
+                  <ConfigProvider
+                    key={menuKey}
+                    theme={artzooTheme}
+                    button={{ autoInsertSpace: false }}
+                    getPopupContainer={() => dialogRef.current ?? document.body}
+                  >
+                    <OperationMenu
+                      label="活动操作"
+                      items={[...managementItems, ...activityMenuItems]}
+                      compositeKeyboard
+                      autoAdjustOverflow={false}
+                      onAction={openManagement}
+                    />
+                  </ConfigProvider>
                 )}
-                <div>
-                  <dt>{activity.dutyType ? '队伍构成' : '人数上限'}</dt>
-                  <dd>
-                    {activity.capacity} 人{activity.dutyType ? '小队' : ''}
-                  </dd>
+                <button
+                  className={`${styles.close} ${controlStyles.close}`}
+                  type="submit"
+                  aria-label="关闭活动详情"
+                  autoFocus
+                >
+                  <span className={controlStyles.closeIcon} aria-hidden="true" />
+                </button>
+              </div>
+            </form>
+            <header
+              className={styles.header}
+              ref={headerRef}
+              data-has-artwork={activity.artwork ? '' : undefined}
+            >
+              <div className={styles.heading}>
+                <div className={styles.headingTags}>
+                  <PreviewActivityTypeTag mode={activity.mode} scene={activity.scene} />
+                  <PreviewActivityStatusTag activity={activity} registeredCount={registeredCount} />
                 </div>
-              </dl>
-            </section>
-            <section className={styles.section}>
-              <h3>
-                时间信息 <span>北京时间</span>
-              </h3>
-              <dl className={styles.facts}>
-                <div>
-                  <dt>开始时间</dt>
-                  <dd>
-                    <ActivityDateTime instant={activity.startsAt} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>结束时间</dt>
-                  <dd>
-                    <ActivityDateTime instant={endsAt} />
-                  </dd>
-                </div>
-                <div>
-                  <dt>报名截止时间</dt>
-                  <dd>
-                    <ActivityDateTime instant={activity.registrationClosesAt} />
-                  </dd>
-                </div>
-              </dl>
-            </section>
-            <section className={styles.section}>
-              <h3>活动安排</h3>
-              <ol className={styles.agenda} role="list">
-                {activity.agenda.map(({ minutesAfterStart, description }) => {
-                  const instant = new Date(start + minutesAfterStart * 60_000).toISOString();
-                  return (
-                    <li key={minutesAfterStart}>
-                      <time dateTime={instant}>{clockTime(instant)}</time>
-                      <span>{description}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-            <section className={styles.section}>
-              <h3>参与要求</h3>
-              <p>{activity.requirements}</p>
-            </section>
-          </div>
-          <section className={styles.participation}>
-            <h3>活动参与</h3>
-            <p className={styles.count}>
-              <strong>
-                {activity.registeredCount} / {activity.capacity}
-              </strong>{' '}
-              <span>人已报名</span>
-            </p>
-            <div className={styles.seats} aria-hidden="true">
-              {Array.from({ length: activity.capacity }, (_, index) => (
-                <span
-                  key={index}
-                  className={index < activity.registeredCount ? styles.filledSeat : styles.emptySeat}
-                />
-              ))}
+                <h2 id={titleId}>{activity.title}</h2>
+              </div>
+            </header>
+            <div className={styles.body}>
+              <div className={styles.info}>
+                <section className={styles.section}>
+                  <h3>基本信息</h3>
+                  <dl className={styles.facts}>
+                    <div>
+                      <dt>
+                        {activity.scene === 'OFFLINE' ? '集合地点' : dutyType ? '具体副本' : '活动地点'}
+                      </dt>
+                      <dd>{activity.location}</dd>
+                    </div>
+                    {dutyType && (
+                      <div>
+                        <dt>副本类型</dt>
+                        <dd>{DUTY_TYPE_LABELS[dutyType]}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>{dutyType ? '队伍构成' : '人数上限'}</dt>
+                      <dd>
+                        {activity.capacity === null ? '不限人数' : `${activity.capacity} 人`}
+                        {dutyType && (activity.capacity === 24 ? '团队' : '小队')}
+                      </dd>
+                    </div>
+                    {activity.scene === 'OFFLINE' && activity.meetingInstructions && (
+                      <div className={styles.meetingInstructions}>
+                        <dt>集合说明</dt>
+                        <dd>{activity.meetingInstructions}</dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+                <section className={styles.section}>
+                  <h3>
+                    时间信息 <span>北京时间</span>
+                  </h3>
+                  <dl className={styles.facts}>
+                    <div>
+                      <dt>开始时间</dt>
+                      <dd>
+                        <ActivityDateTime instant={activity.startsAt} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>结束时间</dt>
+                      <dd>
+                        <ActivityDateTime instant={endsAt} />
+                      </dd>
+                    </div>
+                    {activity.registrationClosesAt && (
+                      <div>
+                        <dt>{activity.mode === 'SERIES' ? '首期报名截止时间' : '报名截止时间'}</dt>
+                        <dd>
+                          <ActivityDateTime instant={activity.registrationClosesAt} />
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </section>
+                {period && (
+                  <section className={styles.section}>
+                    <h3>期次</h3>
+                    <p>{period}</p>
+                  </section>
+                )}
+                <section className={styles.section}>
+                  <h3 id={agendaTitleId}>活动安排</h3>
+                  <ol
+                    className={styles.agenda + ' ' + homeStyles.previewScrollbar}
+                    ref={agendaRef}
+                    role="list"
+                    aria-labelledby={agendaTitleId}
+                    tabIndex={0}
+                  >
+                    {activity.agenda.map(({ minutesAfterStart, description }, index) => {
+                      const instant = new Date(start + minutesAfterStart * 60_000).toISOString();
+                      const date = toBeijingParts(instant);
+                      return (
+                        <li key={`${minutesAfterStart}:${index}`}>
+                          <time dateTime={instant}>
+                            {beijingDateKey(instant) !== beijingDateKey(activity.startsAt) && (
+                              <span className={styles.agendaDate}>
+                                {date.month}/{date.day}
+                              </span>
+                            )}
+                            {clockTime(instant)}
+                          </time>
+                          <span>{description}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </section>
+                <section className={styles.section}>
+                  <h3>参与要求</h3>
+                  <p>{activity.requirements}</p>
+                </section>
+              </div>
+              <div className={styles.participationColumn}>
+                <PreviewActivityParticipation activity={activity} />
+                {activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
+                  <PreviewActivityAttendance activity={activity} />
+                )}
+              </div>
             </div>
-            <button className={styles.register} type="button" disabled>
-              报名参加活动
-            </button>
-          </section>
+          </div>
         </div>
+        <div
+          className={styles.detailScrollbar + ' ' + homeStyles.previewScrollbar}
+          ref={scrollbarRef}
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          onScroll={(event) => {
+            const pane = scrollPaneRef.current;
+            const top = event.currentTarget.scrollTop;
+            if (pane && !event.currentTarget.hidden && Math.abs(boundedScrollTop(pane) - top) > 0.5)
+              pane.scrollTop = top;
+          }}
+        >
+          <div />
+        </div>
+        {Boolean(onEdit && activity.owned) && (
+          <PreviewActivityManagement
+            activity={activity}
+            action={management}
+            dialogRef={managementRef}
+            onClose={() => {
+              setManagement(null);
+              requestAnimationFrame(() => {
+                if (dialogRef.current?.open) {
+                  dialogRef.current
+                    .querySelector<HTMLButtonElement>('.operation-menu-trigger')
+                    ?.focus({ preventScroll: true });
+                }
+              });
+            }}
+          />
+        )}
       </dialog>
     </>
   );

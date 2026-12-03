@@ -20,21 +20,21 @@
 .dialog {
   --detail-inset: clamp(1rem, 3.25vw, 2rem);
   --detail-clip-top: 1px;
-  --detail-close-inset: clamp(0.5rem, 1vw, 0.75rem);
+  --detail-control-inset: clamp(0.5rem, 1vw, 0.75rem);
+  --detail-fade: clamp(8.75rem, 20vw, 12rem);
   --detail-muted: color-mix(in oklab, var(--ink) 75%, var(--activities-paper));
+  --preview-scroll-height: calc(100dvh - 2rem);
 
   box-sizing: border-box;
   inline-size: min(56rem, calc(100% - 2rem));
   max-inline-size: none;
-  max-block-size: calc(100% - 2rem);
+  max-block-size: var(--preview-scroll-height);
   padding: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--photo) transparent;
+  overflow: clip;
   border: 0;
   /* Clip the top-edge seam without moving the cover or the scroll area. */
   clip-path: inset(var(--detail-clip-top) 0 0 round var(--card-radius));
-  background: transparent;
+  background: var(--activities-paper);
   color: var(--ink);
   font-family: inherit;
   font-size: 0.9375rem;
@@ -42,8 +42,48 @@
   container-type: inline-size;
 }
 
-.dialog:modal {
+.scrollPane {
+  position: relative;
+  max-block-size: var(--preview-scroll-height);
+  overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.scrollPane::-webkit-scrollbar {
+  display: none;
+}
+
+.scrollPane:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.detailScrollbar {
+  --detail-scrollbar-top: 3.75rem;
+  --detail-scrollbar-bottom: 0.875rem;
+  --detail-scrollbar-space: calc(100% - var(--detail-scrollbar-top) - var(--detail-scrollbar-bottom));
+
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(var(--detail-scrollbar-top) + var(--detail-scrollbar-space) / 4);
+  inset-inline-end: 0.25rem;
+  inline-size: 0.75rem;
+  block-size: max(0px, calc(var(--detail-scrollbar-space) / 2));
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+
+.detailScrollbar > div {
+  inline-size: 1px;
+}
+
+@supports selector(::-webkit-scrollbar-button) {
+  @media not (forced-colors: active) {
+    div.detailScrollbar::-webkit-scrollbar-track {
+      margin-block: 0;
+    }
+  }
 }
 
 .dialog::backdrop {
@@ -56,9 +96,11 @@
   margin: 0;
 }
 
-.header {
-  --detail-fade: clamp(8.75rem, 20vw, 12rem);
-
+.coverBackdrop {
+  position: absolute;
+  inset: 0 0 auto;
+  block-size: calc(var(--detail-cover-height, var(--detail-fade)) + var(--detail-cover-extension, 0px));
+  pointer-events: none;
   background-color: var(--cover);
   background-image:
     linear-gradient(to bottom, transparent, var(--activities-paper)), var(--detail-artwork, none);
@@ -78,6 +120,11 @@
 }
 
 .toolbar {
+  --preview-control-size: 2.25rem;
+  --preview-control-color: var(--cream);
+  --preview-control-active-color: var(--highlight);
+  --preview-control-shadow: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 1px 2px var(--ink));
+
   position: sticky;
   z-index: 1;
   inset-block-start: 0;
@@ -85,45 +132,33 @@
   align-items: start;
   justify-content: end;
   block-size: 0;
-  padding-inline-end: var(--detail-close-inset);
+  padding-inline-end: var(--detail-control-inset);
   pointer-events: none;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-block-start: calc(var(--detail-clip-top) + var(--detail-control-inset));
 }
 
 .close {
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  margin-block-start: calc(var(--detail-clip-top) + var(--detail-close-inset));
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--ink);
-  background: color-mix(in oklab, var(--ink) 85%, transparent);
-  color: var(--cream);
   cursor: pointer;
-  pointer-events: auto;
 }
 
-.close:hover {
-  background: var(--ink);
+.dialog :global(.operation-menu-popup[role='menu']) .moderationMenuItem:global(.ant-btn) {
+  color: color-mix(in srgb, var(--ant-color-error) 78%, var(--artzoo-secondary));
 }
 
-.close:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
-
-.close::before,
-.filledSeat::before {
-  inline-size: 1rem;
-  block-size: 1rem;
-  background: currentColor;
-  content: '';
-}
-
-.close::before {
-  mask: url('/artzoo/albums/close.svg') center / contain no-repeat;
+@media (pointer: coarse) {
+  .toolbar {
+    --preview-control-size: 2.75rem;
+  }
 }
 
 .heading {
@@ -140,12 +175,11 @@
   overflow-wrap: anywhere;
 }
 
-.type {
-  padding: 0.2rem 0.65rem;
-  border-radius: 999px;
-  background: var(--highlight);
-  font-size: 0.8125rem;
-  font-weight: 650;
+.headingTags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .body {
@@ -157,9 +191,14 @@
   background: var(--activities-paper);
 }
 
-.info {
+.info,
+.participationColumn {
   display: grid;
   gap: 1rem;
+}
+
+.participationColumn {
+  min-inline-size: 0;
 }
 
 .section {
@@ -167,6 +206,11 @@
   gap: 0.625rem;
   padding-block-start: 0.625rem;
   border-block-start: 1px solid var(--line);
+}
+
+.header:not([data-has-artwork]) + .body {
+  /* Fill the fractional-pixel seam without moving either section. */
+  box-shadow: 0 -1px 0 var(--activities-paper);
 }
 
 .body h3 {
@@ -188,6 +232,10 @@
   gap: 0.625rem 1rem;
 }
 
+.meetingInstructions {
+  grid-column: 1 / -1;
+}
+
 .facts dt,
 .count span {
   color: var(--detail-muted);
@@ -203,10 +251,22 @@
 }
 
 .agenda {
+  --preview-scroll-height: 14rem;
+
   display: grid;
   gap: 0.35rem;
+  max-block-size: var(--preview-scroll-height);
   padding: 0;
+  padding-inline-end: 0.25rem;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
   list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.agenda:focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: 2px;
 }
 
 .agenda li {
@@ -221,13 +281,18 @@
   font-weight: 650;
 }
 
+.agendaDate {
+  display: block;
+  font-size: 0.75em;
+}
+
 .participation {
   display: grid;
   gap: 0.75rem;
   padding: 1rem;
   border-radius: calc(var(--card-radius) * 0.65);
   background: var(--paper);
-  background: color-mix(in oklab, var(--line) 24%, var(--activities-paper));
+  background: var(--activity-participation-surface);
 }
 
 .count {
@@ -248,28 +313,109 @@
   gap: 0.375rem;
 }
 
-.seats span {
+.teamTabs:global(.ant-tabs) {
+  min-inline-size: 0;
+  color: inherit;
+  font: inherit;
+}
+
+.teamTabs > :global(.ant-tabs-nav) {
+  margin-block-end: 0.5rem;
+}
+
+.teamTabs :global(.ant-tabs-nav-list) {
+  inline-size: 100%;
+}
+
+.teamTabs :global(.ant-tabs-tab) {
+  position: relative;
+  flex: 1;
+  justify-content: center;
+  min-block-size: 2.25rem;
+  padding-block: 0.25rem;
+}
+
+.teamTabs :global(.ant-tabs-ink-bar) {
+  display: none;
+}
+
+.teamTabs :global(.ant-tabs-tab-active)::after {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 30%;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--cover);
+  content: '';
+}
+
+.registrationStatus {
+  font-weight: 600;
+}
+
+.registrationStatus:empty {
+  display: none;
+}
+
+.seatChoice,
+.jobChoices button {
   display: grid;
   place-items: center;
-  min-block-size: 2rem;
+  align-content: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+  border: 1px solid var(--line);
   border-radius: 0.4rem;
-}
-
-.filledSeat {
-  background: var(--line);
-}
-
-.filledSeat::before {
-  mask: url('/artzoo/icons/user-round.svg') center / contain no-repeat;
-}
-
-.emptySeat {
   background: var(--activities-paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+
+.seatChoice {
+  min-block-size: 3.5rem;
+  padding: 0.25rem 0.125rem;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+}
+
+.seatChoice strong {
+  font-size: 0.9375rem;
+}
+
+.seatChoice[data-occupied] {
+  background: var(--line);
   color: var(--detail-muted);
 }
 
-.emptySeat::before {
-  content: '+';
+.seatChoice:not(:disabled),
+.jobChoices button,
+.register:not(:disabled),
+.cancelRegistration {
+  cursor: pointer;
+}
+
+.seatChoice:not(:disabled):hover,
+.jobChoices button:hover,
+.seatChoice[aria-pressed='true'],
+.jobChoices button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--wish);
+}
+
+.seatChoice[data-registered] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--highlight);
+  font-weight: 750;
+}
+
+.seatChoice:focus-visible,
+.jobChoices button:focus-visible,
+.register:focus-visible,
+.cancelRegistration:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .register {
@@ -281,6 +427,158 @@
   color: var(--cream);
   font: inherit;
   font-weight: 650;
+}
+
+.registrationDialog {
+  box-sizing: border-box;
+  inline-size: min(28rem, calc(100% - 2rem));
+  max-inline-size: none;
+  max-block-size: calc(100% - 2rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--card-radius) * 0.65);
+  background: var(--activities-paper);
+  color: var(--ink);
+}
+
+.registrationDialog::backdrop {
+  background: color-mix(in oklab, var(--ink) 45%, transparent);
+}
+
+.registrationForm {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.registrationForm h2 {
+  color: inherit;
+  font-size: 1.25rem;
+}
+
+.managementAgreement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.managementAgreement input {
+  accent-color: var(--cover);
+}
+
+.attendanceList {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0;
+  list-style: none;
+}
+
+.attendanceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  background: var(--activity-participation-surface);
+  overflow-wrap: anywhere;
+}
+
+.attendancePerson {
+  display: grid;
+}
+
+.attendancePerson span {
+  color: var(--detail-muted);
+  font-size: 0.8125rem;
+}
+
+.attendanceAction {
+  min-block-size: 2rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--activities-paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.attendanceAction:hover {
+  background: var(--wish);
+}
+
+.attendanceReason {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.attendanceReason textarea {
+  inline-size: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+:is(.attendanceAction, .attendanceReason textarea):focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: 2px;
+}
+
+.withdrawalNotice {
+  color: var(--detail-muted);
+}
+
+.jobChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.jobChoices button {
+  min-block-size: 3.75rem;
+  padding: 0.375rem 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.registrationActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.5rem;
+  padding-block-start: 0.25rem;
+}
+
+.participation .withdrawRegistration,
+.registrationActions .withdrawRegistration {
+  min-block-size: 2.75rem;
+  border-radius: 999px;
+  box-shadow: none;
+  font-weight: 650;
+}
+
+.cancelRegistration {
+  min-block-size: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.registrationDialog .register:disabled {
+  opacity: 0.5;
 }
 
 @container (width < 36rem) {

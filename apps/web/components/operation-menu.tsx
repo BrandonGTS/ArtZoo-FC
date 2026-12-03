@@ -27,13 +27,15 @@ export default function OperationMenu({
   items,
   onAction,
   disabled = false,
-  compositeKeyboard = false
+  compositeKeyboard = false,
+  autoAdjustOverflow = true
 }: {
   label: string;
   items: OperationMenuItem[];
   onAction(key: string): void;
   disabled?: boolean;
   compositeKeyboard?: boolean;
+  autoAdjustOverflow?: boolean;
 }) {
   const { token } = theme.useToken(),
     id = useId();
@@ -89,6 +91,7 @@ export default function OperationMenu({
         disabled={disabled}
         trigger={touchTrigger ? ['click'] : ['hover', 'click']}
         placement="bottomRight"
+        autoAdjustOverflow={autoAdjustOverflow}
         arrow
         destroyOnHidden={false}
         onOpenChange={(next) => {
