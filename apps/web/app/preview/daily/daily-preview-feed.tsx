@@ -22,6 +22,7 @@ import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import homeStyles from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
+import controlStyles from '../preview-icon-controls.module.css';
 import DailyPreviewComposer from './daily-preview-composer';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
@@ -361,7 +362,7 @@ function ReplyItem({
     >
       <span className={styles.avatar} aria-hidden="true" />
       <div className={styles.replyCopy}>
-        <div className={styles.replyMenu}>
+        <div className={`${styles.replyMenu} ${controlStyles.menu}`}>
           <PreviewManagementMenu
             label={author + '的回复管理操作'}
             onRequestDelete={onRequestDelete}
@@ -530,7 +531,7 @@ function DailyPreviewCard({
         aria-haspopup="dialog"
         onClick={onOpen}
       />
-      <div className={styles.cardMenu}>
+      <div className={`${styles.cardMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
           label={post.author + '的分享管理操作'}
           onRequestDelete={onRequestDelete}
@@ -610,6 +611,7 @@ function DailyPreviewDetail({
   return (
     <PaperModal
       title="分享详情"
+      closeIcon={<span className={controlStyles.closeIcon} aria-hidden="true" />}
       width={840}
       open={open}
       onCancel={onClose}
@@ -623,6 +625,7 @@ function DailyPreviewDetail({
       destroyOnHidden
       className={homeStyles.previewDialog + ' ' + styles.detailDialog}
       classNames={{
+        close: controlStyles.close,
         container: styles.detailFrame,
         header: styles.visuallyHidden,
         body: styles.detailBody
@@ -636,12 +639,11 @@ function DailyPreviewDetail({
         },
         close: {
           insetBlockStart: 'var(--detail-control-top)',
-          insetInlineEnd: 'var(--detail-control-end)',
-          inlineSize: 'var(--detail-control-size)'
+          insetInlineEnd: 'var(--detail-control-end)'
         }
       }}
     >
-      <div className={styles.detailMenu}>
+      <div className={`${styles.detailMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
           label={post.author + '的分享管理操作'}
           onRequestDelete={onRequestDelete}

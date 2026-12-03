@@ -47,11 +47,12 @@
 
 .monthControls {
   display: flex;
+  align-items: center;
   gap: clamp(0.125rem, 0.75vw, 0.625rem);
 }
 
 .monthControls button,
-.eventDay {
+.calendarDay {
   display: inline-grid;
   place-items: center;
   border: 0;
@@ -72,6 +73,34 @@
   aspect-ratio: 1;
   border-block-start: 2px solid currentColor;
   border-inline-end: 2px solid currentColor;
+}
+
+.monthControls .today {
+  inline-size: auto;
+  min-block-size: clamp(2rem, 3.1vw, 2.75rem);
+  padding-inline: 0.375rem;
+  aspect-ratio: auto;
+  border-radius: 0.375rem;
+  color: var(--cover);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+}
+
+@media (width <= 360px) {
+  .calendarHeader {
+    column-gap: 0.25rem;
+  }
+  .monthControls button:not(.today) {
+    inline-size: 1.75rem;
+    min-block-size: 2rem;
+    aspect-ratio: auto;
+  }
+  .monthControls .today {
+    padding-inline: 0.25rem;
+  }
 }
 
 .previous {
@@ -129,7 +158,7 @@
   color: var(--adjacent-weekend-date);
 }
 
-.eventDay {
+.calendarDay {
   position: relative;
   inline-size: min(
     100%,
@@ -155,25 +184,28 @@
   justify-self: center;
 }
 
-.eventDay[aria-pressed='true'] {
+.calendarDay[aria-pressed='true'] {
   background: var(--ink);
   color: var(--cream);
 }
 
 @media (hover: hover) {
-  .monthControls button:hover,
-  .eventDay[aria-pressed='false']:hover {
+  .monthControls button:not(.today):hover,
+  .calendarDay[aria-pressed='false']:hover {
     background: var(--wish);
+  }
+  .monthControls .today:hover {
+    text-decoration: underline;
   }
 }
 
 .monthControls button:focus-visible,
-.eventDay:focus-visible {
+.calendarDay:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
-.eventDay:focus-visible {
+.calendarDay:focus-visible {
   outline-offset: 1px;
 }
 
@@ -188,6 +220,7 @@
 
 .activityCard {
   --activity-card-inset: clamp(0.625rem, 1vw, 1rem);
+  --activity-cover-height: clamp(9.75rem, calc(16vw + 1.125rem), 16rem);
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -197,9 +230,71 @@
   color: var(--cream);
 }
 
+.activityEntry {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 0.375rem;
+  min-block-size: 12rem;
+  padding: 1.25rem 0.5rem;
+  text-align: center;
+}
+
+.activitySlide > .activityEntry {
+  grid-row: 1 / -1;
+}
+
+.activityEntryIcon {
+  inline-size: 1.5rem;
+  aspect-ratio: 1;
+  margin-block-end: 0.5rem;
+  mask: url('/artzoo/icons/calendar-days.svg') center / contain no-repeat;
+  background: var(--line);
+}
+
+.activityEntry time {
+  color: var(--line);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.activityEntry h2 {
+  margin: 0;
+  color: inherit;
+  font-size: clamp(1.375rem, 2.55vw, 1.75rem);
+}
+
+.createActivityButton {
+  min-block-size: 2.75rem;
+  padding: 0.375rem 1.125rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--wish);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.activityEntry > .createActivityButton {
+  margin-block-start: 0.75rem;
+}
+
+.createActivityButton:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+
+@media (hover: hover) {
+  .createActivityButton:hover {
+    background: var(--highlight);
+  }
+}
+
 .activitySlide {
   display: grid;
-  grid-template-rows: minmax(7rem, clamp(9.75rem, calc(16vw + 1.125rem), 16rem)) minmax(min-content, 1fr);
+  grid-template-rows: minmax(7rem, var(--activity-cover-height)) minmax(min-content, 1fr);
   padding-block-end: clamp(0.25rem, 1.4vw, 1.25rem);
 }
 
@@ -210,6 +305,37 @@
   padding: 0.625rem;
   border-radius: calc(var(--card-radius) * 0.65);
   background: var(--cover) center / cover no-repeat;
+}
+
+.activityCover > .detailTrigger:is(:focus-visible, :active) {
+  background-color: var(--wish);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activityCover > .detailTrigger:hover:not(:active) {
+    background-color: color-mix(in srgb, var(--highlight) 76%, var(--cream));
+    box-shadow: 0 0.25rem 0.625rem color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .activityCover > .detailTrigger {
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .activityCover > .detailTrigger:hover:not(:active) {
+      transform: translateY(-2px);
+    }
+  }
+
+  .activityCover > .detailTrigger:active {
+    transform: scale(0.97);
+    transition-duration: 100ms;
+  }
 }
 
 .activitySlide:nth-child(even) .activityCover {
@@ -234,21 +360,23 @@
 }
 
 .activityTitle {
-  display: -webkit-box;
-  overflow: clip;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .schedule {
-  color: var(--highlight);
+  color: var(--activity-card-accent, var(--highlight));
   font-size: clamp(0.875rem, 1.3vw, 1.125rem);
   font-weight: 700;
 }
 
 .activityFacts {
   display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--activity-fact-min-width, 100%)), 1fr));
   gap: clamp(0.5rem, 0.75vw, 0.6875rem);
   font-size: clamp(0.8125rem, 1.15vw, 1rem);
@@ -257,16 +385,32 @@
 .activityFacts li {
   display: grid;
   grid-template-columns: 1.125rem minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   column-gap: 0.5rem;
+}
+
+.activityType {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+}
+
+.statusTag {
+  max-inline-size: 100%;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .activityFacts svg,
 .participantsIcon {
   inline-size: 1.125rem;
   block-size: 1.125rem;
-  margin-block-start: 0.125rem;
-  color: var(--highlight);
+  color: var(--activity-card-accent, var(--highlight));
 }
 
 .participantsIcon {
@@ -291,13 +435,14 @@
   }
 
   .activityCard {
+    --activity-cover-height: clamp(8.5rem, calc(13vw + 0.75rem), 14.25rem);
+
     /* Let the calendar set the shared row height. */
     contain: size;
     grid-template-rows: minmax(0, 1fr);
   }
 
   .activitySlide {
-    grid-template-rows: minmax(7rem, clamp(8.5rem, calc(13vw + 0.75rem), 14.25rem)) minmax(min-content, 1fr);
     padding-block-end: clamp(0.25rem, 0.85vw, 0.875rem);
   }
 
@@ -312,11 +457,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .activitySlide {
-    grid-template-rows: clamp(8.75rem, 38vw, 9.5rem) auto;
+  .activityCard {
+    --activity-cover-height: clamp(8.75rem, 38vw, 9.5rem);
   }
 
-  .activityTitle {
-    min-block-size: 2lh;
+  .activitySlide {
+    grid-template-rows: var(--activity-cover-height) auto;
   }
 }

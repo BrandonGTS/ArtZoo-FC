@@ -17,6 +17,7 @@
   --photo: #9cab96;
   --line: #b9c6ad;
   --card-radius: clamp(1rem, 2.1vw, 1.875rem);
+  --activity-participation-surface: color-mix(in oklab, var(--line) 24%, var(--activities-paper));
 }
 
 .preview {

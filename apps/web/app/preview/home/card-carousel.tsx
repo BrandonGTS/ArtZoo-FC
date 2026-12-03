@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState
 } from 'react';
@@ -17,6 +18,7 @@ type CardCarouselProps = {
   cardName: string;
   slideClassName: string | undefined;
   markerLabels?: readonly string[];
+  initialSlide?: number;
   children: ReactNode;
 };
 
@@ -48,6 +50,7 @@ export default function CardCarousel({
   cardName,
   slideClassName,
   markerLabels,
+  initialSlide = 0,
   children
 }: CardCarouselProps) {
   const keyboardHintId = useId();
@@ -57,7 +60,11 @@ export default function CardCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<MouseDrag | null>(null);
   const [settledSlide, setSettledSlide] = useState<number | null>(null);
-  const [activeMarker, setActiveMarker] = useState(0);
+  const [activeMarker, setActiveMarker] = useState(initialSlide);
+
+  useLayoutEffect(() => {
+    if (trackRef.current && initialSlide > 0) scrollToSlide(trackRef.current, initialSlide, 'instant');
+  }, [initialSlide]);
 
   useEffect(() => {
     const track = trackRef.current;

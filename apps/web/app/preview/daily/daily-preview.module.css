@@ -868,13 +868,13 @@
 .detailDialog {
   --detail-control-top: 0.375rem;
   --detail-control-end: 0.75rem;
-  --detail-control-size: 2rem;
+  --preview-control-size: 2rem;
 }
 
 .detailMenu {
   position: absolute;
   inset-block-start: var(--detail-control-top);
-  inset-inline-end: calc(var(--detail-control-end) + var(--detail-control-size) + 0.375rem);
+  inset-inline-end: calc(var(--detail-control-end) + var(--preview-control-size) + 0.25rem);
   display: flex;
 }
 

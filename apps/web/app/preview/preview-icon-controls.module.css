@@ -1,0 +1,45 @@
+.close,
+:global(.ant-modal) .close,
+.menu :global(.operation-menu-entry .operation-menu-trigger.ant-btn) {
+  inline-size: var(--preview-control-size, 2rem);
+  block-size: var(--preview-control-size, 2rem);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--preview-control-color, var(--ink));
+  filter: var(--preview-control-shadow, drop-shadow(0 0 1px var(--cream)));
+  pointer-events: auto;
+}
+
+.close:is(:hover, :active),
+:global(.ant-modal) .close:is(:hover, :active),
+.menu
+  :global(
+    .operation-menu-entry
+      .operation-menu-trigger.ant-btn:not(:disabled):is(:hover, :active, [aria-expanded='true'])
+  ) {
+  background: transparent;
+  color: var(--preview-control-active-color, var(--artzoo-primary));
+}
+
+.close:focus-visible,
+:global(.ant-modal) .close:focus-visible,
+.menu :global(.operation-menu-entry .operation-menu-trigger.ant-btn:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
+.menu :global(.operation-menu-entry .operation-menu-trigger.ant-btn:disabled) {
+  opacity: 0.45;
+}
+
+.menu :global(.operation-menu-chevron) {
+  border-width: 2px;
+}
+
+.closeIcon {
+  display: block;
+  inline-size: 1rem;
+  block-size: 1rem;
+  background: currentColor;
+  mask: url('/artzoo/albums/close.svg') center / contain no-repeat;
+}
