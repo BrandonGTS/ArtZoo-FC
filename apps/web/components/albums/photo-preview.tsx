@@ -62,7 +62,7 @@ export function AlbumPhotoThumbnail({
     />
   );
 }
-function ToolIcon({ kind }: { kind: 'back' | 'previous' | 'next' | 'plus' | 'minus' }) {
+export function ToolIcon({ kind }: { kind: 'back' | 'previous' | 'next' | 'plus' | 'minus' }) {
   return (
     <svg
       aria-hidden="true"
@@ -89,28 +89,37 @@ function ToolIcon({ kind }: { kind: 'back' | 'previous' | 'next' | 'plus' | 'min
     </svg>
   );
 }
-export function PhotoCanvas({
-  photo,
-  navigation
-}: {
-  photo: Pick<PhotoView, 'previewUrl' | 'description' | 'originalName' | 'width' | 'height' | 'rotation'>;
-  navigation: ReactNode;
-}) {
+type PhotoCanvasImage = Pick<PhotoView, 'description' | 'originalName' | 'rotation'> &
+  (
+    { previewUrl: string; width?: number; height?: number } | { color: string; width: number; height: number }
+  );
+
+export function PhotoCanvas({ photo, navigation }: { photo: PhotoCanvasImage; navigation: ReactNode }) {
   const viewport = useRef<HTMLDivElement>(null),
     drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number } | null>(null);
   const [size, setSize] = useState({ width: 1, height: 1 }),
     [zoom, setZoom] = useState(1),
     [pan, setPan] = useState({ x: 0, y: 0 }),
     [dragging, setDragging] = useState(false);
-  const width = Math.max(1, photo.width),
-    height = Math.max(1, photo.height),
-    sideways = photo.rotation % 180 !== 0;
+  const [loadedSize, setLoadedSize] = useState<{ url: string; width: number; height: number }>();
+  const measured = 'previewUrl' in photo && loadedSize?.url === photo.previewUrl ? loadedSize : undefined;
+  const width = Math.max(1, photo.width ?? measured?.width ?? 1);
+  const height = Math.max(1, photo.height ?? measured?.height ?? 1);
+  const showDimensions = 'previewUrl' in photo && Boolean((photo.width && photo.height) || measured);
+  const sideways = photo.rotation % 180 !== 0;
   const fit = Math.min(
       size.width / (sideways ? height : width),
       size.height / (sideways ? width : height),
       1
     ),
     scale = fit * zoom;
+  const imageStyle = {
+    width: width * scale,
+    height: height * scale,
+    left: `calc(50% + ${pan.x}px)`,
+    top: `calc(50% + ${pan.y}px)`,
+    transform: `translate(-50%, -50%) rotate(${photo.rotation || 0}deg)`
+  };
   function adjust(factor: number) {
     setZoom((value) => Math.max(0.25, Math.min(16 / Math.max(fit, 0.01), value * factor)));
   }
@@ -194,28 +203,46 @@ export function PhotoCanvas({
           setDragging(false);
         }}
       >
-        <Image
-          unoptimized
-          draggable={false}
-          src={photo.previewUrl}
-          alt={photo.description || photo.originalName}
-          width={width}
-          height={height}
-          style={{
-            width: width * scale,
-            height: height * scale,
-            left: `calc(50% + ${pan.x}px)`,
-            top: `calc(50% + ${pan.y}px)`,
-            transform: `translate(-50%, -50%) rotate(${photo.rotation || 0}deg)`
-          }}
-        />
+        {'previewUrl' in photo ? (
+          <Image
+            unoptimized
+            draggable={false}
+            src={photo.previewUrl}
+            alt={photo.description || photo.originalName}
+            width={width}
+            height={height}
+            style={imageStyle}
+            onLoad={
+              photo.width && photo.height
+                ? undefined
+                : ({ currentTarget: image }) => {
+                    if (image.naturalWidth && image.naturalHeight) {
+                      setLoadedSize({
+                        url: photo.previewUrl,
+                        width: image.naturalWidth,
+                        height: image.naturalHeight
+                      });
+                    }
+                  }
+            }
+          />
+        ) : (
+          <span
+            role="img"
+            aria-label={photo.originalName}
+            style={{ ...imageStyle, position: 'absolute', background: photo.color, pointerEvents: 'none' }}
+          />
+        )}
       </div>
       <div className="album-photo-bottom">
         <p className="album-photo-filename" title={photo.originalName}>
-          {photo.originalName}{' '}
-          <span>
-            ({width} × {height})
-          </span>
+          {photo.originalName}
+          {showDimensions ? (
+            <span>
+              {' '}
+              ({width} × {height})
+            </span>
+          ) : null}
         </p>
         <div className="album-photo-toolbar">
           <div className="album-photo-zoom">
