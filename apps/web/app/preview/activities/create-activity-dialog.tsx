@@ -36,6 +36,7 @@ import { artzooTheme } from '../../../components/providers';
 import PaperModal from '../../../components/ui/paper-modal';
 import homeStyles from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
+import PreviewOperationIcon from '../preview-operation-icon';
 import { previewWeekdays, type PreviewActivity } from './activities-preview-data';
 import cardStyles from './activities-preview.module.css';
 import ActivityCardInfo from './activity-card-info';
@@ -777,6 +778,7 @@ export default function CreateActivityDialog({
               <OperationMenu
                 label="活动模板菜单"
                 items={menuItems}
+                icon={<PreviewOperationIcon />}
                 compositeKeyboard
                 onAction={templateAction}
               />

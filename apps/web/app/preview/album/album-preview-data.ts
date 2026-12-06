@@ -1,4 +1,5 @@
 import { ALBUM_VISIBILITY_LABELS, type AlbumVisibility } from '../../../content/album-publicity';
+import { formatPreviewMonthDay } from '../preview-format';
 
 const albumCategories = ['活动', '摄影', '日常', '线下'] as const;
 export const categories = ['全部', ...albumCategories].map((label) => ({ key: label, label }));
@@ -13,7 +14,7 @@ const ratios = [1.5, 0.75, 1, 16 / 9, 2 / 3];
 type AlbumSample = {
   name: string;
   category: (typeof albumCategories)[number];
-  date: string;
+  date: { month: number; day: number };
   count: number;
   color: string;
   creator: string;
@@ -26,7 +27,7 @@ const samples: AlbumSample[] = [
   {
     name: '部队周年合影',
     category: '活动',
-    date: '11月14日',
+    date: { month: 11, day: 14 },
     count: 18,
     color: 'var(--cover)',
     creator: '白榆',
@@ -35,7 +36,7 @@ const samples: AlbumSample[] = [
   {
     name: '海边散步',
     category: '摄影',
-    date: '10月28日',
+    date: { month: 10, day: 28 },
     count: 12,
     color: 'var(--photo)',
     creator: '青柠',
@@ -46,7 +47,7 @@ const samples: AlbumSample[] = [
   {
     name: '零式首通',
     category: '活动',
-    date: '10月20日',
+    date: { month: 10, day: 20 },
     count: 24,
     color: 'var(--line)',
     creator: '雾灯',
@@ -55,7 +56,7 @@ const samples: AlbumSample[] = [
   {
     name: '部队小屋',
     category: '日常',
-    date: '10月05日',
+    date: { month: 10, day: 5 },
     count: 16,
     color: 'color-mix(in srgb, var(--photo) 64%, var(--wish))',
     creator: '椿'
@@ -63,7 +64,7 @@ const samples: AlbumSample[] = [
   {
     name: '秋日桌游聚会',
     category: '线下',
-    date: '09月27日',
+    date: { month: 9, day: 27 },
     count: 15,
     color: 'var(--wish)',
     creator: '南枝'
@@ -71,7 +72,7 @@ const samples: AlbumSample[] = [
   {
     name: '伊修加德的雪夜',
     category: '摄影',
-    date: '09月19日',
+    date: { month: 9, day: 19 },
     count: 22,
     color: 'var(--line)',
     creator: '霜桥',
@@ -80,7 +81,7 @@ const samples: AlbumSample[] = [
   {
     name: '第一次出海钓鱼',
     category: '日常',
-    date: '09月13日',
+    date: { month: 9, day: 13 },
     count: 10,
     color: 'var(--photo)',
     creator: '木舟'
@@ -88,7 +89,7 @@ const samples: AlbumSample[] = [
   {
     name: '藏宝图之夜',
     category: '活动',
-    date: '09月06日',
+    date: { month: 9, day: 6 },
     count: 20,
     color: 'var(--cover)',
     creator: '白榆'
@@ -96,7 +97,7 @@ const samples: AlbumSample[] = [
   {
     name: '周末咖啡小聚',
     category: '线下',
-    date: '08月30日',
+    date: { month: 8, day: 30 },
     count: 8,
     color: 'var(--line)',
     creator: '南枝'
@@ -104,7 +105,7 @@ const samples: AlbumSample[] = [
   {
     name: '拉诺西亚的日出',
     category: '摄影',
-    date: '08月24日',
+    date: { month: 8, day: 24 },
     count: 14,
     color: 'var(--wish)',
     creator: '霜桥'
@@ -112,7 +113,7 @@ const samples: AlbumSample[] = [
   {
     name: '金碟游乐场的一天',
     category: '日常',
-    date: '08月16日',
+    date: { month: 8, day: 16 },
     count: 17,
     color: 'var(--photo)',
     creator: '椿'
@@ -120,7 +121,7 @@ const samples: AlbumSample[] = [
   {
     name: '夏夜坐骑巡游',
     category: '活动',
-    date: '08月09日',
+    date: { month: 8, day: 9 },
     count: 26,
     color: 'var(--line)',
     creator: '雾灯'
@@ -128,7 +129,7 @@ const samples: AlbumSample[] = [
   {
     name: '夏日同城聚餐',
     category: '线下',
-    date: '08月02日',
+    date: { month: 8, day: 2 },
     count: 12,
     color: 'var(--cover)',
     creator: '南枝'
@@ -156,6 +157,7 @@ export function createPreviewAlbums() {
 
     return {
       ...sample,
+      date: formatPreviewMonthDay(sample.date),
       visibility: ALBUM_VISIBILITY_LABELS[visibility],
       uploadPermission: uploadPermissions[uploadMode],
       canUpload: canDelete || uploadMode === 'community',

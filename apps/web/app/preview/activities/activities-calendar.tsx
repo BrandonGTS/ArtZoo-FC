@@ -1,10 +1,16 @@
 'use client';
 
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
-import { type ReactNode, type Ref, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useId, useMemo, useRef, useState } from 'react';
 import CardCarousel from '../home/card-carousel';
 import homeStyles from '../home/home-preview.module.css';
-import { previewActivities, previewWeekdays, type PreviewActivity } from './activities-preview-data';
+import { formatPreviewDateTime } from '../preview-format';
+import {
+  previewToday,
+  previewWeekdays,
+  selectNextPreviewActivity,
+  type PreviewActivity
+} from './activities-preview-data';
 import ActivityCardInfo from './activity-card-info';
 import ActivityDetailDialog from './activity-detail-dialog';
 import styles from './activities-preview.module.css';
@@ -27,9 +33,16 @@ const monthNames = [
   '十二月'
 ];
 
-const nextActivity = previewActivities[0];
-const nextActivityDay = beijingDateKey(nextActivity.startsAt);
-const { year: initialYear, month: initialMonth } = toBeijingParts(nextActivity.startsAt);
+const previewTodayDay = beijingDateKey(previewToday);
+const { year: previewYear, month: previewMonth } = toBeijingParts(previewToday);
+
+function todayCalendar(activities: readonly PreviewActivity[]) {
+  return {
+    month: new Date(Date.UTC(previewYear, previewMonth - 1, 1)),
+    selectedDay: previewTodayDay,
+    focusedActivityId: selectNextPreviewActivity(activities).activity?.id
+  };
+}
 
 function calendarWeeks(month: Date) {
   const mondayOffset = (month.getUTCDay() + 6) % 7;
@@ -58,7 +71,7 @@ function ActivitySlide({
         <ActivityDetailDialog activity={activity} triggerClassName={styles.detailTrigger} onEdit={onEdit} />
       </div>
       <div className={styles.activityDetails}>
-        <ActivityCardInfo activity={activity} showStatus />
+        <ActivityCardInfo activity={activity} heading="h3" showStatus />
       </div>
     </>
   );
@@ -69,7 +82,7 @@ function ActivityEntry({ date, message, onCreate }: { date: ReactNode; message?:
     <div className={styles.activityEntry}>
       <span className={styles.activityEntryIcon} aria-hidden="true" />
       {date}
-      {message && <h2>{message}</h2>}
+      {message && <p>{message}</p>}
       {date && (
         <button
           className={styles.createActivityButton}
@@ -99,29 +112,34 @@ function ActivityCard({
   onCreate(): void;
   onEdit(activity: PreviewActivity): void;
 }) {
+  const headingId = useId();
   const [firstActivity] = items;
   const emptyMessage = day ? '当天暂无活动' : '本月暂无活动';
-  const date = day ? toBeijingParts(`${day}T00:00:00+08:00`) : undefined;
+  const date = day ? formatPreviewDateTime(`${day}T00:00:00+08:00`) : undefined;
   const dateCaption = date ? (
     <time dateTime={day}>
-      {`${date.month} 月 ${date.day} 日 · 周${previewWeekdays[(date.weekday + 6) % 7]}`}
+      {date.date} · 周{date.weekday}
     </time>
   ) : null;
   const createEntry = (
     <ActivityEntry
       date={dateCaption}
-      message={firstActivity ? undefined : emptyMessage}
+      message={date && !firstActivity ? emptyMessage : undefined}
       onCreate={onCreate}
     />
   );
   return (
     <div className={styles.activityCard} ref={cardRef}>
+      <h2 className={styles.activityCardHeading} id={headingId}>
+        {date ? `${date.date} · 当天活动` : emptyMessage}
+      </h2>
       <span className={homeStyles.cardAssistiveText} role="status">
         {firstActivity ? `当天共 ${items.length} 场活动，第一场是${firstActivity.title}` : emptyMessage}
       </span>
       {firstActivity ? (
         <CardCarousel
           key={`${day}:${focusedActivityId ?? ''}`}
+          headingId={headingId}
           cardName="当天活动"
           slideClassName={styles.activitySlide}
           initialSlide={Math.max(
@@ -148,14 +166,12 @@ function ActivityCard({
 }
 
 export default function ActivitiesCalendar() {
+  const { activities, saveActivities } = usePreviewActivityPlanning();
   const [{ month, selectedDay, focusedActivityId }, setCalendar] = useState<{
     month: Date;
     selectedDay?: string;
     focusedActivityId?: string;
-  }>({
-    month: new Date(Date.UTC(initialYear, initialMonth - 1, 1)),
-    selectedDay: nextActivityDay
-  });
+  }>(() => todayCalendar(activities));
   const [creation, setCreation] = useState<{
     day: string;
     open: boolean;
@@ -165,7 +181,12 @@ export default function ActivitiesCalendar() {
   }>();
   const calendarCardRef = useRef<HTMLDivElement>(null);
   const editSession = useRef(0);
-  const { activities, saveActivities } = usePreviewActivityPlanning();
+  const restoreDayFocus = useRef(false);
+  const focusSelectedDayButton = useCallback((button: HTMLButtonElement | null) => {
+    if (!button || !restoreDayFocus.current) return;
+    restoreDayFocus.current = false;
+    button.focus();
+  }, []);
   const activitiesByDay = useMemo(() => {
     const grouped = new Map<string, PreviewActivity[]>();
     for (const activity of [...activities].sort(
@@ -180,6 +201,18 @@ export default function ActivitiesCalendar() {
   }, [activities]);
   const monthNumber = month.getUTCMonth();
   const year = month.getUTCFullYear();
+
+  function selectDay(date: Date, key: string) {
+    if (date.getUTCMonth() === monthNumber) {
+      setCalendar({ month, selectedDay: key });
+      return;
+    }
+    restoreDayFocus.current = true;
+    setCalendar({
+      month: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)),
+      selectedDay: key
+    });
+  }
 
   function navigateMonth(offset: number) {
     setCalendar((current) => {
@@ -246,12 +279,7 @@ export default function ActivitiesCalendar() {
   }
 
   function goToToday() {
-    const today = new Date();
-    const { year, month } = toBeijingParts(today);
-    setCalendar({
-      month: new Date(Date.UTC(year, month - 1, 1)),
-      selectedDay: beijingDateKey(today)
-    });
+    setCalendar(todayCalendar(activities));
   }
 
   return (
@@ -288,28 +316,25 @@ export default function ActivitiesCalendar() {
               <tr key={weekIndex}>
                 {week.map((date) => {
                   const key = date.toISOString().slice(0, 10);
-                  const isCurrentMonth = date.getUTCMonth() === monthNumber;
-                  const dayActivities = isCurrentMonth ? activitiesByDay.get(key) : undefined;
                   const day = date.getUTCDate();
+                  const dayMonth = date.getUTCMonth();
+                  const dayActivities = activitiesByDay.get(key);
+                  const isSelected = selectedDay === key;
                   return (
-                    <td key={key}>
-                      {isCurrentMonth ? (
-                        <button
-                          className={
-                            dayActivities ? `${styles.calendarDay} ${styles.eventDay}` : styles.calendarDay
-                          }
-                          type="button"
-                          aria-label={`${monthNumber + 1}月${day}日，${dayActivities?.map(({ title }) => title).join('、') ?? '无活动'}`}
-                          aria-pressed={selectedDay === key}
-                          onClick={() => setCalendar({ month, selectedDay: key })}
-                        >
-                          {day}
-                        </button>
-                      ) : (
-                        <time className={styles.adjacentDay} dateTime={key}>
-                          {day}
-                        </time>
-                      )}
+                    <td className={dayMonth !== monthNumber ? styles.adjacentDay : undefined} key={key}>
+                      <button
+                        ref={isSelected ? focusSelectedDayButton : undefined}
+                        className={
+                          dayActivities ? `${styles.calendarDay} ${styles.eventDay}` : styles.calendarDay
+                        }
+                        type="button"
+                        aria-label={`${dayMonth + 1}月${day}日，${dayActivities?.map(({ title }) => title).join('、') ?? '无活动'}`}
+                        aria-current={key === previewTodayDay ? 'date' : undefined}
+                        aria-pressed={isSelected}
+                        onClick={() => selectDay(date, key)}
+                      >
+                        {day}
+                      </button>
                     </td>
                   );
                 })}
@@ -317,7 +342,10 @@ export default function ActivitiesCalendar() {
             ))}
           </tbody>
         </table>
-        <p className={styles.legend}>当天有活动</p>
+        <ul className={styles.legend} role="list" aria-label="日历图例">
+          <li className={styles.legendEvent}>当天有活动</li>
+          <li className={styles.legendToday}>今天</li>
+        </ul>
       </section>
       <ActivityCard
         day={selectedDay}

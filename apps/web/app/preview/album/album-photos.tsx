@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useState, type RefObject } from 'react';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
 import controlStyles from '../preview-icon-controls.module.css';
+import PreviewOperationIcon from '../preview-operation-icon';
 import AlbumPhotoViewer from './album-photo-viewer';
 import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
 import styles from './album-preview.module.css';
@@ -88,6 +89,7 @@ export default function AlbumPhotos({
                   <OperationMenu
                     label={`${name}的管理操作`}
                     items={items}
+                    icon={<PreviewOperationIcon />}
                     compositeKeyboard
                     onAction={(action) => {
                       if (action === 'cover') onSetCover(photo.id);

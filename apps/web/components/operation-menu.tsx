@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Button, Dropdown, theme } from 'antd';
 import './operation-menu.css';
 
@@ -26,6 +26,7 @@ export default function OperationMenu({
   label,
   items,
   onAction,
+  icon = <span className="operation-menu-chevron" aria-hidden="true" />,
   disabled = false,
   compositeKeyboard = false,
   autoAdjustOverflow = true
@@ -33,6 +34,7 @@ export default function OperationMenu({
   label: string;
   items: OperationMenuItem[];
   onAction(key: string): void;
+  icon?: ReactNode;
   disabled?: boolean;
   compositeKeyboard?: boolean;
   autoAdjustOverflow?: boolean;
@@ -203,7 +205,7 @@ export default function OperationMenu({
             }
             if (event.key === 'Escape' || (compositeKeyboard && expanded && event.key === 'Tab')) close();
           }}
-          icon={<span className="operation-menu-chevron" aria-hidden="true" />}
+          icon={icon}
         />
       </Dropdown>
     </span>

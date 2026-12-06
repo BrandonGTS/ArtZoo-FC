@@ -1,12 +1,14 @@
 'use client';
 
-import { DUTY_TYPE_LABELS, beijingDateKey, toBeijingParts, toBeijingPicker } from '@artzoo/domain';
+import { DUTY_TYPE_LABELS, beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import OperationMenu from '../../../components/operation-menu';
 import { artzooTheme } from '../../../components/providers';
 import homeStyles from '../home/home-preview.module.css';
+import { formatPreviewDateTime } from '../preview-format';
 import controlStyles from '../preview-icon-controls.module.css';
+import PreviewOperationIcon from '../preview-operation-icon';
 import { formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 import PreviewActivityAttendance from './preview-activity-attendance';
@@ -22,10 +24,6 @@ import PreviewActivityTypeTag from './preview-activity-type-tag';
 const activityMenuItems = [
   { key: 'moderate', label: '违规删除', danger: true, disabled: true, className: styles.moderationMenuItem }
 ];
-
-function clockTime(instant: string) {
-  return toBeijingPicker(instant).slice(11);
-}
 
 function isBackdropPointer({ currentTarget, target, clientX, clientY }: PointerEvent<HTMLDialogElement>) {
   if (!(target instanceof Element) || target.closest('dialog') !== currentTarget) return false;
@@ -45,14 +43,11 @@ function syncCoverBackdrop(cover: HTMLElement, rawTop: number, top: number) {
 }
 
 function ActivityDateTime({ instant }: { instant: string }) {
-  const { month, day } = toBeijingParts(instant);
+  const { date, time } = formatPreviewDateTime(instant);
 
   return (
     <time dateTime={instant}>
-      <span>
-        {month} 月 {day} 日
-      </span>{' '}
-      <span>{clockTime(instant)}</span>
+      <span>{date}</span> <span>{time}</span>
     </time>
   );
 }
@@ -232,6 +227,7 @@ export default function ActivityDetailDialog({
                     <OperationMenu
                       label="活动操作"
                       items={[...managementItems, ...activityMenuItems]}
+                      icon={<PreviewOperationIcon />}
                       compositeKeyboard
                       autoAdjustOverflow={false}
                       onAction={openManagement}
@@ -337,16 +333,14 @@ export default function ActivityDetailDialog({
                   >
                     {activity.agenda.map(({ minutesAfterStart, description }, index) => {
                       const instant = new Date(start + minutesAfterStart * 60_000).toISOString();
-                      const date = toBeijingParts(instant);
+                      const { date, time } = formatPreviewDateTime(instant);
                       return (
                         <li key={`${minutesAfterStart}:${index}`}>
                           <time dateTime={instant}>
                             {beijingDateKey(instant) !== beijingDateKey(activity.startsAt) && (
-                              <span className={styles.agendaDate}>
-                                {date.month}/{date.day}
-                              </span>
+                              <span className={styles.agendaDate}>{date}</span>
                             )}
-                            {clockTime(instant)}
+                            {time}
                           </time>
                           <span>{description}</span>
                         </li>

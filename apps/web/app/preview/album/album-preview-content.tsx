@@ -58,9 +58,14 @@ export default function AlbumPreviewContent() {
         <ConfigProvider theme={artzooTheme}>
           <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
             <div className={home.hero + ' ' + daily.hero + ' ' + styles.albumHero}>
-              <h1 ref={catalogTitle} tabIndex={-1} className={home.title + ' ' + daily.title} lang="en">
+              {!album && (
+                <h1 ref={catalogTitle} tabIndex={-1} className={home.visuallyHidden}>
+                  公会相册
+                </h1>
+              )}
+              <div className={home.title + ' ' + daily.title} lang="en" aria-hidden="true">
                 Guild <em>Album</em>
-              </h1>
+              </div>
               <div className={styles.categoryLine}>
                 <CollectionTabs
                   variant="secondary"

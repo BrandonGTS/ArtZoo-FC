@@ -15,7 +15,7 @@ import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 
 const wheelThreshold = 576;
-const wheelCooldown = 180;
+const wheelGestureGap = 240;
 const hintMinimumTime = 200;
 const hintIdleDelay = 1500;
 const hintProgressDuration = 240;
@@ -56,14 +56,14 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const navigation = useRef<{
     destination: PreviewPage;
     rollback: number;
-    fromWheel: boolean;
   } | null>(null);
   const wheel = useRef({
     target: null as PreviewPage | null,
     revealedAt: 0,
     distance: 0,
     rewinding: false,
-    cooldownUntil: 0
+    lastWheelAt: -Infinity,
+    scrollOnly: false
   });
   const hintTimer = useRef<number | undefined>(undefined);
   const [presentation, setPresentation] = useState<Presentation>({
@@ -91,7 +91,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   }, []);
 
   const moveTo = useCallback(
-    (destination: PreviewPage, fromWheel = false) => {
+    (destination: PreviewPage) => {
       if (navigation.current) return;
       const screen = screenRef.current;
       if (destination === page) {
@@ -110,7 +110,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         closeHint();
         setPresentation((current) => ({ ...current, destination: null }));
       }, 8000);
-      navigation.current = { destination, rollback, fromWheel };
+      navigation.current = { destination, rollback };
       setPresentation((current) => ({ ...current, destination }));
     },
     [closeHint, page]
@@ -121,11 +121,6 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const hintVisible = presentation.revealed && !next;
 
   useLayoutEffect(() => {
-    const pendingNavigation = navigation.current;
-    if (pendingNavigation?.destination === page && pendingNavigation.fromWheel) {
-      wheel.current.cooldownUntil = performance.now() + wheelCooldown;
-    }
-
     const viewport = viewportRef.current;
     const screen = screenRef.current;
     const incoming = incomingRef.current;
@@ -176,6 +171,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const ownerDocument = root.ownerDocument;
     const progress = wheel.current;
 
     const rewindHint = () => {
@@ -193,23 +189,28 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const handleWheel = (event: WheelEvent) => {
       const screen = screenRef.current;
-      if (!screen || event.ctrlKey || event.shiftKey || !event.cancelable) return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('dialog:modal, [data-preview-nav-more-panel]')
-      ) {
+      if (!screen || event.ctrlKey || event.shiftKey) return;
+      const target = event.target instanceof Node ? event.target : null;
+      const element = target instanceof Element ? target : target?.parentElement;
+      if (element?.closest('dialog:modal, [role="dialog"], .ant-modal-root, [data-preview-nav-more-panel]'))
         return;
-      }
       const mode = event.deltaMode;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
 
-      const now = performance.now();
-      if (now < progress.cooldownUntil || navigation.current) {
-        event.preventDefault();
+      if (event.timeStamp - progress.lastWheelAt >= wheelGestureGap) progress.scrollOnly = false;
+      progress.lastWheelAt = event.timeStamp;
+      if (navigation.current) {
+        progress.scrollOnly = true;
+        if (event.cancelable) event.preventDefault();
         return;
       }
 
       const direction = Math.sign(event.deltaY);
+      const maximum = screen.scrollHeight - screen.clientHeight;
+      const toEdge = Math.max(0, direction > 0 ? maximum - screen.scrollTop : screen.scrollTop);
+      // A gesture that scrolls content stays with that content when it reaches the edge.
+      if (toEdge > 1) progress.scrollOnly = true;
+
       const destination = previewPages[pageIndex + direction];
       const unit =
         mode === WheelEvent.DOM_DELTA_LINE
@@ -218,24 +219,29 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             ? screen.clientHeight
             : 1;
       const distance = Math.abs(event.deltaY) * unit;
-      const maximum = screen.scrollHeight - screen.clientHeight;
-      const toEdge = Math.max(0, direction > 0 ? maximum - screen.scrollTop : screen.scrollTop);
-      if (!destination || distance <= toEdge || (progress.target && progress.target !== destination)) {
+      if (
+        progress.scrollOnly ||
+        !destination ||
+        distance <= toEdge ||
+        (progress.target && progress.target !== destination)
+      ) {
         closeHint();
         // A wheel over the fixed sidebar still scrolls the active page.
-        if (!screen.contains(event.target as Node)) {
-          event.preventDefault();
+        if (!screen.contains(target)) {
+          if (event.cancelable) event.preventDefault();
           screen.scrollBy({ top: direction * distance });
         }
         return;
       }
 
-      event.preventDefault();
+      // Some wheel events cannot be cancelled, but they can still advance a turn at the edge.
+      if (event.cancelable) event.preventDefault();
       if (toEdge > 0) screen.scrollBy({ top: direction * toEdge });
       progress.distance = Math.min(wheelThreshold, progress.distance + distance - toEdge);
       root.style.setProperty('--wheel-progress', String(progress.distance / wheelThreshold));
       window.clearTimeout(hintTimer.current);
       hintTimer.current = window.setTimeout(rewindHint, hintIdleDelay);
+      const now = performance.now();
       if (!progress.target) {
         progress.target = destination;
         progress.revealedAt = now;
@@ -244,13 +250,15 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         return;
       }
       if (progress.distance >= wheelThreshold && now - progress.revealedAt >= hintMinimumTime) {
-        moveTo(destination, true);
+        // Carry the gesture across navigation to keep its inertia from turning another page.
+        progress.scrollOnly = true;
+        moveTo(destination);
       }
     };
 
-    root.addEventListener('wheel', handleWheel, { passive: false });
+    ownerDocument.addEventListener('wheel', handleWheel, { capture: true, passive: false });
     return () => {
-      root.removeEventListener('wheel', handleWheel);
+      ownerDocument.removeEventListener('wheel', handleWheel, true);
       if (navigation.current) window.clearTimeout(navigation.current.rollback);
       navigation.current = null;
       progress.target = null;
