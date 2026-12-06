@@ -14,11 +14,13 @@
 .calendar {
   --weekday-label: #5c5c5c;
   --weekday-date: #2d3531;
-  --weekend-base: #a93226;
+  /* Tune the shared theme colors to the preview's weekend shades. */
+  --weekend-base: rgb(from var(--calendar-theme-error) calc(r + 6) calc(g - 17) calc(b - 15));
+  --weekend-neutral: hsl(from var(--artzoo-secondary) h 0 calc(l - 1.2));
   --weekend: hsl(from var(--weekend-base) h calc(s + 22) l);
   --adjacent-weekday-date: #c2c2c2;
   --adjacent-weekend-date: hsl(
-    from color-mix(in srgb, var(--weekend-base) 55%, #555) h calc(s - 14) calc(l + 14)
+    from color-mix(in srgb, var(--weekend-base) 55%, var(--weekend-neutral)) h calc(s - 14) calc(l + 14)
   );
   --date-size: clamp(1.75rem, 3.5vw, 2.875rem);
   --date-row-size: clamp(3rem, calc(4vw + 0.75rem), 4.375rem);

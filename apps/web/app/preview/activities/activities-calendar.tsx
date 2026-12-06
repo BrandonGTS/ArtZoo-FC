@@ -1,7 +1,17 @@
 'use client';
 
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
-import { type ReactNode, type Ref, useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState
+} from 'react';
+import { artzooTheme } from '../../../components/providers';
 import CardCarousel from '../home/card-carousel';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
@@ -284,7 +294,10 @@ export default function ActivitiesCalendar() {
 
   return (
     <div className={styles.activityLayout}>
-      <section className={styles.calendar}>
+      <section
+        className={styles.calendar}
+        style={{ '--calendar-theme-error': artzooTheme.token?.colorError } as CSSProperties}
+      >
         <div className={styles.calendarHeader}>
           <h2>
             {monthNames[monthNumber]} <span>{year}</span>
