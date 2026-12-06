@@ -192,7 +192,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       if (!screen || event.ctrlKey || event.shiftKey) return;
       const target = event.target instanceof Node ? event.target : null;
       const element = target instanceof Element ? target : target?.parentElement;
-      if (element?.closest('dialog:modal, [role="dialog"], .ant-modal-root, [data-preview-nav-more-panel]'))
+      if (
+        element?.closest(
+          'dialog:modal, [role="dialog"], [role="menu"], .ant-modal-root, [data-preview-nav-more-panel]'
+        )
+      )
         return;
       const mode = event.deltaMode;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
