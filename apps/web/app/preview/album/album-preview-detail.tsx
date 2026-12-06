@@ -8,6 +8,7 @@ import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import home from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
+import PreviewOperationIcon from '../preview-operation-icon';
 import AlbumPhotos from './album-photos';
 import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
 import styles from './album-preview.module.css';
@@ -105,6 +106,7 @@ export default function AlbumPreviewDetail({
               <OperationMenu
                 label="相册管理操作"
                 items={menu}
+                icon={<PreviewOperationIcon />}
                 compositeKeyboard
                 onAction={(action) => {
                   if (action === 'bulk') setBulk(true);

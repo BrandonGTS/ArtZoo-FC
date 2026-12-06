@@ -78,9 +78,6 @@ export default function AlbumPhotoViewer({
           <Button type="text" onClick={onClose} icon={<ToolIcon kind="back" />}>
             返回相册
           </Button>
-          <span role="status">
-            {index + 1} / {album.photos.length}
-          </span>
         </div>
         <PhotoCanvas
           key={photo.id}
@@ -101,6 +98,12 @@ export default function AlbumPhotoViewer({
                 onClick={() => onChange(index + 1)}
                 icon={<ToolIcon kind="next" />}
               />
+              <div className={styles.viewerPosition}>
+                <span role="status">
+                  {index + 1} / {album.photos.length}
+                </span>
+                <span className={styles.viewerShortcut}>← → 切换</span>
+              </div>
             </div>
           }
         />

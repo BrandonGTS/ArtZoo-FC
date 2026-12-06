@@ -1,6 +1,5 @@
 'use client';
 
-import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import {
   useId,
@@ -21,8 +20,10 @@ import StickerText from '../../../components/stickers/sticker-text';
 import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import homeStyles from '../home/home-preview.module.css';
+import { formatPreviewDateTime } from '../preview-format';
 import PreviewHeader from '../preview-header';
 import controlStyles from '../preview-icon-controls.module.css';
+import PreviewOperationIcon from '../preview-operation-icon';
 import DailyPreviewComposer from './daily-preview-composer';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
@@ -134,12 +135,6 @@ const samplePosts: readonly PreviewPost[] = [
   }
 ];
 
-function formatPostTime(createdAt: string) {
-  const { month, day, hour, minute } = toBeijingParts(createdAt);
-  const clock = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
-  return `${month}月${day}日 ${clock}`;
-}
-
 function PostByline({ author, createdAt }: Pick<PreviewPost, 'author' | 'createdAt'>) {
   return (
     <header className={styles.byline}>
@@ -150,7 +145,7 @@ function PostByline({ author, createdAt }: Pick<PreviewPost, 'author' | 'created
           莫古力·神拳痕
         </span>
       </div>
-      <time dateTime={createdAt}>{formatPostTime(createdAt)}</time>
+      <time dateTime={createdAt}>{formatPreviewDateTime(createdAt).label}</time>
     </header>
   );
 }
@@ -244,7 +239,7 @@ function PostContent({
 function PostPhotos({ count }: { count: number }) {
   if (count === 0) return null;
   return (
-    <div className={styles.photos} role="img" aria-label={count + ' 张图片占位'}>
+    <div className={styles.photos} role="img" aria-label={count + ' 张分享图片'}>
       {Array.from({ length: count }, (_, index) => (
         <span key={index} />
       ))}
@@ -502,6 +497,7 @@ function PreviewManagementMenu({
       <OperationMenu
         label={label}
         items={previewMenuItems}
+        icon={<PreviewOperationIcon />}
         compositeKeyboard
         onAction={() => onRequestDelete()}
         disabled={menuDisabled}
@@ -527,13 +523,13 @@ function DailyPreviewCard({
       <button
         className={styles.openPost}
         type="button"
-        aria-label={'查看 ' + post.author + ' ' + formatPostTime(post.createdAt) + ' 的分享详情'}
+        aria-label={'查看 ' + post.author + ' ' + formatPreviewDateTime(post.createdAt).label + ' 的分享详情'}
         aria-haspopup="dialog"
         onClick={onOpen}
       />
       <div className={`${styles.cardMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
-          label={post.author + '的分享管理操作'}
+          label={post.author + '的管理操作'}
           onRequestDelete={onRequestDelete}
           menuDisabled={menuDisabled}
         />
@@ -645,7 +641,7 @@ function DailyPreviewDetail({
     >
       <div className={`${styles.detailMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
-          label={post.author + '的分享管理操作'}
+          label={post.author + '的管理操作'}
           onRequestDelete={onRequestDelete}
           menuDisabled={menuDisabled}
         />
@@ -824,10 +820,22 @@ export default function DailyPreviewFeed() {
       {contextHolder}
       <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
         <div className={homeStyles.hero + ' ' + styles.hero}>
-          <h1 className={homeStyles.title + ' ' + styles.title} lang="en">
-            Guild <em>Journal</em>
-          </h1>
-          <p className={homeStyles.subtitle + ' ' + styles.subtitle}>公会日常</p>
+          <h1 className={homeStyles.visuallyHidden}>公会日常</h1>
+          <div
+            className={homeStyles.title + ' ' + styles.title + ' ' + homeStyles.dailyTitle}
+            lang="en"
+            aria-hidden="true"
+          >
+            <span>
+              Guild <em>Life</em>
+            </span>
+            <span className={homeStyles.dailyTitleMeasure}>
+              <em />
+            </span>
+          </div>
+          <p className={homeStyles.subtitle + ' ' + styles.subtitle} aria-hidden="true">
+            公会日常
+          </p>
           <search
             className={styles.shareSearch}
             aria-label="日常分享"

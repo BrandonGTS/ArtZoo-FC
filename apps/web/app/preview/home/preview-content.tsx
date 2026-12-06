@@ -10,12 +10,15 @@ export default function PreviewContent({ pane }: { pane: PreviewPage['id'] | 'tr
     <div className={styles.content}>
       <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
         <div className={styles.hero}>
+          <h1 className={styles.visuallyHidden}>{pane === 'share' ? '其他' : '公会手记'}</h1>
           <div className={styles.titleGroup}>
-            <h1 className={styles.title} lang="en">
-              Sample <em>Journal</em>
-            </h1>
+            <div className={styles.title} lang="en" aria-hidden="true">
+              Guild <em>Journal</em>
+            </div>
           </div>
-          <p className={styles.subtitle}>公会手记</p>
+          <p className={styles.subtitle} aria-hidden="true">
+            公会手记
+          </p>
         </div>
       </PreviewHeader>
 

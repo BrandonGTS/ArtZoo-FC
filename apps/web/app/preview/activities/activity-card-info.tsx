@@ -1,13 +1,8 @@
 'use client';
 
-import { toBeijingParts } from '@artzoo/domain';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
-import {
-  formatPreviewDuration,
-  formatPreviewPeriod,
-  previewWeekdays,
-  type PreviewActivity
-} from './activities-preview-data';
+import { formatPreviewWeekDateTime } from '../preview-format';
+import { formatPreviewDuration, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activities-preview.module.css';
 import PreviewActivityStatusTag from './preview-activity-status-tag';
 import { usePreviewActivityRegistration } from './preview-activity-registrations';
@@ -26,17 +21,13 @@ export default function ActivityCardInfo({
   showPeriod?: boolean;
   showStatus?: boolean;
 }) {
-  const date = toBeijingParts(activity.startsAt);
   const { registeredCount } = usePreviewActivityRegistration(activity);
 
   return (
     <>
       <p className={styles.schedule}>
         <time dateTime={activity.startsAt}>
-          {date.month} 月 {date.day} 日 / 周{previewWeekdays[(date.weekday + 6) % 7]} /{' '}
-          {showStartTime
-            ? `${String(date.hour).padStart(2, '0')}:${String(date.minute).padStart(2, '0')}`
-            : '--:--'}
+          {formatPreviewWeekDateTime(activity.startsAt, showStartTime)}
         </time>
       </p>
       <Heading className={styles.activityTitle} title={activity.title}>

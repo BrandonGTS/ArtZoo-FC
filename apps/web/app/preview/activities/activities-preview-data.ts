@@ -69,7 +69,17 @@ export type PreviewActivity = PreviewActivityDetails &
 export type PreviewGameActivity = Extract<PreviewActivity, { scene: 'GAME' }>;
 export type PreviewSingleGameActivity = Extract<PreviewGameActivity, { mode: 'SINGLE' }>;
 
+export const previewToday = '2026-11-21T18:00:00+08:00';
 export const previewWeekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+export function selectNextPreviewActivity(activities: readonly PreviewActivity[]) {
+  const chronological = [...activities].sort(
+    (left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt)
+  );
+  const today = Date.parse(previewToday);
+  const upcoming = chronological.find(({ startsAt }) => Date.parse(startsAt) >= today);
+  return { activity: upcoming ?? chronological.at(-1), isExample: !upcoming };
+}
 
 const seriesStarts = ['2026-11-24T21:00:00+08:00', '2026-12-01T21:00:00+08:00', '2026-12-08T21:00:00+08:00'];
 const occupiedRaidSeats = new Set([1, 3, 5, 6, 7]);

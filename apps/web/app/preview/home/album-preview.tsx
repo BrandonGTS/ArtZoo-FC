@@ -18,27 +18,48 @@ export default function AlbumPreview() {
     activeSlide: number;
     previousSlide: number | null;
   }>({ activeSlide: 0, previousSlide: null });
+  const [manuallyPaused, setManuallyPaused] = useState(false);
+  const [pointerPaused, setPointerPaused] = useState(false);
+  const [focusPaused, setFocusPaused] = useState(false);
   const reduceMotion = useSyncExternalStore(
     subscribeToReducedMotion,
     () => window.matchMedia(reducedMotionQuery).matches,
     () => true
   );
+  const canRotate = !reduceMotion && !manuallyPaused && !pointerPaused && !focusPaused;
 
   useEffect(() => {
-    if (reduceMotion) return;
-    const timer = window.setTimeout(
-      () =>
-        setSlides({
-          activeSlide: (activeSlide + 1) % slides.length,
-          previousSlide: activeSlide
-        }),
-      rotationInterval
-    );
-    return () => window.clearTimeout(timer);
-  }, [activeSlide, reduceMotion]);
+    if (!canRotate) return;
+    let timer: number | undefined;
+    const scheduleRotation = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      timer = window.setTimeout(() => {
+        if (document.visibilityState !== 'visible') return;
+        setSlides({ activeSlide: (activeSlide + 1) % slides.length, previousSlide: activeSlide });
+      }, rotationInterval);
+    };
+
+    scheduleRotation();
+    document.addEventListener('visibilitychange', scheduleRotation);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', scheduleRotation);
+    };
+  }, [activeSlide, canRotate]);
 
   return (
-    <article className={styles.album} aria-label="相册图片占位" aria-roledescription="轮播">
+    <article
+      className={styles.album}
+      aria-label="相册图片"
+      aria-roledescription="轮播"
+      onPointerEnter={() => setPointerPaused(true)}
+      onPointerLeave={() => setPointerPaused(false)}
+      onFocus={() => setFocusPaused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocusPaused(false);
+      }}
+    >
       <div className={styles.albumViewport}>
         <Fragment key={activeSlide}>
           {previousSlide !== null && (
@@ -65,6 +86,22 @@ export default function AlbumPreview() {
         </Fragment>
       </div>
       <div className={styles.albumDots} role="group" aria-label="选择图片">
+        {!reduceMotion && (
+          <button
+            className={styles.albumPlayback}
+            type="button"
+            aria-label={manuallyPaused ? '继续轮播' : '暂停轮播'}
+            aria-pressed={manuallyPaused}
+            onClick={() => {
+              if (manuallyPaused) {
+                // An explicit restart can occur while the button is still hovered and focused.
+                setPointerPaused(false);
+                setFocusPaused(false);
+              }
+              setManuallyPaused(!manuallyPaused);
+            }}
+          />
+        )}
         {slides.map((slide) => (
           <button
             key={slide}

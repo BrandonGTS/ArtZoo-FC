@@ -634,6 +634,27 @@
   font-weight: 400;
 }
 
+.dailyTitle {
+  display: grid;
+}
+
+.dailyTitle > span {
+  grid-area: 1 / 1;
+}
+
+/* Keep the narrow layout's subtitle width when the decorative title changes. */
+.dailyTitleMeasure {
+  visibility: hidden;
+}
+
+.dailyTitleMeasure::before {
+  content: 'Guild ';
+}
+
+.dailyTitleMeasure em::before {
+  content: 'Journal';
+}
+
 .subtitle {
   display: flex;
   align-items: center;
@@ -775,11 +796,33 @@
   opacity: 1;
 }
 
+.albumDots .albumPlayback {
+  inline-size: 44px;
+  block-size: 44px;
+}
+
+.albumDots .albumPlayback::before {
+  inline-size: 0.625rem;
+  block-size: 0.75rem;
+  aspect-ratio: auto;
+  border-inline: 0.125rem solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  opacity: 1;
+}
+
+.albumDots .albumPlayback[aria-pressed='true']::before {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
 .albumDots button:focus-visible {
   outline-color: var(--cream);
   outline-offset: -2px;
 }
 
+.visuallyHidden,
 .albumStatus,
 .cardAssistiveText {
   position: absolute;
@@ -788,6 +831,10 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.visuallyHidden {
+  margin: 0;
 }
 
 .cardHeader {
@@ -952,6 +999,13 @@
 .wish p {
   margin-block: clamp(0.5rem, 1.2vw, 1.0625rem);
   font-size: clamp(0.875rem, 1.4vw, 1.1875rem);
+}
+
+@media (width < 22rem) {
+  .wish:first-child p {
+    font-size: 0.75rem;
+    line-height: 1.3125rem;
+  }
 }
 
 .wishArt {

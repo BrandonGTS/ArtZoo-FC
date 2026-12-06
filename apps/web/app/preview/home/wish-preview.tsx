@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import CardCarousel from './card-carousel';
 import styles from './home-preview.module.css';
 
-const wishes = ['这是一条测试心愿', '想约大家拍部队合照', '想给部队小屋添绿植'];
+const wishes = ['想约大家在周末拍一组部队合照', '想约大家拍部队合照', '想给部队小屋添绿植'];
 
 export default function WishPreview({ headingId }: { headingId: string }) {
   return (

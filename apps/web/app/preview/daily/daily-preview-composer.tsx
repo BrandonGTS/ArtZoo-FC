@@ -116,7 +116,7 @@ export default function DailyPreviewComposer({
             onClick={open}
             ref={promptRef}
           >
-            {isReply ? '整点回复...?' : '说点什么吧...?'}
+            {isReply ? '写下回复…' : '说点什么…'}
           </button>
         </div>
       </div>

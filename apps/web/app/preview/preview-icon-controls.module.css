@@ -32,8 +32,9 @@
   opacity: 0.45;
 }
 
-.menu :global(.operation-menu-chevron) {
-  border-width: 2px;
+.operationIcon {
+  display: block;
+  margin-inline: auto;
 }
 
 .closeIcon {
