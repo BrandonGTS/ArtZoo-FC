@@ -4,15 +4,15 @@ import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import Providers from '../components/providers';
-import { previewPages } from './preview/preview-pages';
+import { getPreviewPage } from './preview/preview-pages';
 
 export default function SiteDocumentResources({
   children,
   fontStylesheets
 }: Readonly<{ children: ReactNode; fontStylesheets: readonly string[] }>) {
   const pathname = usePathname();
-  // The development preview does not run site effects or load site fonts.
-  if (process.env.NODE_ENV === 'development' && previewPages.some(({ href }) => href === pathname)) {
+  // Astra owns its feature providers and uses its own typography.
+  if (process.env.NODE_ENV === 'development' && (pathname === '/preview/share' || getPreviewPage(pathname))) {
     return children;
   }
 

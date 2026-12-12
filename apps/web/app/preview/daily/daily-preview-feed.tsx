@@ -13,7 +13,7 @@ import {
 import { CollectionSearch, ListPagination } from '../../../components/collection-controls';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
-import OperationMenu from '../../../components/operation-menu';
+import { PreviewManagementMenu, PreviewDeleteDialog } from '../preview-management';
 import { artzooTheme } from '../../../components/providers';
 import { stickerLabelText } from '../../../components/stickers/sticker-codec';
 import StickerText from '../../../components/stickers/sticker-text';
@@ -23,7 +23,6 @@ import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
 import PreviewHeader from '../preview-header';
 import controlStyles from '../preview-icon-controls.module.css';
-import PreviewOperationIcon from '../preview-operation-icon';
 import DailyPreviewComposer from './daily-preview-composer';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
@@ -50,11 +49,6 @@ type PreviewPost = {
 };
 
 type DeleteTarget = { postId: string; replyId?: string };
-
-const previewMenuItems = [
-  { key: 'delete', label: '删除', danger: true, className: styles.dangerMenuAction },
-  { key: 'moderate', label: '违规删除', danger: true, className: styles.dangerMenuAction }
-];
 
 const POSTS_PER_PAGE = 5;
 const graphemeSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined;
@@ -479,33 +473,6 @@ function PostReplies({
   );
 }
 
-function PreviewManagementMenu({
-  label,
-  onRequestDelete,
-  menuDisabled
-}: {
-  label: string;
-  onRequestDelete(): void;
-  menuDisabled: boolean;
-}) {
-  return (
-    <ConfigProvider
-      theme={artzooTheme}
-      button={{ autoInsertSpace: false }}
-      getPopupContainer={(trigger) => trigger?.closest<HTMLElement>('.ant-modal-container') ?? document.body}
-    >
-      <OperationMenu
-        label={label}
-        items={previewMenuItems}
-        icon={<PreviewOperationIcon />}
-        compositeKeyboard
-        onAction={() => onRequestDelete()}
-        disabled={menuDisabled}
-      />
-    </ConfigProvider>
-  );
-}
-
 function DailyPreviewCard({
   post,
   searchPattern,
@@ -896,29 +863,13 @@ export default function DailyPreviewFeed() {
         getScrollContainer={(navigation) => navigation.closest<HTMLElement>('[data-preview-page="daily"]')}
       />
       <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
-        <PaperModal
-          title={deleteTarget?.replyId ? '删除回复' : '删除分享'}
-          width={440}
-          zIndex={1100}
+        <PreviewDeleteDialog
+          kind={deleteTarget?.replyId ? '回复' : '分享'}
           open={deleteOpen}
           onCancel={() => setDeleteOpen(false)}
-          onOk={confirmDelete}
+          onConfirm={confirmDelete}
           afterClose={restoreDeleteFocus}
-          focusable={{ focusTriggerAfterClose: false }}
-          cancelText="取消"
-          cancelButtonProps={{ autoFocus: true }}
-          okText="删除"
-          okButtonProps={{ danger: true, className: styles.confirmDeleteButton }}
-          destroyOnHidden
-          className={homeStyles.previewDialog}
-          styles={{ container: { background: 'var(--cream)' } }}
-        >
-          <p>
-            {deleteTarget?.replyId
-              ? '这条回复及其跟帖将从当前预览中移除。'
-              : '这条分享及其回复将从当前预览中移除。'}
-          </p>
-        </PaperModal>
+        />
       </ConfigProvider>
       {detailPost && (
         <DailyPreviewDetail

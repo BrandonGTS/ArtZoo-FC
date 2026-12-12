@@ -1,12 +1,26 @@
 import type { ReactNode } from 'react';
 import styles from './home/home-preview.module.css';
 
+export function PreviewPageTitle({ section, title }: { section: string; title: string }) {
+  return (
+    <div className={styles.hero}>
+      <h1 className={styles.visuallyHidden}>{title}</h1>
+      <div className={styles.title} lang="en" aria-hidden="true">
+        Guild <em>{section}</em>
+      </div>
+      <p className={styles.subtitle} aria-hidden="true">
+        {title}
+      </p>
+    </div>
+  );
+}
+
 export default function PreviewHeader({
   announcement,
   children
 }: {
   announcement: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <header className={styles.pageHeader}>

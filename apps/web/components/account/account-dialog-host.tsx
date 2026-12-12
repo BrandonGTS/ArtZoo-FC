@@ -9,7 +9,7 @@ import VerificationForm from './verification-form';
 
 export default function AccountDialogHost(props: {
   open: boolean;
-  returnTo: string;
+  returnTo: string | null;
   onClose(): void;
   onAuthenticated(): Promise<void>;
 }) {
@@ -21,7 +21,7 @@ function DialogContent({
   onClose,
   onAuthenticated
 }: {
-  returnTo: string;
+  returnTo: string | null;
   onClose(): void;
   onAuthenticated(): Promise<void>;
 }) {
@@ -46,7 +46,7 @@ function DialogContent({
           onAuthenticated={async () => {
             await onAuthenticated();
             onClose();
-            router.replace(safeReturnTo(returnTo));
+            if (returnTo !== null) router.replace(safeReturnTo(returnTo));
             router.refresh();
           }}
         />

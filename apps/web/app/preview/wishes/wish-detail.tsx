@@ -1,0 +1,253 @@
+'use client';
+
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import Image from 'next/image';
+import DailyActionIcon from '../../../components/daily/daily-action-icon';
+import StickerText from '../../../components/stickers/sticker-text';
+import DailyPreviewComposer from '../daily/daily-preview-composer';
+import DailyPreviewEditor, { type DailyPreviewSubmission } from '../daily/daily-preview-editor';
+import { PreviewDeleteDialog, PreviewManagementMenu } from '../preview-management';
+import { formatPreviewDateTime } from '../preview-format';
+import control from '../preview-icon-controls.module.css';
+import daily from '../daily/daily-preview.module.css';
+import styles from './wish-board.module.css';
+
+type Reply = {
+  id: string;
+  author: string;
+  text: string;
+  time?: string;
+  parentId?: string;
+  files?: File[];
+  mine?: boolean;
+};
+export type Wish = {
+  id: string;
+  title: string;
+  body: string;
+  author: string;
+  time: string;
+  category: string;
+  count: number;
+  interested?: boolean;
+  mine?: boolean;
+  picture?: string;
+  coverUrl?: string;
+  comments: Omit<Reply, 'id'>[];
+};
+export type WishDiscussion = { interested: boolean; replies: Reply[] };
+export function initialDiscussion(wish: Wish): WishDiscussion {
+  return {
+    interested: !!wish.interested,
+    replies: wish.comments.map((reply, index) => ({ ...reply, id: String(index) }))
+  };
+}
+
+function ReplyPhoto({ file }: { file: File }) {
+  const image = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (image.current) image.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  // The preview owns this local file for the lifetime of the reply.
+  return (
+    <picture>
+      <img ref={image} alt={file.name} />
+    </picture>
+  );
+}
+export default function WishDetail({
+  wish,
+  discussion,
+  onChange,
+  onClose,
+  onDelete,
+  canModerate
+}: {
+  wish: Wish;
+  discussion: WishDiscussion;
+  onChange(value: WishDiscussion): void;
+  onClose(): void;
+  onDelete(): void;
+  canModerate: boolean;
+}) {
+  const id = useId(),
+    [replyTo, setReplyTo] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ reply?: string } | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const { interested, replies } = discussion;
+  const [stampTouched, setStampTouched] = useState(false);
+  function requestDelete(reply?: string) {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDeleting({ reply });
+  }
+  function publish({ body, files }: DailyPreviewSubmission, parentId?: string) {
+    const entry: Reply = {
+      id: crypto.randomUUID(),
+      author: '我',
+      mine: true,
+      text: body,
+      files,
+      parentId,
+      time: formatPreviewDateTime(new Date().toISOString()).label
+    };
+    const index = parentId ? replies.findIndex((reply) => reply.id === parentId) + 1 : 0;
+    onChange({ ...discussion, replies: [...replies.slice(0, index), entry, ...replies.slice(index)] });
+    setReplyTo(null);
+  }
+  const menu = (label: string, mine: boolean, reply?: string) => (
+    <PreviewManagementMenu
+      label={label}
+      menuDisabled={!!deleting}
+      canDelete={mine}
+      canModerate={canModerate}
+      onRequestDelete={() => requestDelete(reply)}
+    />
+  );
+  return (
+    <>
+      <div className="wb-detail-toolbar">
+        <button type="button" className="wb-back" data-back onClick={onClose}>
+          ← 返回心愿板
+        </button>
+        <div className={`wb-toolbar-end ${control.menu}`}>
+          <span className="wb-detail-category">{wish.category}</span>
+          {menu('心愿管理操作', !!wish.mine)}
+        </div>
+      </div>
+      <header className="wb-detail-heading">
+        <svg
+          className={styles.detailStamp}
+          aria-hidden="true"
+          data-inked={interested}
+          data-touched={stampTouched}
+          viewBox="0 0 100 100"
+          fill="currentColor"
+        >
+          <g fill="none" stroke="currentColor">
+            <circle cx="50" cy="50" r="47" strokeWidth="3.5" />
+            <circle cx="50" cy="50" r="41" strokeWidth="2" strokeDasharray="5 3" />
+            <circle cx="50" cy="50" r="36" strokeWidth="1.5" />
+          </g>
+          <path d="M50 71C44 63 29 54 29 42a12 12 0 0 1 21-7 12 12 0 0 1 21 7c0 12-15 21-21 29Z" />
+          <path d="m50 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2Zm0 56 4 5-4 5-4-5ZM23 44l3 6-3 6-3-6Zm54 0 3 6-3 6-3-6Z" />
+        </svg>
+        <h2>{wish.title}</h2>
+        <dl className="wb-detail-meta">
+          <div>
+            <dt>发起人</dt>
+            <dd>{wish.author}</dd>
+          </div>
+          <div>
+            <dt>方便时间</dt>
+            <dd>{wish.time}</dd>
+          </div>
+        </dl>
+      </header>
+      <div className="wb-detail-reading" data-with-picture={wish.coverUrl || wish.picture ? '' : undefined}>
+        {(wish.coverUrl || wish.picture) && (
+          <div className="wb-detail-picture" style={{ backgroundColor: wish.picture }}>
+            {wish.coverUrl && (
+              <Image unoptimized height={180} width={320} src={wish.coverUrl} alt="心愿配图" />
+            )}
+          </div>
+        )}
+        <p className="wb-detail-body">{wish.body}</p>
+      </div>
+      <div className="wb-actions">
+        <button
+          className="wb-interest"
+          type="button"
+          disabled={wish.mine}
+          aria-pressed={interested}
+          onClick={() => {
+            setStampTouched(true);
+            onChange({ ...discussion, interested: !interested });
+          }}
+        >
+          {wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
+        </button>
+        <span className="wb-count" aria-live="polite">
+          {wish.count + Number(interested)} 人感兴趣
+        </span>
+      </div>
+      <section className="wb-discussion" aria-labelledby={id}>
+        <h3 id={id}>
+          回复<span className="wb-discussion-count">{replies.length}</span>
+        </h3>
+        <DailyPreviewComposer variant="reply" onPublish={(submission) => publish(submission)} />
+        <ul className="wb-reply-list" aria-label="回复列表">
+          {replies.map((reply) => {
+            const parent = replies.find((other) => other.id === reply.parentId);
+            return (
+              <li
+                key={reply.id}
+                className="wb-reply-item"
+                style={{ '--wb-reply-depth': parent ? 1 : 0 } as CSSProperties}
+              >
+                <span className="wb-reply-avatar" aria-hidden="true" />
+                <div className="wb-reply-copy">
+                  <div className={`wb-reply-header ${control.menu}`}>
+                    <div className="wb-reply-byline">
+                      <b>{reply.author}</b>
+                      <time>{reply.time}</time>
+                    </div>
+                    {menu(reply.author + '的回复管理操作', !!reply.mine, reply.id)}
+                  </div>
+                  <p>
+                    {parent && '回复 ' + parent.author + '：'}
+                    <StickerText text={reply.text} />
+                  </p>
+                  {reply.files?.map((file, i) => (
+                    <ReplyPhoto file={file} key={i} />
+                  ))}
+                  <button
+                    type="button"
+                    className={daily.cardAction}
+                    aria-label={'回复 ' + reply.author}
+                    aria-expanded={replyTo === reply.id}
+                    onClick={() => setReplyTo(replyTo === reply.id ? null : reply.id)}
+                  >
+                    <DailyActionIcon kind="reply" active={replyTo === reply.id} />
+                  </button>
+                  {replyTo === reply.id && (
+                    <DailyPreviewEditor
+                      active
+                      variant="reply"
+                      onCancel={() => setReplyTo(null)}
+                      onPublish={(submission) => publish(submission, reply.id)}
+                    />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <PreviewDeleteDialog
+        kind={deleting?.reply ? '回复' : '心愿'}
+        open={!!deleting}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (!deleting) return;
+          if (deleting.reply) {
+            const removed = new Set([deleting.reply]);
+            const retained = replies.filter((reply) => {
+              if (reply.parentId && removed.has(reply.parentId)) removed.add(reply.id);
+              return !removed.has(reply.id);
+            });
+            onChange({ ...discussion, replies: retained });
+            setDeleting(null);
+          } else {
+            setDeleting(null);
+            onDelete();
+          }
+        }}
+        afterClose={() => {
+          if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
+        }}
+      />
+    </>
+  );
+}

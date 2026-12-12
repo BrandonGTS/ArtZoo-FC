@@ -9,6 +9,7 @@ import {
   type WishSummary,
   type WishWrite
 } from '../../server/wishes/contract';
+import { useFeatureHref } from '../feature-route-context';
 import { useAuthSession } from '../auth-session';
 import { useFeedbackMessage } from '../use-feedback-message';
 import { errorDetail } from '../account/api';
@@ -28,6 +29,7 @@ export default function WishPublisher({
   initialWish,
   defaultValues
 }: { initialWish?: WishDetail; defaultValues?: Partial<Values> } = {}) {
+  const featureHref = useFeatureHref();
   const { session } = useAuthSession(),
     router = useRouter(),
     [form] = Form.useForm<Values>();
@@ -70,7 +72,7 @@ export default function WishPublisher({
               }
             )
           : undefined;
-      if (result) router.push('/wishes/' + result.wish.id);
+      if (result) router.push(featureHref('/wishes/' + result.wish.id));
     } catch (failure) {
       notify('error', errorDetail(failure).message);
     }
@@ -82,7 +84,7 @@ export default function WishPublisher({
     >
       {contextHolder}
       <ActivityHeading title={initialWish ? '修改心愿' : '发布心愿'}>
-        <Link className="activity-text-link" href="/wishes">
+        <Link className="activity-text-link" href={featureHref('/wishes')}>
           返回心愿板
         </Link>
       </ActivityHeading>

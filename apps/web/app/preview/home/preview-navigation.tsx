@@ -10,9 +10,10 @@ import {
   useRef,
   useState
 } from 'react';
-import { type PreviewPage, previewPages } from '../preview-pages';
+import { getPreviewPage, isPreviewOtherPage, type PreviewPage, previewPages } from '../preview-pages';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
+import PreviewOtherLanding from '../other/preview-other-landing';
 
 const wheelThreshold = 576;
 const wheelGestureGap = 240;
@@ -22,9 +23,7 @@ const hintProgressDuration = 240;
 const scrollableScreenClassName = styles.previewScreen + ' ' + styles.previewScrollbar;
 
 function screenClassName(page: PreviewPage) {
-  return page.id === 'daily' || page.id === 'activities' || page.id === 'album'
-    ? scrollableScreenClassName
-    : styles.previewScreen;
+  return page.id !== 'home' ? scrollableScreenClassName : styles.previewScreen;
 }
 
 type PreviewNavigationProps = {
@@ -42,15 +41,13 @@ type Presentation = {
 export default function PreviewNavigation({ children, placeholder, pagePreviews }: PreviewNavigationProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const pageIndex = Math.max(
-    0,
-    previewPages.findIndex(({ href }) => href === pathname)
-  );
-  const page = previewPages[pageIndex] ?? previewPages[0];
+  const page = getPreviewPage(pathname) ?? previewPages[0];
+  const pageIndex = previewPages.indexOf(page);
+  const detail = isPreviewOtherPage(page) && pathname !== page.href;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
-  const viewportRef = useRef<HTMLElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const incomingRef = useRef<HTMLDivElement>(null);
   const navigation = useRef<{
@@ -96,6 +93,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       const screen = screenRef.current;
       if (destination === page) {
         closeHint();
+        if (detail) router.push(destination.href, { scroll: false });
         screen?.scrollTo({ top: 0 });
         return;
       }
@@ -113,7 +111,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       navigation.current = { destination, rollback };
       setPresentation((current) => ({ ...current, destination }));
     },
-    [closeHint, page]
+    [closeHint, detail, page, router]
   );
 
   const next = presentation.destination;
@@ -148,7 +146,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     const activeControl = getPreviewNavControl(nav, page);
     const nextControl = getPreviewNavControl(nav, next);
     if (nav && highlight && activeControl && nextControl && activeControl !== nextControl) {
-      const navTop = nav.getBoundingClientRect().top;
+      const navTop = nav.getBoundingClientRect().top - nav.scrollTop;
       animations.push(
         highlight.animate(
           [
@@ -189,13 +187,19 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const handleWheel = (event: WheelEvent) => {
       const screen = screenRef.current;
-      if (!screen || event.ctrlKey || event.shiftKey) return;
+      if (!screen || detail || event.ctrlKey || event.shiftKey) return;
+      if (screen.querySelector('[data-pause-page-wheel]:not([hidden])')) {
+        closeHint();
+        progress.scrollOnly = true;
+        progress.lastWheelAt = event.timeStamp;
+        return;
+      }
       const target = event.target instanceof Node ? event.target : null;
       const element = target instanceof Element ? target : target?.parentElement;
+      const scrollableNav = element?.closest('[data-preview-nav-scroll]');
       if (
-        element?.closest(
-          'dialog:modal, [role="dialog"], [role="menu"], .ant-modal-root, [data-preview-nav-more-panel]'
-        )
+        (scrollableNav && scrollableNav.scrollHeight > scrollableNav.clientHeight + 1) ||
+        element?.closest('dialog:modal, [role="dialog"], [role="menu"], .ant-modal-root, textarea, select')
       )
         return;
       const mode = event.deltaMode;
@@ -271,7 +275,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       window.clearTimeout(hintTimer.current);
       root.style.removeProperty('--wheel-progress');
     };
-  }, [closeHint, moveTo, pageIndex]);
+  }, [closeHint, detail, moveTo, pageIndex]);
 
   return (
     <div
@@ -280,7 +284,6 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       data-active-page={page.id}
       style={
         {
-          '--active-nav-index': pageIndex,
           '--wheel-progress-duration': hintProgressDuration + 'ms'
         } as CSSProperties
       }
@@ -288,7 +291,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     >
       <PreviewSidebar page={page} navRef={navRef} highlightRef={highlightRef} onNavigate={moveTo} />
 
-      <main className={styles.previewViewport} ref={viewportRef}>
+      <div
+        className={styles.previewViewport}
+        ref={viewportRef}
+        role={isPreviewOtherPage(page) ? undefined : 'main'}
+      >
         <div className={styles.scrollHint} data-edge={edge} role="status">
           <div
             className={styles.scrollHintContent}
@@ -306,7 +313,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           </div>
         </div>
         <div
-          key={page.id}
+          key={pathname}
           ref={screenRef}
           className={screenClassName(page)}
           data-preview-page={page.id}
@@ -331,10 +338,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         </div>
         {next && (
           <div className={screenClassName(next)} data-incoming={next.id} ref={incomingRef} inert>
-            {pagePreviews[next.id] ?? placeholder}
+            {pagePreviews[next.id] ??
+              (isPreviewOtherPage(next) ? <PreviewOtherLanding page={next} /> : placeholder)}
           </div>
         )}
-      </main>
+      </div>
     </div>
   );
 }

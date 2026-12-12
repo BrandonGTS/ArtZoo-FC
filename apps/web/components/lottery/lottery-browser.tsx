@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from 'antd';
 import { CollectionFilters, ListPagination } from '../collection-controls';
+import { useFeatureHref } from '../feature-route-context';
 import { useAuthSession } from '../auth-session';
 import { accountRequest, errorDetail } from '../account/api';
 import { subscribeCheckinChanges } from '../checkin/checkin-events';
@@ -84,6 +85,7 @@ function useLotteryList(path: string, userInitiated: boolean) {
   };
 }
 function OwnedLotteryBrowser({ canCreate }: { canCreate: boolean }) {
+  const featureHref = useFeatureHref();
   const [page, setPage] = useState(1),
     [category, setCategory] = useState('ongoing'),
     [userInitiated, setUserInitiated] = useState(false),
@@ -102,7 +104,7 @@ function OwnedLotteryBrowser({ canCreate }: { canCreate: boolean }) {
     <main className="home-content lottery-content lottery-browser-content" id="main-content">
       <ActivityHeading title="抽奖">
         {canCreate ? (
-          <Button type="primary" href="/lotteries/new">
+          <Button type="primary" href={featureHref('/lotteries/new')}>
             发起抽奖
           </Button>
         ) : null}

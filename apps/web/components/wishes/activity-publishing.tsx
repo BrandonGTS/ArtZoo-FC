@@ -6,6 +6,7 @@ interface WishPublishing {
   id: string;
   title: string;
   body: string;
+  afterPublish?: string;
 }
 const Context = createContext<WishPublishing | null>(null);
 export function WishPublishingProvider({

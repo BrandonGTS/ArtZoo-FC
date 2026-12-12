@@ -3,6 +3,7 @@ import { useId, useState, type ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Button, Tag, theme } from 'antd';
+import { useFeatureHref } from '../feature-route-context';
 import HomeCardSurface from '../home-card-surface';
 import {
   isLotteryPrizeImageUrl,
@@ -89,6 +90,7 @@ export default function LotteryCard({
   detail?: boolean;
   headerAction?: ReactNode;
 }) {
+  const featureHref = useFeatureHref();
   const [expanded, setExpanded] = useState(detail),
     detailsId = useId(),
     { token } = theme.useToken();
@@ -124,7 +126,7 @@ export default function LotteryCard({
           </Tag>
           <h2>
             {row.id && !detail ? (
-              <Link href={`/lotteries/${row.id}`} data-home-card-link>
+              <Link href={featureHref(`/lotteries/${row.id}`)} data-home-card-link>
                 {row.title}
               </Link>
             ) : (

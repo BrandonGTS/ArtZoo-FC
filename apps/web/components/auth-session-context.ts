@@ -4,7 +4,7 @@ import type { AuthSnapshot, AuthStore } from './auth-session-store';
 export type AuthActions = {
   refresh(): Promise<void>;
   passwordResetCompleted(): Promise<void>;
-  openLogin(returnTo?: string): void;
+  openLogin(returnTo?: string | null): void;
   logout(): Promise<boolean>;
 };
 export const AuthStoreContext = createContext<({ store: AuthStore } & AuthActions) | null>(null);

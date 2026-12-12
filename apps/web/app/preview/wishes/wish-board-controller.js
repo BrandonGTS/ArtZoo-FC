@@ -1,0 +1,453 @@
+import { scatterPapers, layoutPapers, liftPaper } from './scatter-papers';
+import { animatePaperFlight } from './paper-flight';
+import { sampleWishes, paperAngle } from './wish-samples';
+
+export function mountWishBoard(root, { showDetail }) {
+  const q = (selector) => root.querySelector(selector);
+  const board = q('[data-board]'),
+    papers = q('[data-papers]');
+  const detail = q('[data-detail]'),
+    detailLayer = q('[data-detail-layer]'),
+    detailPane = q('[data-detail-scroll]'),
+    detailRail = q('[data-detail-rail]');
+  const flight = q('[data-flight]'),
+    editor = q('[data-editor]'),
+    editorLayer = q('[data-compose-layer]'),
+    compose = q('[data-compose]'),
+    actions = q('[data-board-actions]'),
+    shuffle = q('[data-shuffle]'),
+    wishForm = q('[data-wish-form]');
+  const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+  const wishes = structuredClone(sampleWishes);
+  const listeners = new AbortController();
+  const on = (node, type, handler, options = {}) =>
+    node.addEventListener(type, handler, { ...options, signal: listeners.signal });
+  let selected = null,
+    composePhase = null,
+    editorAnimation = null,
+    changingDetail = false,
+    returnFocus = compose,
+    drafts = 0;
+  function paintWishPicture(slot, wish) {
+    slot.hidden = !wish.coverUrl && !wish.picture;
+    if (wish.coverUrl) {
+      const image = new Image();
+      image.alt = '';
+      image.src = wish.coverUrl;
+      slot.append(image);
+    }
+    if (wish.picture) slot.style.setProperty('--wb-picture-color', wish.picture);
+    else slot.style.removeProperty('--wb-picture-color');
+  }
+
+  function paintInterest(card, wish, interested) {
+    card.querySelector('[data-note-interest]').hidden = !interested;
+    const label = wish.title + '，' + wish.author + (interested ? '，已感兴趣' : '');
+    card.querySelector('[data-open]').setAttribute('aria-label', label);
+  }
+
+  function createCard(wish, layer) {
+    const card = q('[data-models] .wb-note').cloneNode(true);
+    card.dataset.wish = wish.id;
+    card.dataset.surface = wish.surface;
+    card.dataset.paper = wish.paper ?? (wish.body.length > 82 ? 'large' : 'regular');
+    card.style.setProperty('--wb-paper-layer', layer);
+    card.style.setProperty('--wb-rest-angle', wish.angle + 'deg');
+    const category = card.querySelector('[data-note-category]');
+    category.hidden = Boolean(wish.coverUrl || wish.picture);
+    category.textContent = wish.category;
+    card.querySelector('[data-note-title]').textContent = wish.title;
+    card.querySelector('[data-note-author]').textContent = wish.author;
+    paintInterest(card, wish, wish.interested);
+    const hook = card.querySelector('[data-note-hook]');
+    hook.textContent = wish.hook ?? '';
+    hook.hidden = !wish.hook;
+    paintWishPicture(card.querySelector('[data-note-picture]'), wish);
+    return card;
+  }
+
+  function updateControls() {
+    shuffle.disabled = wishes.length < 2;
+    if (!wishes.length) {
+      const empty = document.createElement('p');
+      empty.className = 'wb-empty';
+      empty.textContent = '还没有心愿，贴上第一张吧。';
+      papers.replaceChildren(empty);
+    }
+  }
+
+  function openComposer() {
+    if (selected || composePhase) return;
+    finishDrag(false);
+    composePhase = 'writing';
+    papers.inert = true;
+
+    actions.inert = true;
+    compose.setAttribute('aria-expanded', 'true');
+    editorLayer.hidden = false;
+    editor.scrollIntoView({ block: 'nearest' });
+    if (!motionPreference.matches) {
+      const stack = compose.getBoundingClientRect();
+      const sheet = editor.getBoundingClientRect();
+      const dx = stack.left + stack.width / 2 - (sheet.left + sheet.width / 2);
+      const dy = stack.top + stack.height / 2 - (sheet.top + sheet.height / 2);
+      editorAnimation = editor.animate(
+        [
+          {
+            transform: `translate(${dx}px, ${dy}px) rotate(-4deg) scale(${stack.width / sheet.width}, ${stack.height / sheet.height})`,
+            opacity: 0
+          },
+          { transform: 'none', opacity: 1 }
+        ],
+        { duration: 460, easing: 'cubic-bezier(.21,.67,.33,1)', fill: 'both' }
+      );
+    }
+    wishForm.elements.namedItem('title').focus({ preventScroll: true });
+  }
+
+  function finishComposer(focus) {
+    editorLayer.hidden = true;
+    editorAnimation?.cancel();
+    editorAnimation = null;
+    editor.inert = false;
+    editor.style.removeProperty('visibility');
+    composePhase = null;
+    papers.inert = false;
+
+    actions.inert = false;
+    compose.setAttribute('aria-expanded', 'false');
+    focus?.focus({ preventScroll: true });
+  }
+
+  async function cancelComposer() {
+    if (composePhase !== 'writing') return;
+    composePhase = 'closing';
+    editor.inert = true;
+    if (editorAnimation && !motionPreference.matches) {
+      editorAnimation.reverse();
+      await editorAnimation.finished.catch(() => {});
+    }
+    if (!listeners.signal.aborted) finishComposer(compose);
+  }
+
+  async function openDetail(wish, card) {
+    selected = wish;
+    showDetail(wish);
+    detail.dataset.surface = wish.surface;
+    const paperColor = getComputedStyle(card).getPropertyValue('--wb-note');
+    detail.style.setProperty('--wb-detail-paper', paperColor);
+    if (!motionPreference.matches) {
+      changingDetail = true;
+      detail.style.visibility = 'hidden';
+      detail.inert = true;
+    }
+    papers.inert = true;
+
+    actions.inert = true;
+    detailLayer.hidden = false;
+    detail.scrollIntoView({ block: 'nearest' });
+    detailPane.scrollTop = 0;
+    syncDetailRail();
+
+    if (changingDetail) {
+      await animatePaperFlight(board, card, paperColor, 'normal', detail).catch(() => {});
+      if (listeners.signal.aborted) return;
+      clearPaperFlight();
+      delete card.dataset.extracting;
+      delete board.dataset.paperMotion;
+      detail.inert = false;
+      changingDetail = false;
+    }
+
+    board.querySelector('[data-wish="' + wish.id + '"]').dataset.removed = '';
+    detail.style.removeProperty('visibility');
+    detail.querySelector('[data-back]').focus({ preventScroll: true });
+  }
+
+  async function closeDetail({ removeWish = false } = {}) {
+    if (!selected || changingDetail) return;
+
+    const wish = selected;
+    const selector = '[data-wish="' + wish.id + '"]';
+    const card = board.querySelector(selector);
+    if (!removeWish && !motionPreference.matches) {
+      changingDetail = true;
+      detail.inert = true;
+      const paperColor = detail.style.getPropertyValue('--wb-detail-paper');
+      await animatePaperFlight(board, card, paperColor, 'reverse', detail).catch(() => {});
+      detail.style.visibility = 'hidden';
+      if (listeners.signal.aborted) return;
+      clearPaperFlight();
+    }
+
+    if (listeners.signal.aborted) return;
+    delete card.dataset.removed;
+    delete card.dataset.extracting;
+    delete board.dataset.paperMotion;
+    selected = null;
+    changingDetail = false;
+    detailLayer.hidden = true;
+    showDetail(null);
+    syncDetailRail();
+    detail.inert = false;
+    detail.style.removeProperty('visibility');
+    papers.inert = false;
+
+    actions.inert = false;
+    if (removeWish) {
+      wishes.splice(wishes.indexOf(wish), 1);
+      observeLayout.unobserve(card);
+      card.remove();
+      updateControls();
+      layoutPapers(papers, actions);
+      (papers.querySelector('[data-open]:enabled') ?? compose).focus();
+      announce('已从预览移除心愿');
+    } else {
+      const focus = returnFocus.isConnected ? returnFocus : card.querySelector('[data-open]');
+      (focus.disabled ? shuffle : focus).focus();
+    }
+  }
+
+  function clearPaperFlight() {
+    flight.replaceChildren();
+    flight.hidden = true;
+  }
+
+  function syncDetailRail() {
+    const range = detailPane.scrollHeight - detailPane.clientHeight;
+
+    detailRail.hidden = detailLayer.hidden || range <= 0;
+    if (detailRail.hidden) return;
+    detailRail.firstElementChild.style.height = detailRail.clientHeight + range + 'px';
+    detailRail.scrollTop = detailPane.scrollTop;
+  }
+
+  on(
+    detailPane,
+    'scroll',
+    () => {
+      if (!detailRail.hidden && Math.abs(detailRail.scrollTop - detailPane.scrollTop) > 0.5) {
+        detailRail.scrollTop = detailPane.scrollTop;
+      }
+    },
+    { passive: true }
+  );
+  on(
+    detailRail,
+    'scroll',
+    () => {
+      if (!detailRail.hidden && Math.abs(detailPane.scrollTop - detailRail.scrollTop) > 0.5) {
+        detailPane.scrollTop = detailRail.scrollTop;
+      }
+    },
+    { passive: true }
+  );
+  const observeDetail = new ResizeObserver(syncDetailRail);
+  observeDetail.observe(detailPane);
+  observeDetail.observe(detailPane.firstElementChild);
+
+  papers.replaceChildren(...wishes.map((wish, i) => createCard(wish, i + 1)));
+  scatterPapers(papers, actions);
+  let drag = null;
+  let draggedButton = null;
+
+  function finishDrag(commit) {
+    if (!drag) return;
+    const { button, pointerId, paper } = drag;
+    drag = null;
+    if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+    if (paper) {
+      draggedButton = button;
+      paper.finish(commit);
+    }
+  }
+
+  on(papers, 'pointerdown', (event) => {
+    finishDrag(false);
+    if (!event.isPrimary) return;
+    draggedButton = null;
+    const button = event.target.closest('[data-open]:enabled');
+    if (!button || event.button !== 0 || papers.inert) return;
+    const card = button.closest('[data-wish]');
+    const { pointerId, clientX, clientY, pointerType } = event;
+    button.setPointerCapture(pointerId);
+    drag = { button, card, pointerId, clientX, clientY, pointerType, startedAt: event.timeStamp };
+  });
+  on(papers, 'pointermove', (event) => {
+    if (event.pointerId !== drag?.pointerId) return;
+    const dx = event.clientX - drag.clientX;
+    const dy = event.clientY - drag.clientY;
+    if (!drag.paper) {
+      if (Math.hypot(dx, dy) < 6) return;
+      if (drag.pointerType === 'touch' && event.timeStamp - drag.startedAt < 100) {
+        finishDrag(false);
+        return;
+      }
+      drag.paper = liftPaper(papers, actions, drag.card);
+    }
+    drag.paper.move(dx, dy);
+  });
+  // Reserve vertical swipes for scrolling until a long press picks up the paper.
+  on(
+    papers,
+    'touchmove',
+    (event) => {
+      if (drag?.paper && event.cancelable) event.preventDefault();
+    },
+    { passive: false }
+  );
+  on(papers, 'contextmenu', (event) => {
+    if (drag?.pointerType === 'touch') event.preventDefault();
+  });
+  on(papers, 'pointerup', (event) => {
+    if (event.pointerId !== drag?.pointerId) return;
+    drag.paper?.move(event.clientX - drag.clientX, event.clientY - drag.clientY);
+    finishDrag(true);
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    on(papers, type, (event) => {
+      if (event.pointerId === drag?.pointerId) finishDrag(false);
+    });
+  }
+  on(window, 'blur', () => finishDrag(false));
+  on(window, 'keydown', (event) => {
+    if (event.key === 'Escape') finishDrag(false);
+  });
+
+  const observeLayout = new ResizeObserver(() => {
+    finishDrag(false);
+    layoutPapers(papers, actions);
+  });
+  observeLayout.observe(papers);
+  observeLayout.observe(actions);
+  for (const card of papers.children) observeLayout.observe(card);
+  updateControls();
+  on(shuffle, 'click', () => {
+    if (selected || composePhase || wishes.length < 2) return;
+    finishDrag(false);
+    scatterPapers(papers, actions, !motionPreference.matches);
+    announce('心愿纸已重新排列');
+  });
+
+  on(motionPreference, 'change', (event) => {
+    if (!event.matches) return;
+    editorAnimation?.cancel();
+    editorAnimation = null;
+  });
+  const announce = (text) => {
+    q('[role="status"][data-status]').textContent = text;
+  };
+  on(root, 'click', (event) => {
+    if (changingDetail) return;
+    const open = event.target.closest('[data-open]');
+    // Ignore the click synthesized after a drag, but keep keyboard activation.
+    if (open && event.detail > 0 && open === draggedButton) return;
+    if (open && !open.disabled && !selected && !composePhase) {
+      finishDrag(false);
+      const card = open.closest('[data-wish]');
+      if (card?.parentElement !== papers) return;
+      returnFocus = open;
+      void openDetail(
+        wishes.find((w) => w.id === card.dataset.wish),
+        card
+      );
+    } else if (event.target === detailLayer && selected) void closeDetail();
+  });
+  on(root, 'keydown', (event) => {
+    const sheet = selected ? detail : composePhase === 'writing' ? editor : null;
+    if (
+      !sheet?.contains(event.target) ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      root.ownerDocument.querySelector('.ant-modal-wrap:not([style*="display: none"]), .ant-select-open')
+    )
+      return;
+    if (event.target.closest('[role="menu"]')) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (selected) void closeDetail();
+      else void cancelComposer();
+    }
+    if (event.key !== 'Tab') return;
+    const controls = [
+      ...sheet.querySelectorAll(
+        'button:enabled,input:enabled,textarea:enabled,select:enabled,[contenteditable=true],[tabindex="0"]'
+      )
+    ].filter((el) => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
+    const first = controls[0],
+      last = controls.at(-1);
+    if (event.shiftKey && event.target === first) {
+      event.preventDefault();
+      last.focus();
+    }
+    if (!event.shiftKey && event.target === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+  async function publishWish({ title, body, time, category, coverUrl }) {
+    if (composePhase !== 'writing') return false;
+    const wish = {
+      id: 'draft-' + ++drafts,
+      title,
+      body,
+      time,
+      category,
+      coverUrl,
+      author: '我',
+      hook: time,
+      count: 0,
+      comments: [],
+      mine: true,
+      angle: paperAngle(sampleWishes.length + drafts - 1),
+      surface: editor.dataset.surface
+    };
+    composePhase = 'posting';
+    editorAnimation?.cancel();
+    editorAnimation = null;
+    editor.inert = true;
+    wishes.unshift(wish);
+    const layer = Number(papers.style.getPropertyValue('--wb-front-layer')) + 1;
+    const card = createCard(wish, layer);
+    papers.querySelector('.wb-empty')?.remove();
+    papers.append(card);
+    papers.style.setProperty('--wb-front-layer', layer);
+    card.dataset.x = Math.random();
+    card.dataset.y = Math.random();
+    layoutPapers(papers, actions);
+    observeLayout.observe(card);
+    updateControls();
+    if (!motionPreference.matches) {
+      card.dataset.removed = '';
+      const paperColor = getComputedStyle(card).getPropertyValue('--wb-note');
+      await animatePaperFlight(board, card, paperColor, 'reverse', editor).catch(() => {});
+      if (listeners.signal.aborted) return false;
+      editorLayer.hidden = true;
+      clearPaperFlight();
+      delete card.dataset.removed;
+      delete card.dataset.extracting;
+      delete board.dataset.paperMotion;
+    }
+    finishComposer(card.querySelector('[data-open]'));
+    announce('心愿单已贴上心愿板');
+    return true;
+  }
+  return {
+    openComposer,
+    cancelComposer,
+    closeDetail,
+    publishWish,
+    setInterested(interested) {
+      if (selected)
+        paintInterest(papers.querySelector('[data-wish="' + selected.id + '"]'), selected, interested);
+    },
+    dispose() {
+      finishDrag(false);
+      listeners.abort();
+      observeDetail.disconnect();
+      observeLayout.disconnect();
+      editorAnimation?.cancel();
+      board.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+    }
+  };
+}

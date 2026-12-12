@@ -5,10 +5,12 @@ import { Button } from 'antd';
 import { WISH_CATEGORIES, WISH_PAGE_SIZE, type WishList } from '../../server/wishes/contract';
 import { ActivityHeading } from '../activities/activity-ui';
 import { useActivityResource } from '../activities/use-activity-resource';
+import { useFeatureHref } from '../feature-route-context';
 import { CollectionFilters, ListPagination } from '../collection-controls';
 import { WishCard } from './wish-ui';
 
 export default function WishBrowser() {
+  const featureHref = useFeatureHref();
   const [query, setQuery] = useState(''),
     [search, setSearch] = useState(''),
     [category, setCategory] = useState(''),
@@ -32,7 +34,7 @@ export default function WishBrowser() {
     <main className="home-content wishes-content" id="main-content">
       <ActivityHeading title="心愿板">
         {resource.data?.canPublish ? (
-          <Button type="primary" href="/wishes/new">
+          <Button type="primary" href={featureHref('/wishes/new')}>
             发布心愿
           </Button>
         ) : null}
