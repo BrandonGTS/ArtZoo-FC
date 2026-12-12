@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { theme } from 'antd';
 import styles from './tickets.module.css';
 
 export default function Scratch({ reveal, focus }: { reveal: () => void; focus?: boolean }) {
+  const {
+    token: { colorTextBase, colorWhite, colorInfo }
+  } = theme.useToken();
   const foil = useRef<HTMLCanvasElement>(null);
   const stroke = useRef<{ id: number; x: number; y: number } | null>(null);
   const dragged = useRef(false);
@@ -11,19 +15,22 @@ export default function Scratch({ reveal, focus }: { reveal: () => void; focus?:
     if (!ctx) return;
     ctx.globalCompositeOperation = 'source-over';
     const silver = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
-    ['#929b9b', '#eef0ed', '#b6babc', '#e5e7e6', '#a1acaa'].forEach((shade, i) =>
-      silver.addColorStop(i / 4, shade)
+    const metal = `color-mix(in srgb, ${colorInfo} 22%, ${colorTextBase})`;
+    [44, 7, 30, 11, 37].forEach((depth, i) =>
+      silver.addColorStop(i / 4, `color-mix(in srgb, ${metal} ${depth}%, ${colorWhite})`)
     );
     ctx.fillStyle = silver;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(255,255,255,.48)';
+    ctx.fillStyle = colorWhite;
+    ctx.globalAlpha = 0.48;
     for (let y = 0; y < canvas.height; y += 8) {
       for (let x = y % 16; x < canvas.width; x += 16) ctx.fillRect(x, y, 3, 3);
     }
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'destination-out';
     ctx.lineCap = 'round';
     ctx.lineWidth = 62;
-  }, []);
+  }, [colorInfo, colorTextBase, colorWhite]);
 
   function scratch(event: PointerEvent<HTMLButtonElement>) {
     const canvas = foil.current!;

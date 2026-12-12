@@ -28,10 +28,13 @@ import {
 } from './ticket-state';
 import styles from './tickets.module.css';
 
+// Expose the same AntD tokens on the ticket grids and the portal dialogs.
+const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
+
 export default function LotteryBoard({ announcement }: { announcement: string }) {
   return (
     <AuthSessionProvider>
-      <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+      <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
         <PreviewHeader announcement={announcement}>
           <div className={home.hero}>
             <h1 className={home.visuallyHidden}>抽奖</h1>

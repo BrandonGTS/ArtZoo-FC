@@ -48,8 +48,8 @@
   text-underline-offset: 0.25em;
 }
 .palette {
-  --gold-light: #f5d284;
-  --gold-ink: #744415;
+  --gold-light: color-mix(in srgb, var(--ant-gold-5) 60%, var(--paper));
+  --gold-ink: color-mix(in srgb, var(--ant-gold-9) 65%, var(--ant-color-warning-active));
 }
 .badge {
   display: inline-grid;
@@ -201,8 +201,8 @@
   --box-center: 17.2cqi;
   --airborne: 0.46;
   --slot: 54%;
-  --tint: #c9dfc0;
-  --win-gold: #b88627;
+  --tint: color-mix(in srgb, var(--ant-green-2) 52%, var(--line));
+  --win-gold: color-mix(in srgb, var(--ant-gold-7) 60%, var(--ant-color-warning-hover));
   --serif: Georgia, 'Songti SC', serif;
   --print: var(--ink);
   --stock: color-mix(in srgb, var(--tint) 13%, var(--activities-paper));
@@ -214,7 +214,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) max(5.7rem, 24%);
   color: var(--print);
-  filter: drop-shadow(0 2px 1px #45361722) drop-shadow(0 0.35rem 0.6rem #45361710);
+  filter: drop-shadow(0 2px 1px color-mix(in srgb, var(--artzoo-heading) 13%, transparent))
+    drop-shadow(0 0.35rem 0.6rem color-mix(in srgb, var(--artzoo-heading) 6%, transparent));
 }
 .ticket[data-kind='MONTHLY'] {
   --tint: var(--gold-light);
@@ -239,10 +240,11 @@
   outline-offset: calc(-1 * var(--frame-inset));
   border-radius: 1rem 0 0 1rem;
   --side: right;
-  --cut: transparent var(--hole), black calc(var(--hole) + 1px);
+  --cut: transparent var(--hole), currentColor calc(var(--hole) + 1px);
   mask:
     radial-gradient(circle at var(--side) top, var(--cut)),
-    radial-gradient(circle at var(--side) bottom, var(--cut)), var(--perforation, linear-gradient(black 0 0));
+    radial-gradient(circle at var(--side) bottom, var(--cut)),
+    var(--perforation, linear-gradient(currentColor 0 0));
   mask-composite: intersect;
 }
 .face {
@@ -346,7 +348,7 @@
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .end:has(.tear:hover:enabled) {
     transform: perspective(40rem) rotateY(-14deg) rotate(2deg);
-    box-shadow: inset 10px 0 22px #422e181f;
+    box-shadow: inset 10px 0 22px color-mix(in srgb, var(--ink) 12%, transparent);
   }
 }
 .end[aria-hidden] {
@@ -364,7 +366,8 @@
   }
 }
 [data-torn] .face {
-  --perforation: radial-gradient(circle at right, transparent 2.5px, black 3.5px) right/100% 10px repeat-y;
+  --perforation: radial-gradient(circle at right, transparent 2.5px, currentColor 3.5px) right/100% 10px
+    repeat-y;
 }
 .seal {
   justify-self: center;
@@ -481,17 +484,17 @@
     display: grid;
     place-items: center;
     font: italic bold max(0.8rem, 2.65cqi) var(--serif);
-    color: #f4d797;
+    color: var(--gold-light);
     background: linear-gradient(var(--cover) 10%, currentColor 11% 13%, var(--ink) 14%, var(--cover));
     border-radius: 0.15rem 0.15rem 0.45rem 0.45rem;
     box-shadow:
       inset 0 0 0 2px var(--ink),
-      0 0.4rem 0.6rem #30250f44;
+      0 0.4rem 0.6rem color-mix(in srgb, var(--ink) 27%, transparent);
   }
   [data-winner] .outcome::before {
     content: '✦ ✧ ✦';
     display: block;
-    color: #9c680e;
+    color: var(--ant-gold-8);
   }
   .ticket[data-shine] {
     --star: url('/artzoo/preview/lotteries/glint.svg');
@@ -617,7 +620,7 @@
 @keyframes tear {
   16% {
     transform: perspective(40rem) rotate(5deg) rotateY(-26deg);
-    box-shadow: inset 1.2rem 0 1.2rem #422e182e;
+    box-shadow: inset 1.2rem 0 1.2rem color-mix(in srgb, var(--ink) 18%, transparent);
   }
   42% {
     transform: translate(calc(var(--drop) * 0.58), calc(var(--slot) - 104%)) rotate(-15deg)
