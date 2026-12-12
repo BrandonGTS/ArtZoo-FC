@@ -1,0 +1,71 @@
+.heading {
+  margin: var(--page-top-inset) var(--page-inset);
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.session {
+  margin: var(--page-inset);
+}
+
+.feature {
+  --artzoo-heading: var(--ink);
+  --artzoo-text: var(--ink);
+  --artzoo-primary: var(--ink);
+  --artzoo-surface: var(--activities-paper);
+  --artzoo-line: var(--line);
+}
+
+.feature :global(.home-content) {
+  max-inline-size: none;
+  padding: var(--page-top-inset) var(--page-inset) var(--card-padding);
+  gap: var(--card-gap);
+}
+
+.feature :global(.page-heading h1) {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--artzoo-body-font);
+  font-size: clamp(1.75rem, 4vw, 3rem);
+  font-weight: 750;
+  line-height: 1.2;
+  -webkit-text-stroke-width: 0;
+}
+
+.feature :global(.heading-1 .food-decoration) {
+  display: none;
+}
+
+.feature :global(.wish-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.feature :global(:is(.wish-results, .lottery-browser-content) .paper-panel.ant-card) {
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: var(--activities-paper);
+}
+
+.feature :global(:is(.wish-results, .lottery-browser-content) .paper-panel::before),
+.feature :global(:is(.wish-results, .lottery-browser-content) .paper-panel::after) {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .feature :global(.wish-grid),
+  .feature :global(.lottery-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 37.5rem) {
+  .feature :global(.wish-results .wish-card-title) {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .feature :global(.wish-results .wish-card-title :is(h3, a)) {
+    white-space: normal;
+  }
+}

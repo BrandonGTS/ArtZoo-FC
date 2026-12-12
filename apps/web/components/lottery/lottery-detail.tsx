@@ -5,6 +5,7 @@ import ContentModerationDialog from '../content-moderation-dialog';
 import Link from 'next/link';
 import { Button, Modal, Table, Steps } from 'antd';
 import { useLotteryDetail } from './use-lottery-detail';
+import { useFeatureHref } from '../feature-route-context';
 import { ActivityHeading } from '../activities/activity-ui';
 import { accountRequest, errorDetail } from '../account/api';
 import { useFeedbackMessage } from '../use-feedback-message';
@@ -16,6 +17,7 @@ import { LoadState, LotteryPaper, timeLabel } from './lottery-ui';
 import { lotteryStages } from './lottery-timeline';
 import { lotteryControls } from './participation-controls';
 export default function LotteryDetail({ id }: { id: string }) {
+  const featureHref = useFeatureHref();
   const { session } = useAuthSession(),
     resource = useLotteryDetail(id),
     router = useRouter(),
@@ -84,7 +86,7 @@ export default function LotteryDetail({ id }: { id: string }) {
     <main className="home-content lottery-content lottery-detail-content" id="main-content">
       {contextHolder}
       <ActivityHeading title="抽奖详情">
-        <Link className="activity-text-link" href="/lotteries">
+        <Link className="activity-text-link" href={featureHref('/lotteries')}>
           返回抽奖
         </Link>
       </ActivityHeading>
@@ -222,7 +224,7 @@ export default function LotteryDetail({ id }: { id: string }) {
           onClose={() => setModerationTarget(null)}
           blocked={busy || !!pending}
           onLockedChange={setModerationLocked}
-          onRemoved={() => router.push('/lotteries')}
+          onRemoved={() => router.push(featureHref('/lotteries'))}
           onStale={() => {
             setModerationTarget(null);
           }}

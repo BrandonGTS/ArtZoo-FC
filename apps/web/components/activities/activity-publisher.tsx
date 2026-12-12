@@ -43,6 +43,7 @@ import { useActivityEditFeedback } from './activity-edit-feedback';
 import '../home-activities.css';
 import './activity-publisher.css';
 import './activity-album-fields.css';
+import { useFeatureHref } from '../feature-route-context';
 import { useWishPublishing, publishWishActivity } from '../wishes/activity-publishing';
 
 export type PickerDate = Exclude<NonNullable<DatePickerProps['value']>, unknown[]>;
@@ -162,6 +163,7 @@ export function ActivityPublisherContent({
 } = {}) {
   const router = useRouter();
   const wishSource = useWishPublishing();
+  const featureHref = useFeatureHref();
   const { session, loading: authLoading } = useAuthSession();
   const [form] = Form.useForm<PublishForm>();
   const values = Form.useWatch([], { form, preserve: true }) as Partial<PublishForm> | undefined;
@@ -452,7 +454,7 @@ export function ActivityPublisherContent({
             });
       if (!mounted.current) return;
       if (initialActivity) onEdited?.(result.activity);
-      else router.push(`/activities/${result.activity.id}`);
+      else router.push(wishSource?.afterPublish ?? `/activities/${result.activity.id}`);
     } catch (failure) {
       if (!mounted.current) return;
       const detail = errorDetail(failure);
@@ -503,7 +505,7 @@ export function ActivityPublisherContent({
             initialActivity
               ? `/activities/${initialActivity.id}`
               : wishSource
-                ? `/wishes/${wishSource.id}`
+                ? featureHref(`/wishes/${wishSource.id}`)
                 : '/activities'
           }
         >

@@ -7,6 +7,7 @@ import { beijingPickerOffset, beijingPickerTimestamp } from '../beijing-picker';
 import dayjs, { type Dayjs } from 'dayjs';
 import { Button, DatePicker, Form, Input, InputNumber, Select, Modal } from 'antd';
 import { useAuthSession } from '../auth-session';
+import { useFeatureHref } from '../feature-route-context';
 import { ActivityHeading } from '../activities/activity-ui';
 import { accountRequest, errorDetail } from '../account/api';
 import { useFeedbackMessage } from '../use-feedback-message';
@@ -60,6 +61,7 @@ export default function LotteryPublisher({ demoValues }: { demoValues?: Partial<
   );
 }
 function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }) {
+  const featureHref = useFeatureHref();
   const { session } = useAuthSession(),
     owner = session?.user?.id ?? null;
   const [restored] = useState(() => {
@@ -157,7 +159,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
         /* Keep a recoverable replay if storage is temporarily unavailable. */
       }
       notify('success', '抽奖已发布');
-      router.push('/lotteries/' + result.lottery.id);
+      router.push(featureHref('/lotteries/' + result.lottery.id));
     } catch (e) {
       if (!mounted.current) return;
       const detail = errorDetail(e),
@@ -238,7 +240,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
     <main className="home-content lottery-content" id="main-content">
       {contextHolder}
       <ActivityHeading title="发布抽奖">
-        <Link className="activity-text-link" href="/lotteries">
+        <Link className="activity-text-link" href={featureHref('/lotteries')}>
           ← 返回抽奖
         </Link>
       </ActivityHeading>

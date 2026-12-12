@@ -14,9 +14,9 @@ const InlineStickerInput = dynamic(() => import('../../../components/stickers/in
 
 const members = ['松枝', '浅湾', '澄叶', '栗子'];
 
-type Attachment = { id: number; name: string };
+type Attachment = { id: number; file: File };
 
-export type DailyPreviewSubmission = { body: string; photos: number };
+export type DailyPreviewSubmission = { body: string; photos: number; files?: File[] };
 
 export default function DailyPreviewEditor({
   active,
@@ -51,7 +51,11 @@ export default function DailyPreviewEditor({
     if (content === null) return;
     const hasText = Boolean(content.trim());
     if (!hasText && !attachments.length) return;
-    onPublish({ body: hasText ? content : '', photos: attachments.length });
+    onPublish({
+      body: hasText ? content : '',
+      photos: attachments.length,
+      files: attachments.map((attachment) => attachment.file)
+    });
   }
 
   function addPictures(input: HTMLInputElement) {
@@ -62,7 +66,7 @@ export default function DailyPreviewEditor({
           file.type.startsWith('image/') ||
           (!file.type && /\.(avif|bmp|gif|jpe?g|mpo|png|tiff?|webp)$/i.test(file.name))
       )
-      .map(({ name }) => ({ id: ++nextAttachment.current, name }));
+      .map((file) => ({ id: ++nextAttachment.current, file }));
     setHasRejectedFile(selected.length !== files.length);
     if (selected.length) setAttachments((current) => [...current, ...selected]);
     input.value = '';
@@ -100,12 +104,12 @@ export default function DailyPreviewEditor({
 
       {attachments.length > 0 && (
         <ul className={styles.publisherAttachments} aria-label="已选图片">
-          {attachments.map(({ id, name }) => (
+          {attachments.map(({ id, file }) => (
             <li key={id}>
               <button
                 className={styles.removeAttachment}
                 type="button"
-                aria-label={'移除图片：' + name}
+                aria-label={'移除图片：' + file.name}
                 onClick={() =>
                   setAttachments((current) => current.filter((attachment) => attachment.id !== id))
                 }

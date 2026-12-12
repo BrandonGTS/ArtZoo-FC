@@ -9,6 +9,7 @@ import { errorDetail } from '../account/api';
 import { useFeedbackMessage } from '../use-feedback-message';
 import HomeCardSurface from '../home-card-surface';
 import { useWishCommand } from './use-wish-command';
+import { useFeatureHref } from '../feature-route-context';
 import './wishes.css';
 
 export function WishPaper({ children, className = '' }: { children: ReactNode; className?: string }) {
@@ -82,6 +83,7 @@ export function WishCard({
   variant?: 'list' | 'home' | 'preview';
   onInterestChanged?(): void;
 }) {
+  const featureHref = useFeatureHref();
   const command = useWishCommand(),
     { notify, contextHolder } = useFeedbackMessage();
   const [snapshot, setSnapshot] = useState<{ source: WishCardData; wish: WishSummary } | null>(null);
@@ -118,7 +120,7 @@ export function WishCard({
           {preview ? (
             current.title || '心愿标题'
           ) : (
-            <Link data-home-card-link href={'/wishes/' + current.id}>
+            <Link data-home-card-link href={featureHref('/wishes/' + current.id)}>
               {current.title}
             </Link>
           )}

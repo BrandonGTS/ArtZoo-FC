@@ -47,7 +47,10 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
     })
   );
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const [login, setLogin] = useState({ open: false, returnTo: '/' });
+  const [login, setLogin] = useState<{ open: boolean; returnTo: string | null }>({
+    open: false,
+    returnTo: '/'
+  });
   const router = useRouter(),
     pathname = usePathname();
   const broadcast = useRef<(() => void) | null>(null);
@@ -131,7 +134,8 @@ export function AuthSessionProvider({ children }: { children: React.ReactNode })
     return () => window.clearTimeout(timer);
   }, [store, state.session]);
   const openLogin = useCallback(
-    (returnTo = '/') => setLogin({ open: true, returnTo: safeAccountReturnTo(returnTo) }),
+    (returnTo: string | null = '/') =>
+      setLogin({ open: true, returnTo: returnTo === null ? null : safeAccountReturnTo(returnTo) }),
     []
   );
   const logout = useCallback(async () => {

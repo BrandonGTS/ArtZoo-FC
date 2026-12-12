@@ -24,9 +24,11 @@ import { ListPagination } from '../collection-controls';
 import DiscussionComments from '../discussion-comments';
 import { WishCategoryTag, WishPaper } from './wish-ui';
 import { useWishCommand } from './use-wish-command';
+import { useFeatureHref } from '../feature-route-context';
 import '../daily/daily.css';
 
 export default function WishDetailPage({ id, commentId }: { id: string; commentId?: string }) {
+  const featureHref = useFeatureHref();
   const { session } = useAuthSession(),
     router = useRouter();
   const [version, setVersion] = useState(0),
@@ -99,7 +101,7 @@ export default function WishDetailPage({ id, commentId }: { id: string; commentI
       const result = deleteCommand.uncertain
         ? await deleteCommand.retry<WishDelete>()
         : await deleteCommand.send<WishDelete>('/api/wishes/' + id + '/delete', { confirmed: true });
-      if (result) router.push('/wishes');
+      if (result) router.push(featureHref('/wishes'));
     } catch (failure) {
       notify('error', errorDetail(failure).message);
       setVersion((value) => value + 1);
@@ -109,7 +111,7 @@ export default function WishDetailPage({ id, commentId }: { id: string; commentI
     <main className="home-content wishes-content" id="main-content">
       {contextHolder}
       <ActivityHeading title="心愿详情">
-        <Link className="activity-text-link" href="/wishes">
+        <Link className="activity-text-link" href={featureHref('/wishes')}>
           返回心愿板
         </Link>
       </ActivityHeading>
@@ -143,7 +145,7 @@ export default function WishDetailPage({ id, commentId }: { id: string; commentI
                           ...(canModerate ? [{ key: 'moderate', label: '违规删除', danger: true }] : [])
                         ]}
                         onAction={(key) => {
-                          if (key === 'edit') router.push('/wishes/' + id + '/edit');
+                          if (key === 'edit') router.push(featureHref('/wishes/' + id + '/edit'));
                           else if (key === 'moderate')
                             setModerationTarget({
                               id,
@@ -274,7 +276,7 @@ export default function WishDetailPage({ id, commentId }: { id: string; commentI
                           type="primary"
                           className="wish-sidebar-action"
                           block
-                          href={'/wishes/' + id + '/activity'}
+                          href={featureHref('/wishes/' + id + '/activity')}
                         >
                           创建关联活动
                         </Button>
@@ -305,7 +307,7 @@ export default function WishDetailPage({ id, commentId }: { id: string; commentI
             interestCommand.uncertain
           }
           onLockedChange={setModerationLocked}
-          onRemoved={() => router.push('/wishes')}
+          onRemoved={() => router.push(featureHref('/wishes'))}
           onStale={() => {
             setModerationTarget(null);
             setVersion((value) => value + 1);

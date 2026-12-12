@@ -73,6 +73,8 @@ import {
 } from './preview-activity-registrations';
 import '../../../components/activities/activity-publisher.css';
 
+import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
+
 dayjs.extend(utc);
 
 const kinds: { value: ActivityKind; label: string; icon: string }[] = [
@@ -568,16 +570,7 @@ export default function CreateActivityDialog({
     setReadingCover(true);
     setCoverError('');
     try {
-      if (!file.type.startsWith('image/')) throw new Error('invalid image');
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
-      const image = new window.Image();
-      image.src = data;
-      await image.decode();
+      const data = await readPreviewImage(file);
       if (coverRevision.current === revision) setDraft((current) => ({ ...current, artwork: data }));
     } catch {
       if (coverRevision.current === revision) setCoverError('无法读取封面，请重新选择图片');
@@ -1156,31 +1149,11 @@ export default function CreateActivityDialog({
                   <div className={styles.coverImage} style={{ backgroundImage: `url("${draft.artwork}")` }} />
                 )}
                 {!editingSeries && (
-                  <label className={styles.coverUpload}>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      aria-label={draft.artwork ? '更换封面' : '上传封面'}
-                      aria-invalid={coverError ? true : undefined}
-                      aria-describedby={coverError ? coverErrorId : undefined}
-                      onChange={selectCover}
-                    />
-                    <span className={styles.coverAction}>
-                      <svg
-                        aria-hidden="true"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M13 20H3V4h18v9M3 16l5-5 5 5 3-3M19 16v6m-3-3h6" />
-                        <circle cx="16" cy="8" r="2" />
-                      </svg>
-                      {readingCover ? '正在读取封面' : draft.artwork ? '更换封面' : '上传封面'}
-                    </span>
-                  </label>
+                  <PreviewCoverInput
+                    label={readingCover ? '正在读取封面' : draft.artwork ? '更换封面' : '上传封面'}
+                    errorId={coverError ? coverErrorId : undefined}
+                    onChange={selectCover}
+                  />
                 )}
                 {coverError && (
                   <p id={coverErrorId} className={styles.error + ' ' + styles.coverError} role="alert">
