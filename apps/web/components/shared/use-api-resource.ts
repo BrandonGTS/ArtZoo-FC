@@ -363,14 +363,14 @@ export function useControlledApiRead<T>(path: string, owner: string | null) {
     } | null>(null),
     [error, setError] = useState<{ owner: string; path: string; message: string } | null>(null);
   const open = useMemo(
-    () => () => {
+    () => (userInitiated?: boolean) => {
       if (!owner) throw new Error('Controlled API read requires an owner');
       const controller = new AbortController();
       let active = true;
       return {
-        async read(settled: () => void) {
+        async read(settled?: () => void) {
           try {
-            const data = await accountRequest<T>(path, { signal: controller.signal });
+            const data = await accountRequest<T>(path, { signal: controller.signal, userInitiated });
             if (active) {
               setSnapshot({ owner, path, data, received: performance.now() });
               setError(null);
@@ -379,7 +379,7 @@ export function useControlledApiRead<T>(path: string, owner: string | null) {
             if (active && !controller.signal.aborted)
               setError({ owner, path, message: errorDetail(failure).message });
           } finally {
-            settled();
+            settled?.();
           }
         },
         dispose() {

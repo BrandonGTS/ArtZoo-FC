@@ -4,7 +4,7 @@ import { Button } from 'antd';
 import { CollectionFilters, ListPagination } from '../collection-controls';
 import { useFeatureHref } from '../feature-route-context';
 import { useAuthSession } from '../auth-session';
-import { accountRequest, errorDetail } from '../account/api';
+import { useControlledApiRead } from '../shared/use-api-resource';
 import { subscribeCheckinChanges } from '../checkin/checkin-events';
 import { ActivityHeading } from '../activities/activity-ui';
 import type { LotteryView } from '../../server/lottery/contract';
@@ -23,65 +23,44 @@ export default function LotteryBrowser() {
     />
   );
 }
-function useLotteryList(path: string, userInitiated: boolean) {
+export function useLotteryList(path: string | null, userInitiated: boolean, refreshVersion = 0) {
+  return useLotteryResource<LotteryList>(path, userInitiated, refreshVersion);
+}
+
+export function useLotteryResource<T>(path: string | null, userInitiated: boolean, refreshVersion = 0) {
   const { session, loading: sessionLoading, error: sessionError } = useAuthSession(),
     owner = session?.user?.id ?? null;
-  const [snapshot, setSnapshot] = useState<{
-    owner: string;
-    path: string;
-    data: LotteryList | null;
-    error: string | null;
-  } | null>(null);
+  const { snapshot, error, open } = useControlledApiRead<T>(path ?? '', owner);
   useEffect(() => {
-    if (!owner) return;
-    let active = true,
-      request: AbortController | null = null,
-      timer: ReturnType<typeof setTimeout> | null = null;
-    function load(initiated = false) {
-      request?.abort();
-      const controller = new AbortController();
-      request = controller;
-      accountRequest<LotteryList>(path, { signal: controller.signal, userInitiated: initiated }).then(
-        (data) => {
-          if (active && !controller.signal.aborted) setSnapshot({ owner: owner!, path, data, error: null });
-        },
-        (error) => {
-          if (active && !controller.signal.aborted)
-            setSnapshot((previous) => ({
-              owner: owner!,
-              path,
-              data: previous?.owner === owner && previous.path === path ? previous.data : null,
-              error: errorDetail(error).message
-            }));
-        }
-      );
-    }
+    if (!owner || !path) return;
+    let request = open(userInitiated);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    void request.read();
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        load();
+        request.dispose();
+        request = open(false);
+        void request.read();
       }, 50);
     };
     const unsubscribe = subscribeCheckinChanges(owner, refresh);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
-    load(userInitiated);
     return () => {
-      active = false;
-      request?.abort();
+      request.dispose();
       if (timer !== null) clearTimeout(timer);
       unsubscribe();
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [owner, path, userInitiated]);
-  const owned = snapshot?.owner === owner && snapshot.path === path ? snapshot : null;
+  }, [owner, path, open, userInitiated, refreshVersion]);
   return {
-    data: owned?.data ?? null,
-    error: owner ? (owned?.error ?? null) : sessionError || (sessionLoading ? null : '请登录后查看抽奖。'),
-    loading: sessionLoading || (!!owner && !owned)
+    data: snapshot?.data ?? null,
+    error: owner ? error : sessionError || (sessionLoading ? null : '请登录后查看抽奖。'),
+    loading: sessionLoading || (!!owner && !!path && !snapshot && !error)
   };
 }
 function OwnedLotteryBrowser({ canCreate }: { canCreate: boolean }) {

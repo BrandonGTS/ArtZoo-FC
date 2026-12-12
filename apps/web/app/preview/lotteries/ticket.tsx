@@ -1,0 +1,183 @@
+import { displayPrizeImage } from './sample-tickets';
+import { useState, type ReactNode } from 'react';
+import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
+import { lotteryControls } from '../../../components/lottery/participation-controls';
+import { formatPreviewDateTime } from '../preview-format';
+import Scratch from './scratch';
+import { participated } from './ticket-state';
+import styles from './tickets.module.css';
+
+type Props = {
+  row: LotteryView;
+  owner?: string;
+  busy?: boolean;
+  focus?: boolean;
+  join?(): void;
+  open(view: 'detail' | 'sealed' | 'winners'): void;
+  drawn?(): void;
+  revealed: boolean;
+  reveal(time: number): void;
+};
+
+export function Stamps({ target, count }: { target: number; count: number }) {
+  return (
+    <span className={styles.stamps} aria-label={`已签到 ${count} 天，目标 ${target} 天`}>
+      {Array.from({ length: target }, (_, i) => (
+        <i key={i} data-filled={i < count || undefined} />
+      ))}
+    </span>
+  );
+}
+
+export function TicketFace({
+  title,
+  creator,
+  prizes,
+  monthly,
+  example,
+  children
+}: {
+  title: string;
+  creator: string;
+  prizes: LotteryView['prizes'];
+  monthly: boolean;
+  example: boolean;
+  children?: ReactNode;
+}) {
+  const first = prizes[0]!;
+  const image = displayPrizeImage(first.imageUrl, example) ? `url("${first.imageUrl}")` : undefined;
+  return (
+    <div className={styles.face}>
+      <div className={styles.brand}>
+        <em>ArtZoo</em>
+        <span />
+        {monthly ? '签到券' : '抽奖券'}
+      </div>
+      <div className={styles.details}>
+        <span className={styles.prize} style={{ backgroundImage: image }} aria-hidden="true" />
+        <div>
+          <h2>{title}</h2>
+          <p>
+            {first.name} × {first.quantity}
+            {prizes.length > 1 && ` 等 ${prizeCount(prizes)} 份`}
+          </p>
+          <small>{creator} 发起</small>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export default function Ticket({ row, owner, busy, join, open, drawn, revealed, reveal, focus }: Props) {
+  const { mine, state, minDays } = row;
+  const active = mine.state === 'ACTIVE';
+  const [shine, setShine] = useState<'win' | 'hover'>();
+  const [initiallyActive] = useState(active);
+  const played = participated(row);
+  const hidden = played && !revealed;
+  const winner = played && !!mine.prize && !hidden;
+  const now = Date.parse(row.serverNow);
+  const control = lotteryControls(row, now)[0]!;
+  const waiting = state === 'OPEN' && now >= Date.parse(row.drawAt);
+  const joined = active && mine.eligible && state === 'OPEN' && !waiting;
+  const simulate = !owner && !!minDays && mine.state === 'NONE';
+  const date = toBeijingParts(row.drawAt);
+  const { time } = formatPreviewDateTime(row.drawAt);
+  const day = date.month + '.' + String(date.day).padStart(2, '0');
+  const label = simulate ? '模拟签到' : busy ? '报名中…' : '撕票参加';
+  const progress = minDays && `${mine.count ?? 0} / ${minDays}`;
+  const status = progress && state === 'OPEN' && !waiting ? progress + ' · ' + control.label : control.label;
+  const tearing = joined && !initiallyActive;
+  const roster = row.result && !hidden && (
+    <button className={styles.roster} onClick={() => open('winners')}>
+      查看名单
+    </button>
+  );
+  const schedule = (
+    <time dateTime={row.drawAt}>
+      <strong>{day}</strong>
+      {time} 开奖
+    </time>
+  );
+
+  function playShine(effect: 'win' | 'hover') {
+    if (!shine && matchMedia('(prefers-reduced-motion: no-preference)').matches) setShine(effect);
+  }
+
+  function uncover() {
+    if (mine.prize) playShine('win');
+    reveal(Date.now());
+  }
+
+  return (
+    <article
+      className={styles.ticket}
+      data-kind={row.kind}
+      data-torn={joined || undefined}
+      data-winner={winner || undefined}
+      data-missed={(played && revealed && !winner) || undefined}
+      data-shine={winner ? shine : undefined}
+      onPointerEnter={(e) => {
+        if (winner && e.pointerType === 'mouse') playShine('hover');
+      }}
+      onAnimationEnd={(e) => {
+        if (shine && e.target === e.currentTarget) setShine(undefined);
+      }}
+      data-played={played || undefined}
+      data-tear={tearing || undefined}
+    >
+      <TicketFace
+        title={row.title}
+        creator={row.creator.displayName || '成员'}
+        prizes={row.prizes}
+        monthly={row.kind === 'MONTHLY'}
+        example={!owner}
+      >
+        {minDays && state === 'OPEN' && <Stamps target={minDays} count={mine.count ?? 0} />}
+      </TicketFace>
+      <button
+        className={styles.open}
+        aria-label={'查看详情 · ' + row.title}
+        onClick={() => open(hidden || state === 'OPEN' ? 'sealed' : 'detail')}
+      />
+      <div className={styles.end}>
+        {played ? (
+          <>
+            <div aria-hidden={hidden} role="status" className={styles.outcome}>
+              <strong>{mine.prize ? '恭喜中奖' : '谢谢参与'}</strong>
+              {mine.prize ? <span>{mine.prize} × 1</span> : '下次好运'}
+            </div>
+            {hidden ? <Scratch reveal={uncover} focus={focus} /> : roster}
+          </>
+        ) : (
+          <>
+            {schedule}
+            {roster ||
+              (joined ? (
+                <>
+                  <b className={styles.seal} role="status">
+                    已参加
+                  </b>
+                  {!owner && <button onClick={drawn}>预览开奖</button>}
+                </>
+              ) : control.action === 'join' || simulate ? (
+                <button className={styles.tear} onClick={join} disabled={busy}>
+                  {progress && <strong>{progress}</strong>}
+                  {label}
+                </button>
+              ) : (
+                <strong>{status}</strong>
+              ))}
+          </>
+        )}
+      </div>
+      {tearing && (
+        <div className={styles.end} aria-hidden="true">
+          {schedule}
+          <span className={styles.tear}>{progress || '撕票参加'}</span>
+        </div>
+      )}
+    </article>
+  );
+}

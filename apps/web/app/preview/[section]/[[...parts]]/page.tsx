@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { isMemberId } from '@artzoo/domain';
 import LotteryDetail from '../../../../components/lottery/lottery-detail';
-import LotteryPublisher from '../../../../components/lottery/lottery-publisher';
 import WishDetail from '../../../../components/wishes/wish-detail';
 import WishPublisher from '../../../../components/wishes/wish-publisher';
 import PreviewOtherFeature from '../../other/preview-other-feature';
@@ -44,7 +43,7 @@ export default async function PreviewOtherPage({ params, searchParams }: Props) 
     }
     case 'lotteries':
       if (action) notFound();
-      if (id === 'new') content = <LotteryPublisher />;
+      if (id === 'new') redirect('/preview/lotteries?create=1');
       else if (isMemberId(id)) content = <LotteryDetail id={id} />;
       else notFound();
       break;

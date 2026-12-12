@@ -26,6 +26,8 @@ export async function handleLotteries(
       token = await sessionToken(),
       service = new LotteryService(auth, ports);
     if (write) await auth.limitWriteSource(resolveRequestSource(request), token);
+    if (action === 'list' && new URL(request.url).searchParams.get('view') === 'my-draws')
+      return success(await service.myDraws(token));
     if (action === 'list')
       return success(
         await service.list(

@@ -148,6 +148,25 @@ export class LotteryService {
       }
     };
   }
+  // The reveal state lives in this browser. Only send the signed-in user's
+  // drawn ticket references, without loading the full history or winner lists.
+  async myDraws(token?: string | null) {
+    const actor = await this.auth.requireAccount(this.auth.db, token);
+    return this.auth.transaction(async (tx) => {
+      await this.revalidate(tx, token, actor);
+      const draws = await tx.lottery.findMany({
+        where: {
+          state: 'DRAWN',
+          moderatedAt: null,
+          entries: { some: { accountId: actor.accountId, state: 'ACTIVE' } }
+        },
+        select: { id: true, title: true },
+        orderBy: [{ drawAt: 'desc' }, { id: 'desc' }]
+      });
+      await this.revalidate(tx, token, actor);
+      return draws;
+    });
+  }
   async list(
     token?: string | null,
     pageValue: unknown = 1,

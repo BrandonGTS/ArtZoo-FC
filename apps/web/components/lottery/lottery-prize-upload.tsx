@@ -12,9 +12,11 @@ export default function LotteryPrizeUpload({
   value,
   onChange,
   disabled = false,
-  onBusyChange
+  onBusyChange,
+  readLocal
 }: {
   value?: string;
+  readLocal?(file: File): Promise<string>;
   onChange?(value: string): void;
   disabled?: boolean;
   onBusyChange?(busy: boolean): void;
@@ -45,6 +47,11 @@ export default function LotteryPrizeUpload({
     const controller = new AbortController();
     active.current = controller;
     try {
+      if (readLocal) {
+        const image = await readLocal(file);
+        if (!controller.signal.aborted) onChange?.(image);
+        return Upload.LIST_IGNORE;
+      }
       await run(
         async () => {
           const body = new FormData();
@@ -67,7 +74,14 @@ export default function LotteryPrizeUpload({
       );
     } catch (error) {
       if (!controller.signal.aborted)
-        notify('error', error instanceof Error ? error.message : '图片上传失败，请重试');
+        notify(
+          'error',
+          readLocal
+            ? '无法读取图片，请换一张图片重试'
+            : error instanceof Error
+              ? error.message
+              : '图片上传失败，请重试'
+        );
     } finally {
       pending.current = false;
       active.current = null;
@@ -105,7 +119,7 @@ export default function LotteryPrizeUpload({
         </span>
         {busy ? (
           <span role="status">上传中</span>
-        ) : isLotteryPrizeImageUrl(value) ? (
+        ) : value && (readLocal || isLotteryPrizeImageUrl(value)) ? (
           <Image src={value} width={64} height={64} alt="" unoptimized />
         ) : (
           <span aria-hidden="true">＋</span>
