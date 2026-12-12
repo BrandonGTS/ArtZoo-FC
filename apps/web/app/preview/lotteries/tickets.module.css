@@ -1,0 +1,709 @@
+.tools {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.75rem, 2vw, 1.75rem);
+  margin: -0.75rem 0 clamp(1rem, 2vw, 1.75rem);
+}
+.tools .categories {
+  margin: 0;
+  max-inline-size: none;
+  flex: 1 0 auto;
+}
+.tools :global(.collection-search) {
+  flex: 0 1 18rem;
+  margin-inline-start: 0;
+  min-width: 0;
+  padding: 0;
+}
+.tools .create {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  border-radius: 3rem;
+  background: var(--ink);
+  color: var(--cream);
+  padding: 0.65rem 1.25rem;
+  font-weight: 650;
+}
+.demo {
+  margin: 1.5rem 0;
+  color: var(--artzoo-secondary);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.summary button,
+.actions button,
+.ticket button,
+.demo button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.demo button,
+.end button:not(.foil, .tear, .roster) {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.palette {
+  --gold-light: #f5d284;
+  --gold-ink: #744415;
+}
+.badge {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  min-width: 1.35rem;
+  padding: 0 0.3rem;
+  margin-inline-start: 0.35rem;
+  border-radius: 2rem;
+  background: var(--gold-light, var(--highlight));
+  color: var(--ink);
+  font: 700 0.8rem/1.35rem var(--artzoo-body-font);
+}
+.empty {
+  text-align: center;
+  color: var(--cover);
+  margin: 5rem 0;
+}
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  border-block-start: 1px solid var(--line);
+  container-type: inline-size;
+}
+.history > li {
+  border-block-end: 1px solid var(--line);
+}
+.record {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto 13rem;
+  gap: clamp(1rem, 3cqi, 3rem);
+  padding: 1.15rem 0.35rem;
+}
+.record time {
+  font:
+    bold 1.12rem Georgia,
+    serif;
+  color: var(--cover);
+}
+.summary {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+}
+.summary button {
+  text-align: left;
+  font-size: clamp(1.05rem, 1.65cqi, 1.3rem);
+  font-weight: 700;
+}
+.summary :is(button, small) {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.summary small {
+  font-size: 0.85rem;
+  color: var(--cover);
+}
+.status {
+  font-size: 0.875rem;
+  color: var(--cover);
+}
+.status:is([data-status='已中奖'], [data-status='待揭晓']) {
+  font-weight: 700;
+  padding: 0.28rem 0.65rem;
+  border-radius: 2rem;
+  color: var(--ink);
+  background: var(--highlight);
+}
+.status[data-status='已中奖'] {
+  color: var(--gold-ink);
+  background: color-mix(in srgb, var(--gold-light) 58%, transparent);
+}
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1rem;
+  font-size: 0.925rem;
+  font-weight: 650;
+}
+.actions button:last-child {
+  border-radius: 3rem;
+  border: 1px solid var(--line);
+  min-width: 6.5rem;
+  min-height: 2.625rem;
+}
+.status[data-status='待揭晓'] + .actions button,
+.actions button:last-child:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--cream);
+}
+.summary button:hover,
+.actions button:first-child:not(:last-child):hover {
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+}
+.review {
+  max-width: 39rem;
+  margin: 0 auto 1.75rem;
+}
+@container (width < 44rem) {
+  .record {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+    padding: 0.875rem 0;
+  }
+  .record time {
+    font-size: 0.95rem;
+  }
+  .status {
+    grid-area: 1/2;
+    justify-self: end;
+  }
+  .summary,
+  .actions {
+    grid-column: 1/-1;
+  }
+  .actions {
+    font-size: 0.875rem;
+  }
+}
+@container (18rem <= width < 44rem) {
+  .summary {
+    grid-column: 1;
+  }
+  .actions {
+    grid-column: 2;
+    flex-direction: column-reverse;
+    justify-self: end;
+    gap: 0.25rem;
+  }
+  .actions button:last-child {
+    min-width: 5.5rem;
+  }
+  .actions button:first-child:not(:last-child) {
+    min-height: 2rem;
+  }
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1rem, 2.2vw, 2rem);
+}
+.ticket {
+  --box-center: 17.2cqi;
+  --airborne: 0.46;
+  --slot: 54%;
+  --tint: #c9dfc0;
+  --win-gold: #b88627;
+  --serif: Georgia, 'Songti SC', serif;
+  --print: var(--ink);
+  --stock: color-mix(in srgb, var(--tint) 13%, var(--activities-paper));
+  --rule: color-mix(in srgb, var(--print) 45%, transparent);
+  --texture: url('/artzoo/preview/wishes/art-vellum.jpeg');
+  --hole: 0.8rem;
+  --frame-inset: 0.65rem;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(5.7rem, 24%);
+  color: var(--print);
+  filter: drop-shadow(0 2px 1px #45361722) drop-shadow(0 0.35rem 0.6rem #45361710);
+}
+.ticket[data-kind='MONTHLY'] {
+  --tint: var(--gold-light);
+  --print: var(--gold-ink);
+}
+.ticket[data-missed] {
+  filter: saturate(0.4) drop-shadow(0 0.25rem 0.4rem color-mix(in srgb, var(--ink) 8%, transparent));
+}
+.ticket[data-played] {
+  grid-template-columns: minmax(0, 1fr) max(5.7rem, 32%);
+}
+.face,
+.end {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  --wash: color-mix(in srgb, var(--stock) 79%, transparent);
+  background:
+    linear-gradient(var(--wash), var(--wash)),
+    var(--texture) center/cover;
+  outline: 1px solid var(--rule);
+  outline-offset: calc(-1 * var(--frame-inset));
+  border-radius: 1rem 0 0 1rem;
+  --side: right;
+  --cut: transparent var(--hole), black calc(var(--hole) + 1px);
+  mask:
+    radial-gradient(circle at var(--side) top, var(--cut)),
+    radial-gradient(circle at var(--side) bottom, var(--cut)), var(--perforation, linear-gradient(black 0 0));
+  mask-composite: intersect;
+}
+.face {
+  grid-template-rows: auto 1fr;
+  gap: 1.8cqi;
+  padding: 4cqi 5cqi;
+  min-height: 40cqi;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  letter-spacing: 0.15em;
+  font-size: max(0.75rem, 2.25cqi);
+  font-weight: 650;
+}
+.brand em {
+  font: italic bold clamp(1.18em, 3.5cqi, 1.55em) var(--serif);
+  letter-spacing: -0.035em;
+}
+.brand span {
+  flex: 1;
+  border-top: 1px solid var(--rule);
+}
+.details {
+  display: grid;
+  grid-template-columns: 37% minmax(0, 1fr);
+  align-items: center;
+  gap: 4cqi;
+}
+.prize {
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  border: 1px dashed color-mix(in srgb, var(--print) 24%, transparent);
+  background: color-mix(in srgb, var(--tint) 12%, transparent) center/contain no-repeat;
+}
+.details h2,
+.details p,
+.details small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+}
+.details h2 {
+  font: 750 max(1.2rem, 4.65cqi)/1.24 var(--serif);
+}
+.details p {
+  font-size: max(0.9rem, 3.1cqi);
+  margin: 0.4em 0 0.75em;
+}
+.details small {
+  opacity: 0.85;
+  font-size: max(0.8rem, 2.4cqi);
+  -webkit-line-clamp: 1;
+}
+.open,
+.roster::after,
+.tear::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.end:has(button) {
+  z-index: 2;
+}
+.open:focus-visible,
+.ticket button:focus-visible {
+  outline: 3px solid;
+  outline-offset: -0.45rem;
+}
+.end {
+  grid-area: 1 / 2;
+  align-content: center;
+  text-align: center;
+  gap: max(1rem, 3cqi);
+  padding: 4cqi 2.5cqi;
+  font-size: max(0.8rem, 2.45cqi);
+  border-radius: 0 1rem 1rem 0;
+  border-left: 2px dashed var(--rule);
+  --wash: color-mix(in srgb, var(--tint) 80%, transparent);
+  --side: left;
+  transform-origin: left bottom;
+  transition: transform 0.25s;
+}
+.end time strong,
+.tear strong {
+  display: block;
+}
+.end time strong {
+  font: bold max(1.2rem, 6.2cqi)/1.25 var(--serif);
+}
+.end .tear {
+  border-top: 1px solid var(--rule);
+  padding-block: 2.5cqi 1cqi;
+  font-weight: 750;
+  font-size: max(0.875rem, 3cqi);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .end:has(.tear:hover:enabled) {
+    transform: perspective(40rem) rotateY(-14deg) rotate(2deg);
+    box-shadow: inset 10px 0 22px #422e181f;
+  }
+}
+.end[aria-hidden] {
+  display: none;
+  pointer-events: none;
+}
+[data-torn] .end:not([aria-hidden]) {
+  background: none;
+  outline: none;
+  border: 2px dashed var(--rule);
+  @supports (corner-shape: scoop) {
+    mask: none;
+    border-radius: var(--hole) 1rem 1rem var(--hole);
+    corner-shape: scoop round round scoop;
+  }
+}
+[data-torn] .face {
+  --perforation: radial-gradient(circle at right, transparent 2.5px, black 3.5px) right/100% 10px repeat-y;
+}
+.seal {
+  justify-self: center;
+  padding: 0.22em 0.4em;
+  color: var(--artzoo-primary);
+  border: 0.25em double;
+  font-size: max(0.9rem, 3.5cqi);
+  transform: rotate(-12deg);
+  border-radius: 0.45em;
+  mix-blend-mode: multiply;
+}
+.stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45cqi;
+}
+.stamps i {
+  width: 3.95cqi;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed var(--rule);
+}
+.stamps [data-filled] {
+  border: none;
+  background: url('/artzoo/preview/lotteries/stamps.webp') left top/200%;
+  opacity: 0.84;
+}
+.stamps i:nth-child(4n + 2) {
+  background-position: right top;
+  transform: rotate(10deg);
+}
+.stamps i:nth-child(4n + 3) {
+  background-position: left bottom;
+  transform: rotate(-8deg);
+}
+.stamps i:nth-child(4n) {
+  background-position: right bottom;
+}
+.ticket .foil,
+.end:has(.foil) .outcome {
+  position: absolute;
+  inset: var(--frame-inset);
+  left: calc(var(--frame-inset) - 2px);
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+  color: var(--ink);
+  border-radius: 0 calc(1rem - var(--frame-inset)) calc(1rem - var(--frame-inset)) 0;
+  font-size: max(0.85rem, 3cqi);
+  font-weight: 700;
+}
+.foil canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.foil span {
+  position: relative;
+  pointer-events: none;
+}
+.foil[data-scratched] span {
+  visibility: hidden;
+}
+.outcome strong {
+  display: block;
+  font: bold max(1rem, 4cqi)/1.5 var(--serif);
+}
+[data-winner] .face,
+[data-winner] .end {
+  overflow: clip;
+  outline: 0.3rem double var(--win-gold);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stamps [data-filled] {
+    animation: press 0.44s both;
+  }
+  [data-tear] .end:not([aria-hidden]) > * {
+    animation: press 0.44s 1.2s both;
+  }
+  .ticket .end[aria-hidden] {
+    display: grid;
+    z-index: 4;
+    --drop: calc(84% + var(--box-center) - 100cqi);
+    animation: tear 1.55s both;
+  }
+  [data-tear]::before,
+  [data-tear]::after {
+    position: absolute;
+    left: var(--box-center);
+    translate: -50%;
+    width: max(21cqi, 5rem);
+    pointer-events: none;
+    animation: deposit 1.55s both;
+  }
+  [data-tear]::before {
+    content: '';
+    z-index: 3;
+    bottom: calc(100% - var(--slot));
+    height: 8%;
+    background:
+      linear-gradient(var(--ink), var(--ink)) center 95%/68% 24% no-repeat,
+      linear-gradient(var(--photo), var(--cover));
+    clip-path: polygon(9% 0, 91% 0, 100% 100%, 0 100%);
+  }
+  [data-tear]::after {
+    content: '✦ ArtZoo ✦';
+    z-index: 5;
+    top: var(--slot);
+    height: 20%;
+    display: grid;
+    place-items: center;
+    font: italic bold max(0.8rem, 2.65cqi) var(--serif);
+    color: #f4d797;
+    background: linear-gradient(var(--cover) 10%, currentColor 11% 13%, var(--ink) 14%, var(--cover));
+    border-radius: 0.15rem 0.15rem 0.45rem 0.45rem;
+    box-shadow:
+      inset 0 0 0 2px var(--ink),
+      0 0.4rem 0.6rem #30250f44;
+  }
+  [data-winner] .outcome::before {
+    content: '✦ ✧ ✦';
+    display: block;
+    color: #9c680e;
+  }
+  .ticket[data-shine] {
+    --star: url('/artzoo/preview/lotteries/glint.svg');
+    animation: glint 0.96s;
+  }
+  [data-shine] :is(.face, .end)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    width: 60cqi;
+    background: url('/artzoo/preview/lotteries/prism.svg') center / 100% 100% no-repeat;
+    animation: prism 0.96s cubic-bezier(0.28, 0.2, 0.7, 1) 0.26s both;
+  }
+  [data-shine] .end::before {
+    /* Align both masked halves to the same sweep across the ticket. */
+    right: 40cqi;
+    left: auto;
+  }
+  [data-shine='hover'] :is(.face, .end)::before {
+    opacity: 0.52;
+    animation-delay: 0s;
+  }
+  .ticket[data-shine='win'] {
+    --glow: 0.58rem;
+    animation-duration: 1.8s;
+  }
+  .ticket[data-shine='win']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background:
+      var(--star) 3% 0% / 6cqi no-repeat,
+      var(--star) 23% 98% / 5cqi no-repeat,
+      var(--star) 47% 7% / 4cqi no-repeat,
+      var(--star) 68% 98% / 6cqi no-repeat,
+      var(--star) 100% 6% / 7cqi no-repeat;
+    animation: twinkle 1.25s 0.55s both;
+  }
+  [data-shine='win'] .outcome {
+    animation: pop 0.48s;
+  }
+  [data-shine='win'] .end::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url('/artzoo/preview/lotteries/starburst.svg') center / 112% auto no-repeat;
+    animation: burst 1.08s both;
+  }
+}
+@keyframes prism {
+  from {
+    translate: 100cqi;
+  }
+  to {
+    translate: -100%;
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  34%,
+  72% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.26;
+  }
+}
+@keyframes glint {
+  16% {
+    filter: drop-shadow(0 0 var(--glow, 0.14rem) var(--gold-light));
+  }
+}
+@keyframes pop {
+  42% {
+    scale: 1.085;
+    text-shadow: 0 0 0.7em var(--activities-paper);
+  }
+}
+@keyframes burst {
+  from {
+    opacity: 0;
+    scale: 0.26;
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.32;
+  }
+}
+@keyframes press {
+  from {
+    scale: 1.8;
+    opacity: 0;
+  }
+  60% {
+    scale: 0.9;
+    opacity: 1;
+  }
+}
+@keyframes deposit {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+  32%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  84% {
+    transform: translateY(0.24rem);
+  }
+}
+@keyframes tear {
+  16% {
+    transform: perspective(40rem) rotate(5deg) rotateY(-26deg);
+    box-shadow: inset 1.2rem 0 1.2rem #422e182e;
+  }
+  42% {
+    transform: translate(calc(var(--drop) * 0.58), calc(var(--slot) - 104%)) rotate(-15deg)
+      scale(var(--airborne));
+  }
+  62% {
+    transform: translate(var(--drop), calc(var(--slot) - 103%)) rotate(4deg) scale(0.32);
+  }
+  80%,
+  100% {
+    transform: translate(var(--drop), calc(var(--slot) - 81%)) scale(0.32, 0.18);
+    visibility: hidden;
+  }
+}
+@media (width < 68rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 42rem;
+    margin-inline: auto;
+  }
+}
+@media (width < 52rem) {
+  .tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-top: 0;
+  }
+  .tools .categories,
+  .tools :global(.collection-search):last-child {
+    grid-column: 1 / -1;
+  }
+  .tools :global(.ant-input-affix-wrapper) {
+    padding-inline: 0.45rem 0;
+  }
+  .tools .create {
+    justify-self: end;
+    padding-inline: 0.625rem;
+    font-size: 0.875rem;
+  }
+}
+@container (width < 26rem) {
+  .ticket::before,
+  .ticket::after,
+  .end {
+    --box-center: calc(50cqi - 2.85rem);
+    --slot: 33%;
+    --airborne: 0.29;
+  }
+  .face {
+    padding: 1.125rem;
+  }
+  .brand {
+    letter-spacing: 0;
+    gap: 0.25em;
+  }
+  .details {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+    text-align: center;
+  }
+  .prize {
+    width: 5rem;
+    margin: auto;
+  }
+  .end {
+    padding-inline: 0.75rem;
+    font-size: 0.75rem;
+  }
+  .stamps {
+    justify-content: center;
+    max-width: 7.25rem;
+    justify-self: center;
+    gap: 0.25rem;
+  }
+  .stamps i {
+    width: 1.12rem;
+  }
+}
+@media (width < 23rem) {
+  .tools :global(.ant-tabs-tab) {
+    font-size: 0.875rem;
+  }
+  .tools :global(.ant-input-clear-icon-hidden) {
+    display: none;
+  }
+  .details h2 {
+    font-size: 1rem;
+  }
+}

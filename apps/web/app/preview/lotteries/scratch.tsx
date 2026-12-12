@@ -1,0 +1,74 @@
+import { useLayoutEffect, useRef, type PointerEvent } from 'react';
+import styles from './tickets.module.css';
+
+export default function Scratch({ reveal, focus }: { reveal: () => void; focus?: boolean }) {
+  const foil = useRef<HTMLCanvasElement>(null);
+  const stroke = useRef<{ id: number; x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  useLayoutEffect(() => {
+    const canvas = foil.current!;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.globalCompositeOperation = 'source-over';
+    const silver = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    ['#929b9b', '#eef0ed', '#b6babc', '#e5e7e6', '#a1acaa'].forEach((shade, i) =>
+      silver.addColorStop(i / 4, shade)
+    );
+    ctx.fillStyle = silver;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(255,255,255,.48)';
+    for (let y = 0; y < canvas.height; y += 8) {
+      for (let x = y % 16; x < canvas.width; x += 16) ctx.fillRect(x, y, 3, 3);
+    }
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 62;
+  }, []);
+
+  function scratch(event: PointerEvent<HTMLButtonElement>) {
+    const canvas = foil.current!;
+    const ctx = canvas.getContext('2d');
+    const previous = stroke.current;
+    if (!ctx || event.pointerId !== previous?.id) return;
+    const { clientX: x, clientY: y } = event;
+    if (Math.hypot(x - previous.x, y - previous.y) < 4) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    dragged.current = true;
+    event.currentTarget.dataset.scratched = '';
+    ctx.beginPath();
+    ctx.moveTo((previous.x - rect.left) * scaleX, (previous.y - rect.top) * scaleY);
+    ctx.lineTo((x - rect.left) * scaleX, (y - rect.top) * scaleY);
+    ctx.stroke();
+    stroke.current = { id: event.pointerId, x, y };
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let cleared = 0;
+    for (let i = 3; i < data.length; i += 16) if (data[i] === 0) cleared++;
+    if (cleared >= (data.length / 16) * 0.7) reveal();
+  }
+
+  return (
+    <button
+      className={styles.foil}
+      autoFocus={focus}
+      aria-label="刮开或点击揭晓结果"
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        dragged.current = false;
+        stroke.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      }}
+      onPointerMove={scratch}
+      onLostPointerCapture={() => {
+        stroke.current = null;
+      }}
+      onClick={(event) => {
+        if (event.detail === 0 || !dragged.current) reveal();
+      }}
+    >
+      <canvas width={320} height={240} ref={foil} />
+      <span>刮开查看</span>
+    </button>
+  );
+}

@@ -23,17 +23,22 @@ export default function LotteryBrowser() {
     />
   );
 }
-function useLotteryList(path: string, userInitiated: boolean) {
+export function useLotteryList(path: string | null, userInitiated: boolean, refreshVersion = 0) {
+  return useLotteryResource<LotteryList>(path, userInitiated, refreshVersion);
+}
+
+export function useLotteryResource<T>(path: string | null, userInitiated: boolean, refreshVersion = 0) {
   const { session, loading: sessionLoading, error: sessionError } = useAuthSession(),
     owner = session?.user?.id ?? null;
   const [snapshot, setSnapshot] = useState<{
     owner: string;
     path: string;
-    data: LotteryList | null;
+    data: T | null;
     error: string | null;
   } | null>(null);
   useEffect(() => {
-    if (!owner) return;
+    if (!owner || !path) return;
+    const url = path;
     let active = true,
       request: AbortController | null = null,
       timer: ReturnType<typeof setTimeout> | null = null;
@@ -41,15 +46,16 @@ function useLotteryList(path: string, userInitiated: boolean) {
       request?.abort();
       const controller = new AbortController();
       request = controller;
-      accountRequest<LotteryList>(path, { signal: controller.signal, userInitiated: initiated }).then(
+      accountRequest<T>(url, { signal: controller.signal, userInitiated: initiated }).then(
         (data) => {
-          if (active && !controller.signal.aborted) setSnapshot({ owner: owner!, path, data, error: null });
+          if (active && !controller.signal.aborted)
+            setSnapshot({ owner: owner!, path: url, data, error: null });
         },
         (error) => {
           if (active && !controller.signal.aborted)
             setSnapshot((previous) => ({
               owner: owner!,
-              path,
+              path: url,
               data: previous?.owner === owner && previous.path === path ? previous.data : null,
               error: errorDetail(error).message
             }));
@@ -76,12 +82,12 @@ function useLotteryList(path: string, userInitiated: boolean) {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [owner, path, userInitiated]);
+  }, [owner, path, userInitiated, refreshVersion]);
   const owned = snapshot?.owner === owner && snapshot.path === path ? snapshot : null;
   return {
     data: owned?.data ?? null,
     error: owner ? (owned?.error ?? null) : sessionError || (sessionLoading ? null : '请登录后查看抽奖。'),
-    loading: sessionLoading || (!!owner && !owned)
+    loading: sessionLoading || (!!owner && !!path && !owned)
   };
 }
 function OwnedLotteryBrowser({ canCreate }: { canCreate: boolean }) {

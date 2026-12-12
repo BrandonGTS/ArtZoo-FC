@@ -60,7 +60,15 @@ export default function LotteryPublisher({ demoValues }: { demoValues?: Partial<
     </main>
   );
 }
-function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }) {
+export function useLotteryPublication({
+  demoValues,
+  onPublished,
+  onExample
+}: {
+  demoValues?: Partial<Values>;
+  onPublished?(): void;
+  onExample?(body: LotteryInput): void;
+} = {}) {
   const featureHref = useFeatureHref();
   const { session } = useAuthSession(),
     owner = session?.user?.id ?? null;
@@ -113,7 +121,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
       document.removeEventListener('visibilitychange', activate);
     };
   }, []);
-  const ready = !!owner,
+  const ready = !!owner || !!onExample,
     locked = busy || uncertain || completed || !ready || uploading > 0;
   const restoredNotice = useRef(false);
   useEffect(() => {
@@ -124,7 +132,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
   }, [restored, notify]);
   const monthly = values.kind === 'MONTHLY',
     monthMax = values.month ? monthlyLotteryWindow(values.month.format('YYYY-MM'), calendarNow).maxDays : 31,
-    prizes = values.prizes ?? [],
+    prizes = values.prizes?.length ? values.prizes : startingValues.prizes,
     winners = prizeCount(prizes.map((p) => ({ ...p, quantity: p.quantity || 0 })));
   const canCreate =
     session?.user?.membership === 'MEMBER' || (session?.user && session.user.adminRole !== 'NONE');
@@ -158,6 +166,10 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
       } catch {
         /* Keep a recoverable replay if storage is temporarily unavailable. */
       }
+      if (onPublished) {
+        onPublished();
+        return;
+      }
       notify('success', '抽奖已发布');
       router.push(featureHref('/lotteries/' + result.lottery.id));
     } catch (e) {
@@ -184,7 +196,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
     }
   }
   async function submit(v: Values) {
-    if (inFlight.current || !ready || completed) return;
+    if (inFlight.current || !ready || completed || uploading > 0) return;
     if (attempt.current?.uncertain) {
       await send(attempt.current);
       return;
@@ -203,18 +215,82 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
           audience: v.audience,
           month: v.kind === 'MONTHLY' ? (v.month?.format('YYYY-MM') ?? null) : null,
           minDays: v.kind === 'MONTHLY' ? v.minDays : null,
-          prizes: v.prizes,
+          prizes: !owner && onExample ? v.prizes.map(({ name, quantity }) => ({ name, quantity })) : v.prizes,
           drawAt: beijingPickerOffset(v.drawDate.format('YYYY-MM-DDTHH:mm') + ':00')
         },
         new Date()
       );
-      const current = { owner: owner!, body: structuredClone(body), uncertain: false };
+      if (!owner) {
+        if (onExample)
+          onExample({
+            ...body,
+            prizes: body.prizes.map((p, i) => ({ ...p, imageUrl: v.prizes[i]?.imageUrl }))
+          });
+        return;
+      }
+      const current = { owner, body: structuredClone(body), uncertain: false };
       attempt.current = current;
       await send(current);
     } catch (e) {
       notify('error', e instanceof Error ? e.message : '请检查抽奖设置');
     }
   }
+  function publishForm() {
+    if (uncertain) {
+      if (attempt.current) void send(attempt.current);
+    } else form.submit();
+  }
+  return {
+    featureHref,
+    session,
+    owner,
+    startingValues,
+    form,
+    values,
+    busy,
+    contextHolder,
+    uncertain,
+    uploading,
+    setUploading,
+    removePrize,
+    setRemovePrize,
+    locked,
+    monthly,
+    monthMax,
+    calendarNow,
+    prizes,
+    winners,
+    canCreate,
+    submit,
+    publishForm,
+    publishDisabled: busy || !ready || completed || uploading > 0
+  };
+}
+
+function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }) {
+  const {
+    featureHref,
+    session,
+    owner,
+    startingValues,
+    form,
+    values,
+    busy,
+    contextHolder,
+    uncertain,
+    setUploading,
+    removePrize,
+    setRemovePrize,
+    locked,
+    monthly,
+    monthMax,
+    prizes,
+    winners,
+    canCreate,
+    submit,
+    publishForm,
+    publishDisabled
+  } = useLotteryPublication({ demoValues });
   const publish = (
     <div className="lottery-preview-actions">
       {uncertain ? (
@@ -222,16 +298,7 @@ function LotteryPublicationForm({ demoValues }: { demoValues?: Partial<Values> }
           {PUBLICATION_UNKNOWN}发布可能已成功，重试将沿用原请求。
         </p>
       ) : null}
-      <Button
-        type="primary"
-        onClick={() => {
-          if (uncertain) {
-            if (attempt.current) void send(attempt.current);
-          } else form.submit();
-        }}
-        loading={busy}
-        disabled={busy || !ready || completed || uploading > 0}
-      >
+      <Button type="primary" onClick={publishForm} loading={busy} disabled={publishDisabled}>
         {uncertain ? '重试本次发布' : '发布抽奖'}
       </Button>
     </div>

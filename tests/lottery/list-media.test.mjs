@@ -99,6 +99,51 @@ test('stored originals and thumbnails survive; only the owner can attach uploads
     await rm(folder, { recursive: true, force: true });
   }
 });
+test('personal draw references are read-only, scoped to this account and revalidated', async () => {
+  const actor = { id: randomUUID(), accountId: owner, expiresAt: new Date(Date.now() + 60000) };
+  const draw = { id: randomUUID(), title: '春日' };
+  let loggedIn = false;
+  let changed = false;
+  let reads = 0;
+  const tx = {
+    account: { findUnique: async () => ({ id: owner, membership: 'MEMBER' }) },
+    lottery: {
+      findMany: async ({ where, select }) => {
+        reads++;
+        assert.deepEqual(where, {
+          state: 'DRAWN',
+          moderatedAt: null,
+          entries: { some: { accountId: owner, state: 'ACTIVE' } }
+        });
+        assert.deepEqual(select, { id: true, title: true });
+        if (changed) actor.accountId = randomUUID();
+        return [draw];
+      }
+    }
+  };
+  const service = new LotteryService(
+    {
+      db: tx,
+      now: () => new Date(),
+      requireAccount: async () => {
+        if (!loggedIn) throw new Error('signed out');
+        return { ...actor };
+      },
+      transaction: (fn) => fn(tx)
+    },
+    { accountActive: async () => true }
+  );
+  await assert.rejects(() => service.myDraws(null), /signed out/);
+  assert.equal(reads, 0);
+  loggedIn = true;
+  assert.deepEqual(await service.myDraws('synthetic-token'), [draw]);
+  changed = true;
+  await assert.rejects(
+    () => service.myDraws('synthetic-token'),
+    (e) => e.code === 'FORBIDDEN'
+  );
+});
+
 test('categories page in fives, clamp at the end, preserve cancelled state and issue no writes', async () => {
   const now = new Date(),
     actor = {
