@@ -17,6 +17,7 @@ export default function SiteDocumentResources({
     (pathname === '/preview/share' ||
       pathname === '/preview/profile' ||
       pathname === '/preview/members' ||
+      pathname === '/preview/messages' ||
       getPreviewPage(pathname))
   ) {
     return children;

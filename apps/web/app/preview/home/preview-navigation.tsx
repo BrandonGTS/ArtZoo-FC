@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
+import dynamic from 'next/dynamic';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
   type ReactNode,
@@ -15,6 +16,7 @@ import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 import PreviewOtherLanding from '../other/preview-other-landing';
 
+const MessageDialog = dynamic(() => import('../messages/message-dialog'), { ssr: false });
 const wheelThreshold = 576;
 const wheelGestureGap = 240;
 const hintMinimumTime = 200;
@@ -40,14 +42,16 @@ type Presentation = {
 
 export default function PreviewNavigation({ children, placeholder, pagePreviews }: PreviewNavigationProps) {
   const pathname = usePathname();
+  const notice = useSearchParams().get('notice');
   const router = useRouter();
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const profile = pathname === '/preview/profile';
   const directory = pathname === '/preview/members';
-  const standalone = directory || profile;
+  const messages = pathname === '/preview/messages';
+  const standalone = directory || profile || messages;
   const detail = standalone || (isPreviewOtherPage(page) && pathname !== page.href);
-  const active = directory ? 'members' : profile ? 'profile' : page.id;
+  const active = messages ? 'messages' : directory ? 'members' : profile ? 'profile' : page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
@@ -336,7 +340,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           data-preview-page={active}
           data-peek={presentation.revealed ? edge : undefined}
           inert={Boolean(next)}
-          aria-label={directory ? '成员名册' : profile ? '个人主页' : page.label}
+          aria-label={messages ? '消息中心' : directory ? '成员名册' : profile ? '个人主页' : page.label}
           role="region"
           tabIndex={0}
           onScroll={(event) => {
@@ -352,6 +356,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           }}
         >
           {children}
+          {notice && <MessageDialog key={notice} />}
         </div>
         {next && (
           <div className={screenClassName(next)} data-incoming={next.id} ref={incomingRef} inert>

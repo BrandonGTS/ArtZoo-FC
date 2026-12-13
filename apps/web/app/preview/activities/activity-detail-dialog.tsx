@@ -55,11 +55,13 @@ function ActivityDateTime({ instant }: { instant: string }) {
 export default function ActivityDetailDialog({
   activity,
   triggerClassName,
+  openedFromNotice,
   onOpenChange,
   onEdit
 }: {
   activity: PreviewActivity;
   triggerClassName?: string;
+  openedFromNotice?(): void;
   onOpenChange?(open: boolean): void;
   onEdit?(activity: PreviewActivity): void;
 }) {
@@ -74,7 +76,11 @@ export default function ActivityDetailDialog({
   const managementRef = useRef<HTMLDialogElement>(null);
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
-  const [dialogSession, setDialogSession] = useState({ open: false, id: 0 });
+  const [dialogSession, setDialogSession] = useState({ open: !!openedFromNotice, id: 0 });
+  const fromNotice = !!openedFromNotice;
+  useLayoutEffect(() => {
+    if (fromNotice) dialogRef.current?.showModal();
+  }, [fromNotice]);
   useLayoutEffect(() => {
     if (!dialogSession.open) return;
     const pane = scrollPaneRef.current;
@@ -156,7 +162,10 @@ export default function ActivityDetailDialog({
   return (
     <>
       <button
-        className={triggerClassName ? styles.trigger + ' ' + triggerClassName : styles.trigger}
+        hidden={fromNotice}
+        className={
+          fromNotice ? undefined : triggerClassName ? styles.trigger + ' ' + triggerClassName : styles.trigger
+        }
         type="button"
         aria-haspopup="dialog"
         aria-label={detailLabel}
@@ -181,6 +190,7 @@ export default function ActivityDetailDialog({
           if (!event.currentTarget.open) {
             setDialogSession(({ id }) => ({ open: false, id }));
             onOpenChange?.(false);
+            openedFromNotice?.();
           }
         }}
         onPointerDown={(event) => {

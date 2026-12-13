@@ -7,6 +7,7 @@ import ActivitiesPreviewContent from './activities/activities-preview-content';
 import { PreviewActivityPlanningProvider } from './activities/preview-activity-planning';
 import { PreviewActivityRegistrationProvider } from './activities/preview-activity-registrations';
 import AlbumPreviewContent from './album/album-preview-content';
+import { DailySession } from './daily/daily-preview-feed';
 import DailyPreviewContent from './daily/daily-preview-content';
 import { GuestTicketProvider } from './lotteries/preview-tickets';
 import PreviewContent from './home/preview-content';
@@ -35,7 +36,9 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
     <PreviewIdentityProvider>
       <PreviewAccountProvider>
         <PreviewAccountDialog />
-        <GuestTicketProvider>{preview}</GuestTicketProvider>
+        <GuestTicketProvider>
+          <DailySession>{preview}</DailySession>
+        </GuestTicketProvider>
       </PreviewAccountProvider>
     </PreviewIdentityProvider>
   );

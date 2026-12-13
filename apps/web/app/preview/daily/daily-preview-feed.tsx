@@ -1,7 +1,12 @@
 'use client';
 
+import { usePreviewAccount } from '../profile/preview-account';
+import { useViewerState } from '../profile/preview-identity';
+import { comment, sunset } from '../messages/inbox';
 import { ConfigProvider } from 'antd';
 import {
+  createContext,
+  useContext,
   useId,
   useLayoutEffect,
   useRef,
@@ -126,6 +131,18 @@ const samplePosts: readonly PreviewPost[] = [
     body: '在湾边钓到一条新鱼，终于补齐了这一页图鉴。',
     replies: [],
     likes: 6
+  },
+  {
+    id: 'coast',
+    author: '我',
+    createdAt: '2026-11-20T18:55:00+08:00',
+    body: sunset,
+    photos: 2,
+    likes: 36,
+    replies: [
+      { id: 'coast-comment', author: '薄荷拿铁', createdAt: '2026-11-21T19:10:00+08:00', body: comment },
+      { id: 'coast-cloud', author: '浅湾', createdAt: '2026-11-20T19:00:00+08:00', body: '好漂亮！' }
+    ]
   }
 ];
 
@@ -560,6 +577,7 @@ function cycleDetailFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 function DailyPreviewDetail({
   post,
+  locate,
   searchPattern,
   open,
   onClose,
@@ -568,12 +586,21 @@ function DailyPreviewDetail({
   onReplyLike,
   onRequestDelete,
   menuDisabled
-}: PostInteractions & { open: boolean; onClose(): void; searchPattern?: RegExp }) {
+}: PostInteractions & { locate: boolean; open: boolean; onClose(): void; searchPattern?: RegExp }) {
   const panel = useReplyPanel(true);
+  const region = useRef<HTMLDivElement>(null);
 
   return (
     <PaperModal
       title="分享详情"
+      afterOpenChange={(visible) => {
+        if (!visible || !locate) return;
+        const row = region.current?.querySelector<HTMLElement>('[data-reply-id="coast-comment"]');
+        if (!row) return;
+        row.scrollIntoView({ block: 'nearest' });
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+          row.animate([{ background: 'var(--wish)' }, { background: 'transparent' }], 1800);
+      }}
       closeIcon={<span className={controlStyles.closeIcon} aria-hidden="true" />}
       width={840}
       open={open}
@@ -617,6 +644,7 @@ function DailyPreviewDetail({
         className={`${styles.postDetail} ${homeStyles.previewScrollbar}`}
         tabIndex={0}
         role="region"
+        ref={region}
         aria-label="完整分享内容"
       >
         <PostContent post={post} detail searchPattern={searchPattern} />
@@ -635,10 +663,24 @@ function DailyPreviewDetail({
   );
 }
 
-export default function DailyPreviewFeed() {
+function usePostSession() {
+  const posts = useViewerState(() => samplePosts);
+  return { posts, sequenceRef: useRef(0) };
+}
+const Session = createContext<ReturnType<typeof usePostSession> | null>(null);
+export function DailySession({ children }: { children: ReactNode }) {
+  return <Session.Provider value={usePostSession()}>{children}</Session.Provider>;
+}
+
+type DailyNotice = { source: 'comment' | 'like'; close(): void };
+
+export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
   const { notify, contextHolder } = useFeedbackMessage();
-  const [posts, setPosts] = useState(samplePosts);
-  const [page, setPage] = useState(1);
+  const { posts: sessionPosts, sequenceRef } = useContext(Session)!;
+  const [saved, setPosts] = sessionPosts;
+  const { viewer } = usePreviewAccount();
+  const posts = saved.map((post) => (post.id === 'coast' ? { ...post, author: viewer.name } : post));
+  const [requestedPage, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [keyword, setKeyword] = useState('');
   const [publishedCount, setPublishedCount] = useState(0);
@@ -646,8 +688,7 @@ export default function DailyPreviewFeed() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const postSequence = useRef(0);
-  const replySequence = useRef(0);
+
   const postsListRef = useRef<HTMLUListElement>(null);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
   const searchPattern = keyword
@@ -657,9 +698,10 @@ export default function DailyPreviewFeed() {
     ? posts.filter((post) => stickerLabelText(postText(post)).search(searchPattern) !== -1)
     : posts;
   const totalPages = Math.max(1, Math.ceil(matchingPosts.length / POSTS_PER_PAGE));
+  const page = Math.min(requestedPage, totalPages);
   const pageOffset = (page - 1) * POSTS_PER_PAGE;
   const visiblePosts = matchingPosts.slice(pageOffset, pageOffset + POSTS_PER_PAGE);
-  const detailPost = posts.find((post) => post.id === detailPostId);
+  const detailPost = posts.find((post) => post.id === (notice ? 'coast' : detailPostId));
 
   function search(value: string) {
     setKeyword(value.trim());
@@ -673,13 +715,13 @@ export default function DailyPreviewFeed() {
 
   function publish({ body, photos }: DailyPreviewSubmission) {
     const createdAt = new Date().toISOString();
-    const sequence = ++postSequence.current;
+    const sequence = ++sequenceRef.current;
     setPosts((current) => [
       { id: 'local-' + sequence, author: '我', createdAt, body, photos, replies: [], likes: 0 },
       ...current
     ]);
     clearSearch();
-    setPublishedCount(sequence);
+    setPublishedCount((count) => count + 1);
   }
 
   function requestDelete(postId: string, replyId?: string) {
@@ -728,9 +770,8 @@ export default function DailyPreviewFeed() {
     }
 
     setPosts((current) => current.filter((post) => post.id !== postId));
-    const remainingPages = Math.max(1, Math.ceil((matchingPosts.length - 1) / POSTS_PER_PAGE));
-    setPage((current) => Math.min(current, remainingPages));
-    notify('success', '已从预览移除这条分享');
+    if (notice) notice.close();
+    else notify('success', '已从预览移除这条分享');
   }
 
   function confirmDelete() {
@@ -766,7 +807,7 @@ export default function DailyPreviewFeed() {
 
   function addReply(id: string, { body, photos }: DailyPreviewSubmission, parentId?: string) {
     const reply: PreviewReply = {
-      id: 'local-' + ++replySequence.current,
+      id: 'local-' + ++sequenceRef.current,
       author: '我',
       createdAt: new Date().toISOString(),
       body,
@@ -782,9 +823,8 @@ export default function DailyPreviewFeed() {
     });
   }
 
-  return (
+  const feed = (
     <>
-      {contextHolder}
       <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
         <div className={homeStyles.hero + ' ' + styles.hero}>
           <h1 className={homeStyles.visuallyHidden}>公会日常</h1>
@@ -862,6 +902,12 @@ export default function DailyPreviewFeed() {
         onPageChange={setPage}
         getScrollContainer={(navigation) => navigation.closest<HTMLElement>('[data-preview-page="daily"]')}
       />
+    </>
+  );
+  return (
+    <>
+      {contextHolder}
+      {!notice && feed}
       <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
         <PreviewDeleteDialog
           kind={deleteTarget?.replyId ? '回复' : '分享'}
@@ -871,13 +917,19 @@ export default function DailyPreviewFeed() {
           afterClose={restoreDeleteFocus}
         />
       </ConfigProvider>
+      {notice && !detailPost && (
+        <PaperModal open title="分享已删除" footer={null} onCancel={notice.close}>
+          这条日常已无法查看。
+        </PaperModal>
+      )}
       {detailPost && (
         <DailyPreviewDetail
           key={detailPost.id}
           post={detailPost}
           searchPattern={searchPattern}
-          open={detailOpen}
-          onClose={() => setDetailOpen(false)}
+          open={!!notice || detailOpen}
+          locate={notice?.source === 'comment'}
+          onClose={notice?.close ?? (() => setDetailOpen(false))}
           onLike={() => toggleLike(detailPost.id)}
           onReply={(submission, parentId) => addReply(detailPost.id, submission, parentId)}
           onReplyLike={(replyId) => toggleReplyLike(detailPost.id, replyId)}

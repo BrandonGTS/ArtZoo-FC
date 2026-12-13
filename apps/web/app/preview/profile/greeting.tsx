@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { BEIJING_OFFSET_MS } from '@artzoo/domain';
+import { beijingDateKey, BEIJING_OFFSET_MS } from '@artzoo/domain';
 import { stickers } from '../../../components/stickers/sticker-codec';
 import s from './greeting.module.css';
 
@@ -11,7 +11,7 @@ const stickerMoves = new Map([
   ['ArrowUp', -3],
   ['ArrowDown', 3]
 ]);
-const greetings = [
+export const greetings = [
   { label: '挥手', url: '/artzoo/preview/profile/wave.webp', text: '向你挥了挥手' },
   { label: '比心', url: sticker('07'), text: '向你比了个心' },
   { label: '拥抱', url: sticker('10'), text: '给了你一个拥抱' },
@@ -21,7 +21,7 @@ const greetings = [
 ];
 
 export type Greeting = (typeof greetings)[number];
-export type Exchange = { sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
+export type Exchange = { day?: string; sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
 
 export function useGreetingExchange() {
   const [exchanges, update] = useState<Record<string, Exchange>>({});
@@ -36,7 +36,10 @@ export function useGreetingExchange() {
     conversation(recipient: string) {
       return {
         exchange: exchanges[recipient],
-        setExchange: (value: Exchange) => update((all) => ({ ...all, [recipient]: value }))
+        setExchange(value: Exchange) {
+          const day = value.day ?? beijingDateKey(Date.now());
+          update((all) => ({ ...all, [recipient]: { ...value, day } }));
+        }
       };
     }
   };
@@ -45,11 +48,13 @@ export function useGreetingExchange() {
 export function GreetingPicker({
   name,
   reply = false,
+  dialog = false,
   close,
   send
 }: {
   name: string;
   reply?: boolean;
+  dialog?: boolean;
   close(): void;
   send(item: Greeting): void;
 }) {
@@ -68,8 +73,8 @@ export function GreetingPicker({
         </strong>
         <button
           type="button"
-          role="menuitem"
-          tabIndex={-1}
+          role={dialog ? undefined : 'menuitem'}
+          tabIndex={dialog ? undefined : -1}
           ref={dismiss}
           aria-label={reply ? '返回消息' : '关闭打招呼'}
           onClick={close}
@@ -104,8 +109,8 @@ export function GreetingPicker({
           <button
             type="button"
             key={item.label}
-            role="menuitem"
-            tabIndex={-1}
+            role={dialog ? undefined : 'menuitem'}
+            tabIndex={dialog ? undefined : -1}
             ref={index === 0 ? first : undefined}
             data-menu-initial={index === 0 ? '' : undefined}
             onClick={() => send(item)}
