@@ -1,3 +1,16 @@
+export const myActivitiesPath = '/preview/my-activities';
+
+const standalonePages = [
+  { id: 'profile', href: '/preview/profile', label: '个人主页' },
+  { id: 'members', href: '/preview/members', label: '成员名册' },
+  { id: 'messages', href: '/preview/messages', label: '消息中心' },
+  { id: 'my-activities', href: myActivitiesPath, label: '我的活动' }
+] as const;
+
+export function getStandalonePage(pathname: string) {
+  return standalonePages.find((page) => page.href === pathname);
+}
+
 const previewMainPages = [
   { id: 'home', href: '/preview/home', label: '首页' },
   { id: 'daily', href: '/preview/daily', label: '日常' },

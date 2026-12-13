@@ -2,7 +2,7 @@ import type { PreviewActivity } from './activities-preview-data';
 import styles from './activities-preview.module.css';
 import { previewActivityStatus } from './preview-activity-registrations';
 
-const labels: Record<ReturnType<typeof previewActivityStatus>, string> = {
+export const activityStatusLabels: Record<ReturnType<typeof previewActivityStatus>, string> = {
   OPEN: '招募中',
   FULL: '已满员',
   REGISTRATION_CLOSED: '报名已截止',
@@ -23,5 +23,9 @@ export default function PreviewActivityStatusTag({
   activity: PreviewActivity;
   registeredCount: number;
 }) {
-  return <span className={styles.statusTag}>{labels[previewActivityStatus(activity, registeredCount)]}</span>;
+  return (
+    <span className={styles.statusTag}>
+      {activityStatusLabels[previewActivityStatus(activity, registeredCount)]}
+    </span>
+  );
 }

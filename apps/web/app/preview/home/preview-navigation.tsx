@@ -11,7 +11,13 @@ import {
   useRef,
   useState
 } from 'react';
-import { getPreviewPage, isPreviewOtherPage, type PreviewPage, previewPages } from '../preview-pages';
+import {
+  getPreviewPage,
+  getStandalonePage,
+  isPreviewOtherPage,
+  type PreviewPage,
+  previewPages
+} from '../preview-pages';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 import PreviewOtherLanding from '../other/preview-other-landing';
@@ -46,12 +52,9 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const router = useRouter();
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
-  const profile = pathname === '/preview/profile';
-  const directory = pathname === '/preview/members';
-  const messages = pathname === '/preview/messages';
-  const standalone = directory || profile || messages;
-  const detail = standalone || (isPreviewOtherPage(page) && pathname !== page.href);
-  const active = messages ? 'messages' : directory ? 'members' : profile ? 'profile' : page.id;
+  const standalone = getStandalonePage(pathname);
+  const detail = Boolean(standalone) || (isPreviewOtherPage(page) && pathname !== page.href);
+  const active = standalone?.id ?? page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
@@ -340,7 +343,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           data-preview-page={active}
           data-peek={presentation.revealed ? edge : undefined}
           inert={Boolean(next)}
-          aria-label={messages ? '消息中心' : directory ? '成员名册' : profile ? '个人主页' : page.label}
+          aria-label={standalone?.label ?? page.label}
           role="region"
           tabIndex={0}
           onScroll={(event) => {

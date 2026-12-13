@@ -14,6 +14,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
+import { getStandalonePage, myActivitiesPath } from '../preview-pages';
 import { usePreviewIdentity } from './preview-identity';
 import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
@@ -380,6 +381,19 @@ export function AccountActions() {
               type="button"
               role="menuitem"
               tabIndex={-1}
+              aria-current={path === myActivitiesPath ? 'page' : undefined}
+              onClick={() => {
+                close();
+                router.push(myActivitiesPath);
+              }}
+            >
+              <MenuIcon name="activities" />
+              我的活动
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
               onClick={() => {
                 close();
                 router.push('/preview/members');
@@ -396,8 +410,7 @@ export function AccountActions() {
                 onClick={() => {
                   close();
                   setLogged(false);
-                  if (path === '/preview/profile' || path === '/preview/members' || path === inboxPath)
-                    router.replace('/preview/home');
+                  if (getStandalonePage(path)) router.replace('/preview/home');
                 }}
               >
                 <MenuIcon name="logout" />

@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import Image from 'next/image';
-import { toBeijingParts } from '@artzoo/domain';
+import { useLayoutEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import { WishPapers } from '../wishes/wish-board';
-import ActivityDetailDialog from '../activities/activity-detail-dialog';
+import PersonalActivityRow from './personal-activity-row';
 import { usePersonalActivities } from '../activities/preview-activity-registrations';
-import { formatPreviewDateTime } from '../preview-format';
+import { myActivitiesPath } from '../preview-pages';
 import activityStyles from '../activities/activities-preview.module.css';
 import album from '../album/album-preview.module.css';
 import profile from './profile.module.css';
@@ -15,7 +14,12 @@ import s from './profile-content.module.css';
 const tabs = ['心愿', '活动'].map((label) => ({ key: label, label }));
 
 export default function ProfileContent({ visitor, noWishes }: { visitor: boolean; noWishes?: boolean }) {
-  const [tab, select] = useState('心愿');
+  // The return marker belongs to this history entry, not every subsequent profile visit.
+  const [tab, select] = useState(() =>
+    typeof window !== 'undefined' && typeof window.history.state?.astraProfileScroll === 'number'
+      ? '活动'
+      : '心愿'
+  );
   return (
     <section className={s.content}>
       {visitor ? (
@@ -71,60 +75,36 @@ function WishCard() {
 
 function Activities() {
   const [openId, setOpenId] = useState<string>();
-  const [all, setAll] = useState(false);
   const items = usePersonalActivities(openId);
+  const more = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => {
+    const top = window.history.state?.astraProfileScroll;
+    if (typeof top !== 'number') return;
+    // The directory also sets focus and scroll on mount. Restore after its layout effect.
+    const frame = requestAnimationFrame(() => {
+      const screen = more.current?.closest<HTMLElement>('[data-preview-page]');
+      if (screen) screen.scrollTop = top;
+      more.current?.focus({ preventScroll: true });
+      window.history.replaceState({ ...window.history.state, astraProfileScroll: undefined }, '');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  function rememberPosition() {
+    const screen = more.current?.closest<HTMLElement>('[data-preview-page]');
+    if (screen)
+      window.history.replaceState({ ...window.history.state, astraProfileScroll: screen.scrollTop }, '');
+  }
   if (!items.length) return <p className={s.empty}>还没有发起或报名活动</p>;
   return (
     <>
-      {(all ? items : items.slice(0, 3)).map(({ activity, registeredCount, registered }) => {
-        const { id, title, artwork, startsAt, location, owned, capacity, mode } = activity;
-        const { month, day } = toBeijingParts(startsAt);
-        const { time, weekday } = formatPreviewDateTime(startsAt);
-        return (
-          <article className={s.event} key={id}>
-            <time className={s.date} dateTime={startsAt}>
-              <span>{month}月</span>
-              <b>{String(day).padStart(2, '0')}</b>
-            </time>
-            {artwork && <Image unoptimized className={s.art} width={120} height={80} src={artwork} alt="" />}
-            <div className={s.info}>
-              <div className={s.title}>
-                <h3 title={title}>{title}</h3>
-                {activity.canceled ? (
-                  <span>已取消</span>
-                ) : (
-                  <>
-                    {owned && <span>我发起</span>}
-                    {registered && <span className={s.joined}>已报名</span>}
-                  </>
-                )}
-              </div>
-              <div className={s.when}>
-                周{weekday} {time}
-                {mode === 'SERIES' && ' · 第' + activity.period.number + '期'}
-                <span>
-                  <i className={activityStyles.participantsIcon} aria-hidden="true" />
-                  {registeredCount}
-                  {capacity != null && ' / ' + capacity} 人
-                </span>
-              </div>
-              <div className={s.place}>
-                <PublisherFactIcon kind="location" />
-                <span>{location}</span>
-              </div>
-            </div>
-            <ActivityDetailDialog
-              activity={activity}
-              triggerClassName={s.open}
-              onOpenChange={(open) => setOpenId(open ? id : undefined)}
-            />
-          </article>
-        );
-      })}
+      {items.slice(0, 3).map((item) => (
+        <PersonalActivityRow key={item.activity.id} item={item} setOpenId={setOpenId} />
+      ))}
       {items.length > 3 && (
-        <button type="button" className={s.more} aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? '收起活动' : '查看全部活动（' + items.length + '）'}
-        </button>
+        <Link ref={more} className={s.more} href={myActivitiesPath} onNavigate={rememberPosition}>
+          查看全部活动（{items.length}）
+        </Link>
       )}
     </>
   );

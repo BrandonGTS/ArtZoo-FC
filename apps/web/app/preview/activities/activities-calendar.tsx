@@ -26,7 +26,6 @@ import ActivityDetailDialog from './activity-detail-dialog';
 import styles from './activities-preview.module.css';
 import CreateActivityDialog from './create-activity-dialog';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
-import { previewRegistrationTime } from './preview-activity-registrations';
 
 const monthNames = [
   '一月',
@@ -260,30 +259,7 @@ export default function ActivitiesCalendar() {
   function publishActivities(items: PreviewActivity[]) {
     const first = items[0];
     if (!first) return;
-    const editingSeries = creation?.editing?.mode === 'SERIES' ? creation.editing : undefined;
-    const changesSeriesDescription =
-      editingSeries &&
-      (first.requirements !== editingSeries.requirements ||
-        first.agenda.length !== editingSeries.agenda.length ||
-        first.agenda.some(
-          (entry, index) =>
-            entry.minutesAfterStart !== editingSeries.agenda[index]?.minutesAfterStart ||
-            entry.description !== editingSeries.agenda[index]?.description
-        ));
-    if (changesSeriesDescription) {
-      saveActivities([
-        first,
-        ...activities.flatMap((activity) =>
-          activity.id !== first.id &&
-          activity.mode === 'SERIES' &&
-          activity.period.seriesId === editingSeries.period.seriesId &&
-          !activity.canceled &&
-          Date.parse(activity.startsAt) > previewRegistrationTime(editingSeries)
-            ? [{ ...activity, agenda: first.agenda, requirements: first.requirements }]
-            : []
-        )
-      ]);
-    } else saveActivities(items);
+    saveActivities(items);
     focusActivity(first);
     closeCreation();
   }
