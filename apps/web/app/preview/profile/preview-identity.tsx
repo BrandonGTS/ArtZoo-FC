@@ -43,7 +43,9 @@ function useIdentity() {
     path !== '/preview/profile' ? active : visiting || params.get('member') === 'guest' ? 'guest' : 'owner';
   if (member !== active) setActive(member);
   const viewer: Viewer = logged ? member : 'anonymous';
-  const profile: Member = visiting ? 'owner' : member;
+  // A directory visit changes the displayed profile, never the viewer's identity.
+  const target = path === '/preview/members' ? params.get('view') : null;
+  const profile: Member = target === 'owner' || target === 'guest' ? target : visiting ? 'owner' : member;
   const home = member === 'guest' ? '/preview/profile?member=guest' : '/preview/profile';
   return { logged, setLogged, member, viewer, profile, home, visiting, dialog, openLogin, closeAccount };
 }

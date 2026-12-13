@@ -44,8 +44,10 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const profile = pathname === '/preview/profile';
-  const detail = profile || (isPreviewOtherPage(page) && pathname !== page.href);
-  const active = profile ? 'profile' : page.id;
+  const directory = pathname === '/preview/members';
+  const standalone = directory || profile;
+  const detail = standalone || (isPreviewOtherPage(page) && pathname !== page.href);
+  const active = directory ? 'members' : profile ? 'profile' : page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
@@ -300,10 +302,10 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       data-peeking={presentation.revealed ? edge : undefined}
     >
       <PreviewSidebar
-        page={profile ? undefined : page}
+        page={standalone ? undefined : page}
         navRef={navRef}
         highlightRef={highlightRef}
-        onNavigate={profile ? (target) => router.push(target.href) : moveTo}
+        onNavigate={standalone ? (target) => router.push(target.href) : moveTo}
       />
 
       <div
@@ -330,11 +332,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         <div
           key={pathname}
           ref={screenRef}
-          className={profile ? scrollableScreenClassName : screenClassName(page)}
+          className={standalone ? scrollableScreenClassName : screenClassName(page)}
           data-preview-page={active}
           data-peek={presentation.revealed ? edge : undefined}
           inert={Boolean(next)}
-          aria-label={profile ? '个人主页' : page.label}
+          aria-label={directory ? '成员名册' : profile ? '个人主页' : page.label}
           role="region"
           tabIndex={0}
           onScroll={(event) => {

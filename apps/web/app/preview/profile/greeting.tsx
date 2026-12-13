@@ -21,21 +21,25 @@ const greetings = [
 ];
 
 export type Greeting = (typeof greetings)[number];
-type Exchange = { sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
+export type Exchange = { sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
 
 export function useGreetingExchange() {
-  const [exchange, setExchange] = useState<Exchange>();
-  const active = !!exchange;
+  const [exchanges, update] = useState<Record<string, Exchange>>({});
+  const active = Object.keys(exchanges).length > 0;
   useEffect(() => {
     if (!active) return;
     const day = 86400000;
-    const timer = window.setTimeout(
-      () => setExchange(undefined),
-      day - ((Date.now() + BEIJING_OFFSET_MS) % day)
-    );
+    const timer = window.setTimeout(() => update({}), day - ((Date.now() + BEIJING_OFFSET_MS) % day));
     return () => window.clearTimeout(timer);
   }, [active]);
-  return { exchange, setExchange };
+  return {
+    conversation(recipient: string) {
+      return {
+        exchange: exchanges[recipient],
+        setExchange: (value: Exchange) => update((all) => ({ ...all, [recipient]: value }))
+      };
+    }
+  };
 }
 
 export function GreetingPicker({

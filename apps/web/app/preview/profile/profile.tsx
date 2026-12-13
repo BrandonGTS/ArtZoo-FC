@@ -10,6 +10,8 @@ import { JOBS } from '../../../components/members/job-catalog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import PreviewHeader from '../preview-header';
+import type { DirectoryMember } from '../members/directory';
+import { usePreviewIdentity } from './preview-identity';
 import { Icon, usePreviewAccount } from './preview-account';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, type Greeting } from './greeting';
@@ -19,8 +21,21 @@ import TicketBook from './ticket-book';
 import home from '../home/home-preview.module.css';
 import s from './profile.module.css';
 
-export default function Profile({ visitor, empty }: { visitor: boolean; empty?: string }) {
-  const { logged, person, exchange, setExchange } = usePreviewAccount();
+export default function Profile({
+  visitor,
+  empty,
+  sample,
+  back
+}: {
+  visitor: boolean;
+  empty?: string;
+  sample?: DirectoryMember;
+  back?(): void;
+}) {
+  const { profile, member } = usePreviewIdentity();
+  const { logged, person: current, conversation } = usePreviewAccount();
+  const person = sample ?? current;
+  const { exchange, setExchange } = conversation(sample ? member + '/' + sample.id : profile);
   const [floating, setFloating] = useState<Greeting>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();
@@ -36,6 +51,11 @@ export default function Profile({ visitor, empty }: { visitor: boolean; empty?: 
           <>
             <div className={s.cover} ref={coverRef}>
               <Image unoptimized priority fill src={person.cover} alt="个人封面" />
+              {back && (
+                <button type="button" className={s.back} data-directory-back="" onClick={back}>
+                  ← 返回名册
+                </button>
+              )}
               {!visitor && (
                 <button onClick={() => setEditor('cover')}>
                   <Icon name="camera" />
@@ -135,8 +155,8 @@ export default function Profile({ visitor, empty }: { visitor: boolean; empty?: 
               {visitor && exchange && '已向' + person.name + '发送' + exchange.sent.label}
             </span>
             <div className={s.columns}>
-              <ProfileContent visitor={visitor} />
-              <TicketBook visitor={visitor} empty={empty} />
+              <ProfileContent visitor={visitor} noWishes={!!sample} />
+              <TicketBook visitor={visitor} empty={sample ? 'none' : empty} />
             </div>
             {editor === 'profile' && <ProfileEditor close={() => setEditor(undefined)} />}
             {editor === 'cover' && <CoverEditor cover={coverRef} close={() => setEditor(undefined)} />}
