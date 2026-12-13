@@ -119,10 +119,15 @@ const featured = { owner: ['anniversary', 'coast', 'flowers'], guest: ['starligh
 
 const theme = home.previewDialog + ' ' + ticket.palette;
 
-function Gallery({ items, manage }: { items: Keepsake[]; manage?: () => void }) {
+export function PrizeNotice({ close }: { close(): void }) {
+  const { member } = usePreviewIdentity();
+  return <Gallery items={archive.filter((item) => item.id === featured[member][0])} close={close} />;
+}
+
+function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void; close?(): void }) {
   const [hovered, hover] = useState<number>();
   const [index, setIndex] = useState(0);
-  const [view, setView] = useState(false);
+  const [view, setView] = useState(!!close);
   const [detailShine, setDetailShine] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const current = items[index]!;
@@ -156,8 +161,9 @@ function Gallery({ items, manage }: { items: Keepsake[]; manage?: () => void }) 
       if (Math.abs(dx) > Math.max(40, Math.abs(origin.y - point.clientY))) flip(Math.sign(dx));
     }
   };
-  return (
-    <>
+  let gallery;
+  if (!close) {
+    gallery = (
       <div className={book.gallery} role="group" aria-label="中奖纪念券">
         {slots.map((label, position) => {
           const item = items[position];
@@ -210,13 +216,18 @@ function Gallery({ items, manage }: { items: Keepsake[]; manage?: () => void }) 
           );
         })}
       </div>
+    );
+  }
+  return (
+    <>
+      {gallery}
       <PaperModal
         open={view}
         destroyOnHidden
         title="纪念券详情"
         width={680}
         footer={null}
-        onCancel={() => setView(false)}
+        onCancel={close ?? (() => setView(false))}
         className={theme}
         wrapProps={{ onKeyDown }}
       >

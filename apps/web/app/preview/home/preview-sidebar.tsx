@@ -5,7 +5,7 @@ import { useLayoutEffect, type CSSProperties, type RefObject } from 'react';
 import { type PreviewPage, previewPages } from '../preview-pages';
 import styles from './home-preview.module.css';
 
-const icons = {
+export const previewIcons = {
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-7h-5v7H4a1 1 0 0 1-1-1Z',
   daily: 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M6 9l2 .4M6 13l2 .4',
   activities:
@@ -78,7 +78,7 @@ export default function PreviewSidebar({
                 }}
               >
                 <svg className={styles.navIcon} aria-hidden="true" viewBox="0 0 24 24">
-                  <path d={icons[destination.id]} />
+                  <path d={previewIcons[destination.id]} />
                 </svg>
                 {destination.label}
               </Link>

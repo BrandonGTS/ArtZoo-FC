@@ -88,7 +88,8 @@
 }
 
 .account img,
-.popup img {
+.popup img,
+.photo img {
   object-fit: cover;
   border-radius: 50%;
 }
@@ -213,7 +214,7 @@
 }
 
 .heading button[aria-disabled='false']:hover {
-  text-decoration: underline;
+  color: var(--ink);
 }
 
 .list {
@@ -252,6 +253,22 @@
 .photo {
   position: relative;
   flex: none;
+  --size: clamp(2rem, 9vw, 2.875rem);
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--line) 40%, var(--activities-paper));
+  color: var(--cover);
+}
+.photo img {
+  width: 100%;
+  height: 100%;
+}
+.photo:has(> svg) svg {
+  width: 1.4rem;
+  height: 1.4rem;
 }
 .photo i {
   position: absolute;
@@ -269,7 +286,7 @@
   background: var(--cover);
 }
 .photo [data-kind='heart'] {
-  background: var(--menu-error);
+  background: var(--menu-error, var(--ant-color-error));
 }
 .photo [data-kind='ticket'] {
   background: var(--menu-warning);

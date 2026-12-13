@@ -2,25 +2,25 @@
 
 import {
   createContext,
+  startTransition,
   useContext,
-  useId,
-  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
   type SetStateAction
 } from 'react';
 import Image from 'next/image';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
 import { usePreviewIdentity } from './preview-identity';
+import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
-import { GreetingPicker, useGreetingExchange } from './greeting';
+import { GreetingPicker, greetings, type Greeting, useGreetingExchange } from './greeting';
 import { greetingInbox } from './greeting-inbox';
 import MenuIcon from './menu-icon';
-import { stickers } from '../../../components/stickers/sticker-codec';
+import { initialView, samples, setStatus, visibleNotices, type Status, type Notice } from '../messages/inbox';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
@@ -67,15 +67,21 @@ function useMember(initial: typeof owner) {
     return true;
   }
   const [shown, setShown] = useState<string[]>();
-  const [unread, setUnread] = useState(() => notices.slice(0, 3).map((item) => item.id));
-  return { person, setPerson, shown, setShown, unread, setUnread, signIn, registerProfile };
+  const inbox = {
+    marks: useState<Record<string, Status>>({}),
+    example: useState<Greeting>(),
+    undoRef: useRef<() => void>(null),
+    pinned: useState<string>(),
+    view: useState(initialView)
+  };
+  return { person, setPerson, shown, setShown, inbox, signIn, registerProfile };
 }
 function useDemoAccount() {
   const { member, profile, logged, setLogged } = usePreviewIdentity();
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest) };
-  const { person: viewer, unread, setUnread } = members[member];
+  const { person: viewer, inbox } = members[member];
   return {
     wishes,
     ...members[profile],
@@ -87,8 +93,7 @@ function useDemoAccount() {
     logged,
     setLogged,
     viewer,
-    unread,
-    setUnread,
+    inbox,
     owner: members.owner.person,
     guest: members.guest.person
   };
@@ -129,139 +134,115 @@ export function Icon({ name }: { name: keyof typeof symbols }) {
   );
 }
 
-const notices = [
-  {
-    id: 'reply',
-    name: '薄荷拿铁',
-    text: '评论了你的日常「终于等到了海雾村的晚霞！」',
-    time: '刚刚',
-    avatar: stickers[3]!.url,
-    icon: 'reply',
-    page: 'daily'
-  },
-  {
-    id: 'event',
-    name: '部队合照',
-    text: '报名成功。本周六 20:00，海雾村部队小屋集合。',
-    time: '10 分钟前',
-    avatar: art + 'friends.webp',
-    icon: 'calendar',
-    page: 'activities'
-  },
-  {
-    id: 'like',
-    name: '柚子汽水',
-    text: '赞了你在「海雾村的夏天」中的照片。',
-    time: '45 分钟前',
-    avatar: stickers[5]!.url,
-    icon: 'heart',
-    page: 'album'
-  },
-  {
-    id: 'prize',
-    name: '周年庆抽奖',
-    text: '恭喜你抽中了限定坐骑，中奖券已收入纪念票册。',
-    time: '1 小时前',
-    avatar: art + 'gift.webp',
-    icon: 'ticket',
-    page: 'profile'
-  },
-  {
-    id: 'wish',
-    name: '晴空',
-    text: '对你的心愿「约个鱼友蹲海钓」感兴趣。',
-    time: '3 小时前',
-    avatar: '/artzoo/preview/wishes/portrait.webp',
-    icon: 'heart',
-    page: 'wishes'
-  },
-  {
-    id: 'photo',
-    name: '部队相册',
-    text: '「海雾村的夏天」新增了 3 张照片。',
-    time: '昨天',
-    avatar: art + 'sunset.webp',
-    icon: 'camera',
-    page: 'album'
-  },
-  {
-    id: 'daily',
-    name: '薄荷拿铁',
-    text: '在部队日常中提到了你。',
-    time: '昨天',
-    avatar: stickers[3]!.url,
-    icon: 'reply',
-    page: 'daily'
-  },
-  {
-    id: 'draw',
-    name: '十二月签到礼',
-    text: '新一期抽奖开始了，记得在副券上签到。',
-    time: '2 天前',
-    avatar: '/artzoo/preview/activities/stargazing.webp',
-    icon: 'ticket',
-    page: 'lotteries'
-  }
-] as const;
-
-const guestNotices = notices.map((item) => {
-  switch (item.id) {
-    case 'prize':
-      return { ...item, name: '星芒节抽奖', text: '恭喜你抽中了冬日礼盒，中奖券已收入纪念票册。' };
-    case 'wish':
-      return { ...item, text: '对你的心愿「想试一次零式开荒」感兴趣。' };
-    case 'reply':
-      return { ...item, text: '评论了你的日常「一起去海边吧！」' };
-    default:
-      return item;
-  }
-});
-
-function useInbox() {
+export const inboxPath = '/preview/messages';
+export function useInbox() {
   const { member } = usePreviewIdentity();
   const visitor = member === 'guest';
-  const { owner, guest, conversation, unread, setUnread } = usePreviewAccount();
-  const { greetings, respond } = greetingInbox(
-    conversation(member),
-    conversation(visitor ? 'owner' : 'guest')
-  );
+  const { owner, guest, conversation, inbox, logged } = usePreviewAccount();
+  const [marks, update] = inbox.marks;
+  const [answer, reply] = inbox.example;
+  const { undoRef } = inbox;
+  const [pinned, pin] = inbox.pinned;
+  const feedback = useFeedbackMessage();
+  const notice = useSearchParams().get('notice');
+  const sender = visitor ? owner : guest;
+  const live = greetingInbox(conversation(member), conversation(visitor ? 'owner' : 'guest'));
+  const items: Notice[] = live.greetings.map((m) => ({
+    ...m,
+    id: m.kind + ':' + m.day,
+    type: '打招呼',
+    name: sender.name,
+    avatar: sender.avatar,
+    time: '刚刚',
+    day: 0,
+    respond: m.kind === 'greeting' ? live.respond : undefined,
+    answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
+  }));
+  const examples = samples(visitor, greetings, answer, reply);
+  const messages = visibleNotices([...items, ...examples], marks);
+  const unread = messages.filter((m) => m.fresh);
+  function mark(batch: Notice[], status: Status = 'read') {
+    if (status === 'read') for (const m of batch) if (m.fresh) m.markRead?.();
+    undoRef.current?.();
+    const ids = batch.map((m) => m.id);
+    update((current) => setStatus(current, ids, status));
+  }
+  function readAll(batch: Notice[] = unread) {
+    if (!batch.length) return;
+    mark(batch);
+    const hide = feedback.notify('success', '已将 ' + batch.length + ' 条消息标为已读', {
+      label: '撤销',
+      onClick: () => mark(batch, 'unread')
+    });
+    undoRef.current = hide;
+    window.setTimeout(() => {
+      if (undoRef.current === hide) undoRef.current = null;
+      hide();
+    }, FEEDBACK_DURATION_SECONDS * 1000);
+  }
+  function open(m: Notice) {
+    if (m.respond) undoRef.current?.();
+    if (m.target) {
+      pin(m.fresh ? m.id : undefined);
+      const url = new URL(location.href);
+      url.searchParams.set('notice', m.id);
+      window.history.pushState({ astraNotice: m.id }, '', url);
+      if (m.fresh) startTransition(() => mark([m]));
+    } else if (m.fresh) mark([m]);
+  }
   return {
-    greetings,
-    respond,
-    sender: visitor ? owner : guest,
+    messages,
     unread,
-    setUnread,
-    hasUnread: unread.length > 0 || greetings.some((notice) => notice.fresh)
+    mark,
+    open,
+    readAll,
+    hasUnread: unread.length > 0,
+    view: inbox.view,
+    pinned: notice === pinned ? pinned : undefined,
+    active: logged ? messages.find((m) => m.id === notice && m.target) : undefined,
+    feedback
   };
 }
 
-function MessageList({ close }: { close: () => void }) {
-  const { home: myProfile, member } = usePreviewIdentity();
-  const visitor = member === 'guest';
-  const { unread, setUnread, greetings, sender, respond, hasUnread } = useInbox();
-  const messages = visitor ? guestNotices : notices;
-  const [replying, setReplying] = useState(false);
-  const receipt = useRef<HTMLButtonElement>(null);
-  const router = useRouter();
-  const [all, setAll] = useState(false);
+export function NoticePhoto({ item }: { item: Notice }) {
+  const { icon, avatar } = item;
+  return (
+    <span className={s.photo}>
+      {avatar && <Image unoptimized src={avatar} width={44} height={44} alt="" />}
+      {icon &&
+        (avatar ? (
+          <i data-kind={icon}>
+            <MenuIcon name={icon} solid />
+          </i>
+        ) : (
+          <MenuIcon name={icon === 'ticket' ? 'lotteries' : icon === 'calendar' ? 'activities' : icon} />
+        ))}
+    </span>
+  );
+}
+
+function MessageList({ close, inbox }: { close: () => void; inbox: ReturnType<typeof useInbox> }) {
+  const { messages, readAll, open, hasUnread } = inbox;
+  const [replying, setReplying] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
-  const listId = useId();
-  useLayoutEffect(() => {
-    const box = list.current;
-    if (box) box.scrollTop = all ? box.scrollHeight : 0;
-  }, [all]);
+  const router = useRouter();
+  const current = messages.find((m) => m.id === replying);
   function back() {
-    setReplying(false);
-    requestAnimationFrame(() => receipt.current?.focus({ preventScroll: true }));
+    setReplying(undefined);
+    requestAnimationFrame(() =>
+      list.current
+        ?.querySelector<HTMLButtonElement>('[data-receipt="' + replying + '"]')
+        ?.focus({ preventScroll: true })
+    );
   }
-  if (replying && respond)
+  if (current?.respond)
     return (
       <GreetingPicker
         reply
-        name={sender.name}
+        name={current.name}
         close={back}
         send={(item) => {
-          respond(item);
+          current.respond?.(item);
           back();
         }}
       />
@@ -270,70 +251,44 @@ function MessageList({ close }: { close: () => void }) {
   return (
     <>
       <div className={s.heading}>
-        <strong>{all ? '全部消息' : '消息'}</strong>
+        <strong>消息</strong>
         <button
           type="button"
           role="menuitem"
           tabIndex={-1}
           aria-disabled={!hasUnread}
-          onClick={() => {
-            for (const notice of greetings) if (notice.fresh) notice.markRead();
-            if (unread.length) setUnread([]);
-          }}
+          onClick={() => readAll()}
         >
           {hasUnread ? '全部已读' : '已全部阅读'}
         </button>
       </div>
-      <div id={listId} ref={list} className={s.list}>
-        {greetings.map(({ kind, sticker, text, detail, fresh, markRead }) => (
-          <button
-            key={kind}
-            ref={kind === 'greeting' ? receipt : undefined}
-            className={s.notice}
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            aria-disabled={!fresh && !(kind === 'greeting' && respond)}
-            onClick={() => {
-              if (fresh) markRead();
-              if (kind === 'greeting' && respond) setReplying(true);
-            }}
-          >
-            <span className={s.photo}>
-              <Image unoptimized src={sender.avatar} width={44} height={44} alt="" />
-            </span>
-            <span>
-              <strong>{sender.name}</strong> {text}
-              <small>{detail}</small>
-            </span>
-            <Image unoptimized className={s.badge} src={sticker.url} alt="" width={38} height={45} />
-            {fresh && <span className={s.dot} role="img" aria-label="未读" />}
-          </button>
-        ))}
-        {(all ? messages : messages.slice(0, 5 - greetings.length)).map((item) => (
+      <div className={s.list} ref={list}>
+        {messages.length === 0 && <p>暂无消息</p>}
+        {messages.slice(0, 5).map((item) => (
           <button
             key={item.id}
             className={s.notice}
             type="button"
             role="menuitem"
             tabIndex={-1}
+            aria-disabled={!item.fresh && !item.respond && !item.target}
             onClick={() => {
-              close();
-              setUnread((current) => current.filter((id) => id !== item.id));
-              router.push(item.page === 'profile' ? myProfile : '/preview/' + item.page);
+              if (item.target) close();
+              open(item);
+              if (item.respond) setReplying(item.id);
             }}
+            data-receipt={item.id}
           >
-            <span className={s.photo}>
-              <Image unoptimized src={item.avatar} width={44} height={44} alt="" />
-              <i data-kind={item.icon}>
-                <MenuIcon name={item.icon} solid />
-              </i>
-            </span>
+            <NoticePhoto item={item} />
             <span>
               <strong>{item.name}</strong> {item.text}
-              <small>{item.time}</small>
+              {item.summary && ' · ' + item.summary}
+              <small>{item.respond ? '回个招呼' : (item.answer ?? item.time)}</small>
             </span>
-            {unread.includes(item.id) && <span className={s.dot} role="img" aria-label="未读" />}
+            {item.sticker && (
+              <Image unoptimized className={s.badge} src={item.sticker.url} alt="" width={38} height={45} />
+            )}
+            {item.fresh && <span className={s.dot} role="img" aria-label="未读" />}
           </button>
         ))}
       </div>
@@ -342,12 +297,13 @@ function MessageList({ close }: { close: () => void }) {
         className={s.footer}
         role="menuitem"
         tabIndex={-1}
-        aria-expanded={all}
-        aria-controls={listId}
-        onClick={() => setAll(!all)}
+        onClick={() => {
+          close();
+          router.push(inboxPath);
+        }}
       >
         <MenuIcon name="eye" />
-        {all ? '收起消息' : '查看全部消息'}
+        查看全部消息
       </button>
     </>
   );
@@ -356,7 +312,8 @@ function MessageList({ close }: { close: () => void }) {
 export function AccountActions() {
   const { logged, setLogged, viewer: person } = usePreviewAccount();
   const { home: myProfile, visiting, openLogin } = usePreviewIdentity();
-  const { hasUnread } = useInbox();
+  const inbox = useInbox(),
+    { hasUnread } = inbox;
   const router = useRouter(),
     path = usePathname();
   if (!logged)
@@ -373,6 +330,7 @@ export function AccountActions() {
   const avatar = <Image unoptimized src={person.avatar} width={32} height={32} alt="" />;
   return (
     <div className={s.account}>
+      {inbox.feedback.contextHolder}
       <AccountDropdown
         label={hasUnread ? '消息，有未读' : '消息'}
         variant="inbox"
@@ -383,7 +341,7 @@ export function AccountActions() {
           </span>
         }
       >
-        {(close) => <MessageList close={close} />}
+        {(close) => <MessageList inbox={inbox} close={close} />}
       </AccountDropdown>
       <AccountDropdown
         label={person.name + '的个人菜单'}
@@ -438,7 +396,7 @@ export function AccountActions() {
                 onClick={() => {
                   close();
                   setLogged(false);
-                  if (path === '/preview/profile' || path === '/preview/members')
+                  if (path === '/preview/profile' || path === '/preview/members' || path === inboxPath)
                     router.replace('/preview/home');
                 }}
               >

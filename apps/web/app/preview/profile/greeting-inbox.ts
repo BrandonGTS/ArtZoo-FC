@@ -3,6 +3,7 @@ import type { Exchange, Greeting } from './greeting';
 type Conversation = { exchange?: Exchange; setExchange(value: Exchange): void };
 type Notice = {
   kind: 'greeting' | 'reply';
+  day?: string;
   sticker: Greeting;
   text: string;
   detail: string;
@@ -18,6 +19,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
   if (received) {
     greetings.push({
       kind: 'greeting',
+      day: received.day,
       sticker: received.sent,
       text: received.sent.text,
       detail: received.reply ? '已回应 · ' + received.reply.label : '回个招呼',
@@ -28,6 +30,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
   if (sent?.reply) {
     greetings.push({
       kind: 'reply',
+      day: sent.day,
       sticker: sent.reply,
       text: '回应了你 · ' + sent.reply.label,
       detail: '刚刚',
