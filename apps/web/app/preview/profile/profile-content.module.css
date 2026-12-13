@@ -37,16 +37,22 @@
   }
 }
 .face {
+  --note-paper: color-mix(in srgb, var(--activities-paper) 88%, var(--paper));
   height: 100%;
   padding: 0.75rem;
   border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
   border-radius: 0.45rem;
   background:
-    linear-gradient(135deg, #fffdf2d4, #fffdf2dc 65%, #fffdf2c7),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--note-paper) 83%, transparent),
+      color-mix(in srgb, var(--note-paper) 86%, transparent) 65%,
+      color-mix(in srgb, var(--note-paper) 78%, transparent)
+    ),
     var(--wb-art-vellum) center / 100% 100%;
   box-shadow:
-    0 1px 2px #163c3012,
-    0 0.4rem 1.15rem #163c3010;
+    0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent),
+    0 0.4rem 1.15rem color-mix(in srgb, var(--ink) 6.3%, transparent);
 }
 .face::before {
   content: '';
@@ -58,7 +64,13 @@
   width: 25%;
   height: 1.375rem;
   rotate: var(--tape-angle);
-  background: repeating-linear-gradient(90deg, transparent 0 3px, #fff4 3px 5px), var(--tape);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--activities-paper) 27%, transparent) 3px 5px
+    ),
+    var(--tape);
   opacity: 0.8;
 }
 .openWish {

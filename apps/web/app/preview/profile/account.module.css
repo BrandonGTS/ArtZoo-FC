@@ -1,5 +1,3 @@
-/* Flowbite's avatar and notification dropdowns, scoped to the Astra header.
-   Keep the existing site reset and palette instead of enabling Tailwind Preflight. */
 .account,
 .identity,
 .info,
@@ -16,7 +14,7 @@
   min-height: 2.625rem;
 }
 
-.account > button,
+.account button,
 .popup button {
   font: inherit;
   color: inherit;
@@ -26,16 +24,12 @@
   cursor: pointer;
 }
 
-.account > button {
+.account button {
   font: 650 0.875rem/1.25rem var(--artzoo-body-font);
   border-radius: 2rem;
 }
 
-.account > button:disabled {
-  cursor: wait;
-}
-
-.account > button:focus-visible,
+.account button:focus-visible,
 .popup button:focus-visible {
   outline: 2px solid var(--artzoo-primary);
   outline-offset: 3px;
@@ -108,18 +102,11 @@
   }
 }
 
-/* Flowbite adds/removes these classes. Only this portal responds to them. */
-.popup:global(.hidden) {
-  display: none;
-}
-
 .popup {
   --rule: 1px solid color-mix(in srgb, var(--line) 53%, var(--activities-paper));
   --shade: color-mix(in srgb, var(--line) 25%, var(--activities-paper));
   --body: color-mix(in srgb, var(--ink) 60%, var(--artzoo-secondary));
-  position: absolute;
-  z-index: 1000;
-  padding-inline: 12px;
+  padding-left: 12px;
   font: 400 0.875rem/1.25rem var(--artzoo-body-font);
   color: var(--ink);
 }
@@ -353,7 +340,7 @@
   border-width: 1px 0 0 1px;
   transform: rotate(45deg);
 }
-.popup[data-popper-placement^='top'] .greeting::before {
+:global(.ant-dropdown-placement-topRight) .greeting::before {
   top: auto;
   bottom: -0.55rem;
   transform: rotate(225deg);
