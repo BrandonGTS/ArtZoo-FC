@@ -1,8 +1,18 @@
 'use client';
 
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SetStateAction
+} from 'react';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
+import type { PreviewCode } from '../account/preview-code';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
 import { usePreviewIdentity } from './preview-identity';
@@ -16,6 +26,7 @@ import s from './account.module.css';
 export const art = '/artzoo/preview/profile/';
 
 const guest = {
+  membership: '正式成员',
   jobs: ['白魔法师'],
   bio: '一起去海边吧。',
   cover: art + 'sunset.webp',
@@ -24,6 +35,7 @@ const guest = {
   location: ['陆行鸟', '红玉海']
 };
 const owner = {
+  membership: '正式成员',
   name: '白桃乌龙',
   location: ['陆行鸟', '红玉海'],
   jobs: ['骑士', '白魔法师', '吟游诗人'],
@@ -32,19 +44,44 @@ const owner = {
   avatar: art + 'avatar.webp'
 };
 function useMember(initial: typeof owner) {
-  const [person, setPerson] = useState(initial);
+  // Only the current preview remembers invited profiles. Other numbers keep using the demo member.
+  const [profiles, setProfiles] = useState<Record<string, typeof initial>>({ demo: initial });
+  const [key, select] = useState('demo');
+  const person = profiles[key] ?? initial;
+  function setPerson(update: SetStateAction<typeof initial>) {
+    setProfiles((all) => ({
+      ...all,
+      [key]: typeof update === 'function' ? update(all[key] ?? initial) : update
+    }));
+  }
+  function signIn(number: string) {
+    select(profiles[number] ? number : 'demo');
+  }
+  function registerProfile(
+    number: string,
+    details: Pick<typeof initial, 'name' | 'location' | 'membership'>
+  ) {
+    if (profiles[number]) return false;
+    setProfiles((all) => ({ ...all, [number]: { ...initial, ...details } }));
+    return true;
+  }
   const [shown, setShown] = useState<string[]>();
   const [unread, setUnread] = useState(() => notices.slice(0, 3).map((item) => item.id));
-  return { person, setPerson, shown, setShown, unread, setUnread };
+  return { person, setPerson, shown, setShown, unread, setUnread, signIn, registerProfile };
 }
 function useDemoAccount() {
   const { member, profile, logged, setLogged } = usePreviewIdentity();
+  const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest) };
   const { person: viewer, unread, setUnread } = members[member];
   return {
     wishes,
     ...members[profile],
+    signIn: members[member].signIn,
+    registerProfile: members[member].registerProfile,
+    codes,
+    setCodes,
     ...useGreetingExchange(),
     logged,
     setLogged,
@@ -325,7 +362,7 @@ function MessageList({ close }: { close: () => void }) {
 
 export function AccountActions() {
   const { logged, setLogged, viewer: person } = usePreviewAccount();
-  const { home: myProfile, visiting } = usePreviewIdentity();
+  const { home: myProfile, visiting, openLogin } = usePreviewIdentity();
   const { hasUnread } = useInbox();
   const router = useRouter(),
     path = usePathname();
@@ -335,7 +372,7 @@ export function AccountActions() {
         <button type="button" disabled>
           联系我们
         </button>
-        <button className={home.login} type="button" onClick={() => setLogged(true)}>
+        <button className={home.login} type="button" onClick={openLogin}>
           登录
         </button>
       </>
@@ -374,7 +411,7 @@ export function AccountActions() {
                 <strong title={person.name}>{person.name}</strong>
                 {person.location.join(' · ')}
               </div>
-              <span>正式成员</span>
+              <span>{person.membership}</span>
             </div>
             <button
               type="button"
