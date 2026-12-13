@@ -1,0 +1,298 @@
+.rules,
+.action button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  position: relative;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  color: var(--cover);
+  border-radius: 3rem;
+  padding: 0 0.75rem;
+  font: 650 0.875rem/1.3 var(--artzoo-body-font);
+  white-space: nowrap;
+  min-height: 2.5rem;
+}
+.rules {
+  justify-self: end;
+  min-height: 2.25rem;
+  border: 1px solid var(--line);
+}
+.summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.1rem 1.25rem;
+  padding: 1.05rem var(--inset);
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--wish) 55%, var(--activities-paper)),
+    color-mix(in srgb, var(--line) 18%, var(--activities-paper))
+  );
+  border-bottom: var(--rule);
+  font-size: 0.9375rem;
+}
+.summary > div {
+  grid-row: span 2;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding-right: 1.25rem;
+  border-right: 1px solid var(--line);
+  font-weight: 650;
+}
+.summary svg {
+  background: var(--ink);
+  color: var(--highlight);
+  border-radius: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-self: center;
+  margin-right: 0.4rem;
+  padding: 0.625rem;
+}
+.summary b {
+  font-size: 2rem;
+  margin-left: 0.3rem;
+  line-height: 1.2;
+}
+.summary span {
+  color: var(--cover);
+  font-size: 0.8125rem;
+}
+.summary[data-restricted] {
+  color: var(--ant-color-error-text);
+  background: color-mix(in srgb, var(--ant-color-error) 9%, var(--activities-paper));
+}
+.summary[data-restricted] svg {
+  background: var(--ant-color-error-text);
+  color: var(--cream);
+}
+.sheet .record button.open {
+  position: absolute;
+  grid-area: auto;
+  inset: 0;
+  inline-size: 100%;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.record .badge {
+  color: var(--ant-color-error-text);
+  background: color-mix(in srgb, var(--ant-color-error) 11%, var(--activities-paper));
+  border-radius: 0.4rem;
+}
+.record .badge[data-revoked],
+.snippet {
+  color: var(--cover);
+  background: color-mix(in srgb, var(--line) 24%, var(--activities-paper));
+}
+.record > div > p {
+  margin: 0.3rem 0 0.15rem;
+  font-size: 0.875rem;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--artzoo-secondary);
+  font-size: 0.8125rem;
+}
+.time svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.action button {
+  color: var(--artzoo-secondary);
+}
+.action .primary {
+  color: var(--cream);
+  background: var(--ink);
+  padding-inline: 1.25rem;
+}
+.link::after {
+  content: '';
+  height: 0.45rem;
+  width: 0.45rem;
+  rotate: 45deg;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+}
+.action [data-status='PENDING'],
+.facts [data-status='PENDING'] {
+  color: var(--gold-ink);
+}
+.action [data-status='APPROVED'],
+.facts [data-status='APPROVED'] {
+  color: var(--artzoo-primary);
+}
+.action [data-status='REJECTED'],
+.facts [data-status='REJECTED'],
+.body .error {
+  color: var(--ant-color-error-text);
+}
+@media (hover: hover) {
+  .rules:hover,
+  .action .link:hover {
+    background: var(--wish);
+  }
+  .action .primary:hover {
+    background: var(--cover);
+  }
+}
+.rules:focus-visible,
+.action button:focus-visible {
+  outline: 2px solid var(--artzoo-primary);
+  outline-offset: 2px;
+}
+
+.body {
+  display: grid;
+  gap: 1rem;
+  font-size: 0.9rem;
+  padding-block: 1rem;
+}
+.body p {
+  color: var(--cover);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0.3rem 0 0;
+  line-height: 1.65;
+}
+.snippet {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.8125rem;
+}
+.snippet img {
+  border-radius: 0.5rem;
+  width: clamp(4rem, 20vw, 4.875rem);
+  aspect-ratio: 1.56;
+  object-fit: cover;
+  height: auto;
+}
+.snippet strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.0625rem;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--cover);
+}
+.facts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  color: var(--ink);
+}
+.body label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+.body label span {
+  font-size: 0.8125rem;
+  color: var(--artzoo-secondary);
+}
+.body textarea {
+  font-size: 1rem;
+  padding: 0.625rem;
+}
+@container profile-content (width < 37rem) {
+  .summary {
+    gap: 0.35rem;
+    padding-block: 0.875rem;
+    font-size: 0.875rem;
+    grid-template-columns: 1fr auto;
+  }
+  .summary > div {
+    border: 0;
+    grid-row: auto;
+    gap: 0.3rem;
+    padding: 0;
+  }
+  .summary b {
+    font-size: 1.55rem;
+    margin: 0;
+  }
+  .summary svg {
+    display: none;
+  }
+  .summary span {
+    grid-column: 1/-1;
+  }
+  .sheet .record {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0.85rem var(--inset);
+  }
+  .action {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .action button {
+    font-size: 0.8125rem;
+    min-height: 2rem;
+  }
+  .action .primary {
+    padding-inline: 0.9rem;
+  }
+  .action .link {
+    padding-left: 0;
+  }
+  .record > div > p {
+    font-size: 0.8125rem;
+    margin-top: 0.2rem;
+  }
+  .time {
+    font-size: 0.75rem;
+  }
+}
+@container profile-content (width < 19rem) {
+  .summary {
+    font-size: 0.8125rem;
+  }
+  .summary strong,
+  .summary span,
+  .record > time {
+    font-size: 0.75rem;
+  }
+  .summary b,
+  .record > time b {
+    font-size: 1.375rem;
+  }
+  .time svg {
+    display: none;
+  }
+}
+@media (width < 25rem) {
+  .rules {
+    gap: 0.25rem;
+    min-height: 2rem;
+    padding-inline: 0.55rem;
+    font-size: 0.8125rem;
+  }
+}
+@media (width < 23rem) {
+  .count {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .rules::before,
+  .action button::before {
+    content: '';
+    position: absolute;
+    inset: -0.375rem 0;
+  }
+}

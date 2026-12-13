@@ -1,4 +1,4 @@
-import { AccountActions } from './profile/preview-account';
+import { AccountActions, type InboxShortcut } from './profile/preview-account';
 import type { ReactNode } from 'react';
 import styles from './home/home-preview.module.css';
 
@@ -26,15 +26,17 @@ export function PreviewPageTitle({
 
 export default function PreviewHeader({
   announcement,
+  shortcuts,
   children
 }: {
   announcement: string;
+  shortcuts?: InboxShortcut[];
   children?: ReactNode;
 }) {
   return (
     <header className={styles.pageHeader}>
       <div className={styles.topActions}>
-        <AccountActions />
+        <AccountActions shortcuts={shortcuts} />
       </div>
       <dl className={styles.announcement}>
         <dt>公告</dt>

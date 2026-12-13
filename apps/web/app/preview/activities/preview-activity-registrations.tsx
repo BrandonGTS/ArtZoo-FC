@@ -275,12 +275,15 @@ function registrationFor(
   // Keep the sign-up in history when cancellation releases the seat.
   const selection = activeRegistration(roster, record);
   const registration = activity.canceled ? undefined : selection;
+  const withdrawn = record
+    ? record.withdrawn === true
+    : activity.mode === 'SINGLE' && activity.scene === 'GAME' && !!activity.initiallyWithdrawn;
   return {
     roster,
     registration,
-    wasRegistered: Boolean(selection || record?.withdrawn),
+    wasRegistered: Boolean(selection || withdrawn),
     registeredCount: activity.canceled ? 0 : roster.registeredCount + Number(Boolean(registration)),
-    withdrawn: record?.withdrawn === true,
+    withdrawn,
     freeWithdrawal: record?.freeWithdrawal === true,
     register: store.register,
     move: store.move,

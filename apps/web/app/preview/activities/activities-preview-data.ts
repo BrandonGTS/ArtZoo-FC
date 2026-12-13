@@ -41,6 +41,7 @@ export type PreviewActivity = PreviewActivityDetails &
         capacity: number;
         registrationClosesAt: string;
         initialRegistration?: PreviewGameRegistration;
+        initiallyWithdrawn?: true;
         registrationSeats?: readonly PreviewActivitySeat[];
         continued?: boolean;
         attendance?: Readonly<Partial<Record<number, PreviewAttendanceRecord>>>;
