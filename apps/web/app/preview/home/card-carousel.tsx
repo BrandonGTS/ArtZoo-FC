@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
+  type WheelEvent,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,6 +19,7 @@ type CardCarouselProps = {
   cardName: string;
   slideClassName: string | undefined;
   markerLabels?: readonly string[];
+  wheel?: boolean;
   initialSlide?: number;
   children: ReactNode;
 };
@@ -45,11 +47,33 @@ function scrollToSlide(track: HTMLDivElement, index: number, behavior: ScrollBeh
   if (slide instanceof HTMLElement) track.scrollTo({ left: slide.offsetLeft, behavior });
 }
 
+// Keep the rest of a trackpad swipe from advancing another card after the animation.
+export function useCardWheel(move: (step: number) => void, allowHorizontal = false) {
+  const gesture = useRef({ last: -Infinity, next: 0, distance: 0 });
+  const coolDown = () => (gesture.current.next = performance.now() + 50);
+  const locked = () => performance.now() < gesture.current.next;
+  function onWheel(e: WheelEvent) {
+    const horizontal = Math.abs(e.deltaX) >= Math.abs(e.deltaY);
+    if (e.ctrlKey || e.shiftKey || (horizontal && !allowHorizontal)) return;
+    if (e.target instanceof Element && e.target.closest('dialog, [role="dialog"]')) return;
+    const g = gesture.current;
+    const gap = e.timeStamp - g.last;
+    const delta = (horizontal ? e.deltaX : -e.deltaY) * (e.deltaMode ? 24 : 1);
+    g.last = e.timeStamp;
+    if (gap > 180 || (Math.abs(delta) >= 24 && (gap >= 50 || delta * g.distance < 0))) g.distance = 0;
+    if (locked() || Math.abs(g.distance) >= 24) return;
+    g.distance += delta;
+    if (Math.abs(g.distance) >= 24) move(Math.sign(g.distance));
+  }
+  return { onWheel, coolDown, locked };
+}
+
 export default function CardCarousel({
   headingId,
   cardName,
   slideClassName,
   markerLabels,
+  wheel,
   initialSlide = 0,
   children
 }: CardCarouselProps) {
@@ -60,7 +84,13 @@ export default function CardCarousel({
   const trackRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<MouseDrag | null>(null);
   const [settledSlide, setSettledSlide] = useState<number | null>(null);
-  const [activeMarker, setActiveMarker] = useState(initialSlide);
+  const [marker, setMarker] = useState(initialSlide);
+  const activeMarker = Math.min(marker, slideCount - 1);
+  const { onWheel, coolDown } = useCardWheel((step) => {
+    const track = trackRef.current;
+    if (track && !dragRef.current)
+      scrollToSlide(track, (nearestSlide(track) + step + slideCount) % slideCount);
+  }, true);
 
   useLayoutEffect(() => {
     if (trackRef.current && initialSlide > 0) scrollToSlide(trackRef.current, initialSlide, 'instant');
@@ -91,7 +121,11 @@ export default function CardCarousel({
       if (markerFrame !== undefined) return;
       markerFrame = window.requestAnimationFrame(() => {
         markerFrame = undefined;
-        setActiveMarker(nearestSlide(track));
+        const index = nearestSlide(track);
+        const focus = document.activeElement;
+        if (wheel && track.contains(focus) && !track.children[index]?.contains(focus))
+          track.focus({ preventScroll: true });
+        setMarker(index);
       });
     };
 
@@ -103,7 +137,7 @@ export default function CardCarousel({
       if (markerFrame !== undefined) window.cancelAnimationFrame(markerFrame);
       window.clearTimeout(timeout);
     };
-  }, [showMarkers]);
+  }, [showMarkers, wheel]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const track = event.currentTarget;
@@ -157,6 +191,8 @@ export default function CardCarousel({
     <section
       className={styles.cardCarousel}
       data-markers={showMarkers ? '' : undefined}
+      data-wheel-cards={(wheel && canSlide) || undefined}
+      onWheel={wheel && canSlide ? onWheel : undefined}
       aria-labelledby={headingId}
       aria-label={headingId ? undefined : cardName}
       aria-roledescription="轮播"
@@ -168,6 +204,7 @@ export default function CardCarousel({
         aria-label={cardName}
         aria-describedby={canSlide ? keyboardHintId : undefined}
         tabIndex={canSlide ? 0 : undefined}
+        onScroll={wheel ? coolDown : undefined}
         onKeyDown={handleKeyDown}
         onPointerDown={startDrag}
         onPointerMove={moveDrag}
@@ -180,6 +217,7 @@ export default function CardCarousel({
             className={[styles.cardSlide, slideClassName].filter(Boolean).join(' ')}
             role="group"
             aria-roledescription="卡片"
+            inert={wheel && index !== activeMarker}
             aria-label={'第 ' + (index + 1) + ' 张，共 ' + slideCount + ' 张'}
           >
             {slide}

@@ -7,6 +7,7 @@ import { canReviewTicket, participated } from './ticket-state';
 import styles from './tickets.module.css';
 
 type ResultProps = {
+  compact?: boolean;
   owner?: string;
   seen?: number;
   focus?: boolean;
@@ -14,8 +15,8 @@ type ResultProps = {
   reveal(time: number): void;
 };
 
-function ResultTicket({ row, owner, seen, focus, open, reveal }: ResultProps & { row: LotteryView }) {
-  return <Ticket row={row} owner={owner} open={open} revealed={!!seen} reveal={reveal} focus={focus} />;
+function ResultTicket({ seen, ...props }: ResultProps & { row: LotteryView }) {
+  return <Ticket {...props} revealed={!!seen} />;
 }
 
 export function PendingTicket({

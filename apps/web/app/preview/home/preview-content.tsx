@@ -2,9 +2,9 @@ import PreviewHeader from '../preview-header';
 import AlbumPreview from './album-preview';
 import EventPreview from './event-preview';
 import styles from './home-preview.module.css';
-import WishPreview from './wish-preview';
+import LotteryPreview from './lottery-preview';
 
-export default function PreviewContent({ pane }: { pane: 'home' | 'transition' }) {
+export default function PreviewContent({ empty, incoming }: { empty?: string; incoming?: boolean }) {
   return (
     <div className={styles.content}>
       <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
@@ -25,9 +25,8 @@ export default function PreviewContent({ pane }: { pane: 'home' | 'transition' }
         <AlbumPreview />
 
         <div className={styles.featureStack}>
-          <EventPreview headingId={pane + '-event-heading'} />
-
-          <WishPreview headingId={pane + '-wish-heading'} />
+          <EventPreview empty={empty === '1' || empty === 'activity'} />
+          <LotteryPreview incoming={incoming} empty={empty === '1' || empty === 'lottery'} />
         </div>
       </section>
     </div>

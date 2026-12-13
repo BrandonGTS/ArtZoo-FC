@@ -55,10 +55,12 @@ function ActivityDateTime({ instant }: { instant: string }) {
 export default function ActivityDetailDialog({
   activity,
   triggerClassName,
+  onOpenChange,
   onEdit
 }: {
   activity: PreviewActivity;
   triggerClassName?: string;
+  onOpenChange?(open: boolean): void;
   onEdit?(activity: PreviewActivity): void;
 }) {
   const titleId = useId();
@@ -162,6 +164,7 @@ export default function ActivityDetailDialog({
           const dialog = dialogRef.current;
           if (!dialog) return;
           dialog.showModal();
+          onOpenChange?.(true);
           if (scrollPaneRef.current) scrollPaneRef.current.scrollTop = 0;
           if (agendaRef.current) agendaRef.current.scrollTop = 0;
           setDialogSession(({ id }) => ({ open: true, id: id + 1 }));
@@ -175,7 +178,10 @@ export default function ActivityDetailDialog({
         aria-labelledby={titleId}
         closedby="any"
         onClose={(event) => {
-          if (!event.currentTarget.open) setDialogSession(({ id }) => ({ open: false, id }));
+          if (!event.currentTarget.open) {
+            setDialogSession(({ id }) => ({ open: false, id }));
+            onOpenChange?.(false);
+          }
         }}
         onPointerDown={(event) => {
           backdropPress.current =

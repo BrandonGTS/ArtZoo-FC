@@ -2,34 +2,22 @@
 
 import { useSearchParams } from 'next/navigation';
 import { ConfigProvider } from 'antd';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { AuthSessionProvider, useAuthSession } from '../../../components/auth-session';
-import { accountRequest, errorDetail } from '../../../components/account/api';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
-import { useLotteryList, useLotteryResource } from '../../../components/lottery/lottery-browser';
+import { useLotteryResource } from '../../../components/lottery/lottery-browser';
 import CreateLotteryDialog from './create-lottery-dialog';
 import LotteryDialog, { type TicketView } from './lottery-dialog';
-import { artzooTheme } from '../../../components/providers';
-import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { lotteryTheme, usePreviewTickets } from './preview-tickets';
 import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
-import { drawSample, enterSample, publishedSample, samples } from './sample-tickets';
+import { drawSample, publishedSample } from './sample-tickets';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
-import {
-  localPage,
-  nextAttempt,
-  participated,
-  readReveals,
-  type Attempt,
-  type LotteryAction
-} from './ticket-state';
+import { localPage, participated } from './ticket-state';
 import styles from './tickets.module.css';
-
-// Expose the same AntD tokens on the ticket grids and the portal dialogs.
-const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
   return (
@@ -59,34 +47,30 @@ function MemberTickets() {
 function Catalog() {
   const { session, loading, error, refresh, openLogin } = useAuthSession();
   const actor = session?.user;
-  const creating = useSearchParams().get('create') === '1';
+  const params = useSearchParams();
+  const creating = params.get('create') === '1';
   const canCreate = !actor || actor.membership === 'MEMBER' || actor.adminRole !== 'NONE';
 
   function closeCreator() {
     window.history.replaceState(null, '', '/preview/lotteries');
   }
-  const [category, setCategory] = useState('ongoing');
+  const [category, setCategory] = useState(params.get('category') === 'completed' ? 'completed' : 'ongoing');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const [revision, reload] = useState(0);
-
-  const [examples, setExamples] = useState(samples);
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
-  const [seen, setSeen] = useState(() => readReveals(actor?.id));
+  useEffect(() => {
+    if (!loading && !creating && params.has('category'))
+      window.history.replaceState(null, '', '/preview/lotteries');
+  }, [loading, creating, params]);
   const [pinned, setPinned] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
-  const [busy, setBusy] = useState<string[]>([]);
-  const pending = useRef(new Map<string, Attempt>());
-  const { notify, contextHolder } = useFeedbackMessage();
   const ongoing = category === 'ongoing';
   const scratching = category === 'pending';
   const path = `/api/lotteries?page=${page}&category=${category}&search=${encodeURIComponent(search)}`;
-  const {
-    data,
-    error: listError,
-    loading: fetching
-  } = useLotteryList(scratching ? null : path, false, revision);
+  const tickets = usePreviewTickets(scratching ? null : path, ongoing);
+  const { data, error: listError, loading: fetching, revision, reload, examples, setExamples } = tickets;
+  const { busy, change, notify, contextHolder, seen } = tickets;
   const draws = useLotteryResource<{ id: string; title: string }[]>(
     '/api/lotteries?view=my-draws',
     false,
@@ -106,52 +90,6 @@ function Catalog() {
       );
   const current = scratching ? waiting : list;
 
-  // Re-read around the scheduled time. Only the server can declare the draw complete.
-  useEffect(() => {
-    if (!ongoing || !data?.items.length) return;
-    const remaining = Math.min(
-      ...data.items.map((row) => Date.parse(row.drawAt) - Date.parse(row.serverNow))
-    );
-    const timer = setTimeout(
-      () => reload((value) => value + 1),
-      remaining > 0 ? Math.min(remaining, 86400000) : 10000
-    );
-    return () => clearTimeout(timer);
-  }, [data, ongoing, revision]);
-
-  async function change(id: string, action: LotteryAction) {
-    if (!actor) {
-      setExamples((items) =>
-        items.map((row) => {
-          if (row.id !== id) return row;
-          if (action === 'join') return enterSample(row);
-          return { ...row, mine: { ...row.mine, state: 'WITHDRAWN' as const, joinedAt: null } };
-        })
-      );
-      return true;
-    }
-    if (busy.includes(id)) return false;
-    const command = id + '/' + action;
-    const attempt = nextAttempt(action, pending.current.get(id));
-    pending.current.set(id, attempt);
-    setBusy((ids) => [...ids, id]);
-    try {
-      await accountRequest('/api/lotteries/' + command, {
-        method: 'POST',
-        body: { idempotencyKey: attempt.key }
-      });
-      pending.current.delete(id);
-      if (action !== 'join') notify('success', action === 'cancel' ? '抽奖已取消' : '已退出抽奖');
-      return true;
-    } catch (failure) {
-      notify('error', errorDetail(failure).message);
-      return false;
-    } finally {
-      setBusy((ids) => ids.filter((item) => item !== id));
-      reload((value) => value + 1);
-    }
-  }
-
   function filter(value: string) {
     setTarget(undefined);
     setSearch(value.trim());
@@ -159,15 +97,8 @@ function Catalog() {
   }
 
   function uncover(id: string, time: number) {
-    setSeen((previous) => new Map(previous).set(id, time));
+    tickets.reveal(id, time);
     setPinned((ids) => [...ids, id]);
-    if (actor) {
-      try {
-        localStorage.setItem('artzoo:revealed:' + actor.id + ':' + id, String(time));
-      } catch {
-        // Keep reveals in memory if storage is unavailable.
-      }
-    }
   }
 
   function goScratch(id: string) {
@@ -181,7 +112,7 @@ function Catalog() {
     if (actor) reload((n) => n + 1);
   }
 
-  function previewDraw(ticket: (typeof samples)[number]) {
+  function previewDraw(ticket: (typeof examples)[number]) {
     setExamples((items) => [drawSample(ticket), ...items.filter((item) => item.id !== ticket.id)]);
     goScratch(ticket.id);
   }

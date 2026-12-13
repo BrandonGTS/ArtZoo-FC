@@ -1,8 +1,12 @@
 import { isLotteryPrizeImageUrl, type LotteryInput, type LotteryView } from '@artzoo/domain';
+import { stickers } from '../../../components/stickers/sticker-codec';
+
+const sampleArt: Record<string, string> = { coins: '05', fox: '11', seaside: '12', garden: '06' };
 
 export function displayPrizeImage(value: unknown, example: boolean): value is string {
   return (
     isLotteryPrizeImageUrl(value) ||
+    (example && stickers.some((sticker) => sticker.url === value)) ||
     (example &&
       typeof value === 'string' &&
       /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|tiff);base64,[a-zA-Z0-9+/=]+$/.test(value))
@@ -55,7 +59,7 @@ function sample(
     audience: 'MEMBER',
     month: monthly ? '2026-12' : null,
     minDays: monthly ? 15 : null,
-    prizes: [{ name, quantity }, ...extras],
+    prizes: [{ name, quantity, imageUrl: stickers.find((s) => s.id === sampleArt[id])?.url }, ...extras],
     drawAt: '2026-' + day + ':00+08:00',
     createdAt: '2026-11-01T08:00:00+08:00',
     creator: { id: creator, displayName: creator },

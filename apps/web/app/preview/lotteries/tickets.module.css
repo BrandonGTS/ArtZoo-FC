@@ -34,6 +34,7 @@
 .summary button,
 .actions button,
 .ticket button,
+.back,
 .demo button {
   color: inherit;
   font: inherit;
@@ -269,6 +270,7 @@
   flex: 1;
   border-top: 1px solid var(--rule);
 }
+.homeText:has(.prize),
 .details {
   display: grid;
   grid-template-columns: 37% minmax(0, 1fr);
@@ -281,6 +283,7 @@
   border: 1px dashed color-mix(in srgb, var(--print) 24%, transparent);
   background: color-mix(in srgb, var(--tint) 12%, transparent) center/contain no-repeat;
 }
+.homeText h2,
 .details h2,
 .details p,
 .details small {
@@ -302,6 +305,7 @@
   font-size: max(0.8rem, 2.4cqi);
   -webkit-line-clamp: 1;
 }
+.edge,
 .open,
 .roster::after,
 .tear::after {
@@ -405,6 +409,152 @@
 }
 .stamps i:nth-child(4n) {
   background-position: right bottom;
+}
+.deck {
+  align-self: end;
+  position: relative;
+  isolation: isolate;
+}
+.deck[data-ticket-stack] {
+  --step: clamp(0.45rem, 2.4cqi, 0.7rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: clip;
+  overflow-clip-margin: 0.6rem;
+  touch-action: pan-y pinch-zoom;
+  padding-block-start: calc(2 * var(--step));
+}
+.deck [data-depth] {
+  grid-area: 1 / 1;
+  transform-origin: top;
+}
+.deck [data-depth='1'] {
+  --edge: var(--tint);
+  z-index: -1;
+  transform: translateY(calc(-1 * var(--step))) scale(0.94);
+}
+.deck [data-depth='2'] {
+  --edge: var(--print);
+  z-index: -2;
+  transform: translateY(calc(-2 * var(--step))) scale(0.88);
+}
+.deck [data-depth='-1'] {
+  z-index: 1;
+  opacity: 0;
+  transform: perspective(40rem) translate3d(0, 34%, 5rem) rotateX(-7deg);
+}
+.deck:has([data-depth='0'][data-torn]) :is([data-depth='1'], [data-depth='2']) {
+  clip-path: inset(-1rem -1rem calc(100% - var(--step) * 1.12));
+}
+.edge {
+  border-radius: 1rem;
+  background: var(--edge, transparent);
+  z-index: 3;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .deck [data-depth] {
+    transition:
+      transform 0.48s cubic-bezier(0.2, 0.7, 0.2, 1),
+      opacity 0.17s;
+  }
+  .edge {
+    transition: background-color 0.16s;
+  }
+  @starting-style {
+    .deck [data-depth='2'] {
+      opacity: 0;
+      transform: translateY(calc(-2.4 * var(--step))) scale(0.82);
+    }
+  }
+}
+.back {
+  position: absolute;
+  inset: auto auto 1.05rem 5.5cqi;
+  z-index: 2;
+  color: var(--ink);
+  font: 650 0.75rem/1.5rem var(--artzoo-body-font);
+  text-decoration: underline;
+}
+.ticket.homeTicket {
+  grid-template-columns: minmax(0, 1fr) max(5.25rem, 27%);
+  align-self: end;
+  block-size: var(--ticket-height);
+  grid-template-rows: minmax(0, 1fr);
+}
+.homeTicket:not([data-kind]) {
+  --tint: color-mix(in srgb, var(--line) 52%, var(--cream));
+}
+.homeTicket .face {
+  align-items: center;
+  min-height: 0;
+  padding: 0.875rem 5.5cqi;
+  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.homeTicket[data-played] .face {
+  padding-block-end: 2.75rem;
+}
+.homeTicket .brand {
+  min-height: 1.5rem;
+  font-size: clamp(0.75rem, 3.2cqi, 0.875rem);
+  letter-spacing: 0.04em;
+}
+.homeText:has(.prize) {
+  grid-template-columns: clamp(2rem, 24cqi - 1.75rem, 4rem) minmax(0, 1fr);
+  gap: 2cqi;
+}
+.homeText h2 {
+  font: 750 clamp(1rem, 5.6cqi, 1.5rem)/1.2 var(--serif);
+}
+.homeTicket small,
+.homeText p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.homeText p {
+  font-size: clamp(0.8rem, 3.4cqi, 0.95rem);
+  margin: 0.4em 0 0;
+}
+.homeTicket .stamps {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  max-width: 16.5rem;
+}
+.homeTicket .stamps:has(i:nth-child(16)) {
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+}
+.homeTicket .stamps i {
+  width: 100%;
+}
+.homeTicket .end {
+  gap: 0.75rem;
+  padding: 0.875rem 0.625rem;
+  font-size: clamp(0.75rem, 3cqi, 0.85rem);
+}
+.homeTicket .seal {
+  white-space: nowrap;
+  font-size: clamp(0.875rem, 3.5cqi, 1rem);
+}
+.homeTicket .end time strong {
+  font-size: clamp(1.2rem, 6.2cqi, 1.65rem);
+}
+.homeTicket .end .tear {
+  padding-block: 0.6rem 0.2rem;
+  font-size: 0.875rem;
+}
+.homeIcon {
+  height: 2.75rem;
+  background: currentColor;
+  mask: url('/artzoo/preview/lotteries/ticket-mark.svg') center / contain no-repeat;
+}
+.homeLink {
+  border-block-start: 1px solid var(--rule);
+  padding-block-start: 0.875rem;
+  font-weight: bold;
+  font-size: clamp(0.75rem, 3.25cqi, 0.94rem);
+  white-space: nowrap;
 }
 .ticket .foil,
 .end:has(.foil) .outcome {
@@ -681,7 +831,7 @@
     gap: 0.25rem;
     text-align: center;
   }
-  .prize {
+  .details .prize {
     width: 5rem;
     margin: auto;
   }
@@ -689,7 +839,7 @@
     padding-inline: 0.75rem;
     font-size: 0.75rem;
   }
-  .stamps {
+  .ticket:not(.homeTicket) .stamps {
     justify-content: center;
     max-width: 7.25rem;
     justify-self: center;

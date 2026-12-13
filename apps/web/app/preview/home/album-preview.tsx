@@ -1,9 +1,10 @@
 'use client';
 
+import Link from 'next/link';
+import { featuredAlbums as slides } from '../album/album-preview-data';
 import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
 import styles from './home-preview.module.css';
 
-const slides = [0, 1, 2];
 const rotationInterval = 4500;
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
@@ -48,6 +49,9 @@ export default function AlbumPreview() {
     };
   }, [activeSlide, canRotate]);
 
+  const currentAlbum = slides[activeSlide];
+  if (!currentAlbum) return null;
+
   return (
     <article
       className={styles.album}
@@ -65,14 +69,14 @@ export default function AlbumPreview() {
           {previousSlide !== null && (
             <div
               className={styles.albumSlide}
-              data-slide={previousSlide}
+              style={{ backgroundImage: `url("${slides[previousSlide]?.artwork}")` }}
               data-motion="out"
               aria-hidden="true"
             />
           )}
           <div
             className={styles.albumSlide}
-            data-slide={activeSlide}
+            style={{ backgroundImage: `url("${currentAlbum.artwork}")` }}
             data-motion={previousSlide === null ? undefined : 'in'}
             role="group"
             aria-roledescription="幻灯片"
@@ -85,6 +89,16 @@ export default function AlbumPreview() {
           />
         </Fragment>
       </div>
+      <Link
+        className={styles.albumCaption}
+        href={`/preview/album?album=${encodeURIComponent(currentAlbum.name)}`}
+      >
+        精选相册 · {currentAlbum.count} 张照片
+        <h2>
+          {currentAlbum.name}
+          <span aria-hidden="true" className={styles.arrow} />
+        </h2>
+      </Link>
       <div className={styles.albumDots} role="group" aria-label="选择图片">
         {!reduceMotion && (
           <button
@@ -102,9 +116,9 @@ export default function AlbumPreview() {
             }}
           />
         )}
-        {slides.map((slide) => (
+        {slides.map(({ name }, slide) => (
           <button
-            key={slide}
+            key={name}
             type="button"
             aria-label={`显示第 ${slide + 1} 张`}
             aria-current={slide === activeSlide ? 'true' : undefined}

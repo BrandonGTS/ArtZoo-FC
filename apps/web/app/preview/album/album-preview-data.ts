@@ -12,6 +12,7 @@ const colors = ['var(--photo)', 'var(--cover)', 'var(--line)', 'var(--wish)'];
 const ratios = [1.5, 0.75, 1, 16 / 9, 2 / 3];
 
 type AlbumSample = {
+  artwork?: string;
   name: string;
   category: (typeof albumCategories)[number];
   date: { month: number; day: number };
@@ -55,6 +56,7 @@ const samples: AlbumSample[] = [
   },
   {
     name: '部队小屋',
+    artwork: '/artzoo/preview/activities/guild-courtyard.webp',
     category: '日常',
     date: { month: 10, day: 5 },
     count: 16,
@@ -80,6 +82,7 @@ const samples: AlbumSample[] = [
   },
   {
     name: '第一次出海钓鱼',
+    artwork: '/artzoo/preview/activities/night-fishing.webp',
     category: '日常',
     date: { month: 9, day: 13 },
     count: 10,
@@ -88,6 +91,7 @@ const samples: AlbumSample[] = [
   },
   {
     name: '藏宝图之夜',
+    artwork: '/artzoo/preview/activities/treasure-maps.webp',
     category: '活动',
     date: { month: 9, day: 6 },
     count: 20,
@@ -136,6 +140,10 @@ const samples: AlbumSample[] = [
   }
 ];
 
+export const featuredAlbums = samples.flatMap(({ artwork, name, count }) =>
+  artwork ? [{ artwork, name, count }] : []
+);
+
 export type PreviewPhoto = { id: string; canDelete: boolean } & (
   { color: string; ratio: number } | { url: string; name: string }
 );
@@ -154,6 +162,10 @@ export function createPreviewAlbums() {
       color: index === 0 ? sample.color : (colors[index % colors.length] ?? sample.color),
       ratio: ratios[index % ratios.length] ?? 1
     }));
+
+    if (sample.artwork) {
+      photos[0] = { id: '1', name: sample.name, url: sample.artwork, canDelete: canDelete || canModerate };
+    }
 
     return {
       ...sample,

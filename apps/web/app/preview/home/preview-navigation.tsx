@@ -188,14 +188,16 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     const handleWheel = (event: WheelEvent) => {
       const screen = screenRef.current;
       if (!screen || detail || event.ctrlKey || event.shiftKey) return;
-      if (screen.querySelector('[data-pause-page-wheel]:not([hidden])')) {
+      const target = event.target instanceof Node ? event.target : null;
+      const element = target instanceof Element ? target : target?.parentElement;
+      const cards = element?.closest('[data-ticket-stack], [data-wheel-cards]:not(:has(dialog[open]))');
+      if (cards && event.cancelable) event.preventDefault();
+      if (cards || screen.querySelector('[data-pause-page-wheel]:not([hidden])')) {
         closeHint();
         progress.scrollOnly = true;
         progress.lastWheelAt = event.timeStamp;
         return;
       }
-      const target = event.target instanceof Node ? event.target : null;
-      const element = target instanceof Element ? target : target?.parentElement;
       const scrollableNav = element?.closest('[data-preview-nav-scroll]');
       if (
         (scrollableNav && scrollableNav.scrollHeight > scrollableNav.clientHeight + 1) ||

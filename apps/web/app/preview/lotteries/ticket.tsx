@@ -4,7 +4,7 @@ import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import { formatPreviewDateTime } from '../preview-format';
 import Scratch from './scratch';
-import { participated } from './ticket-state';
+import { inAudience, participated } from './ticket-state';
 import styles from './tickets.module.css';
 
 type Props = {
@@ -12,6 +12,9 @@ type Props = {
   owner?: string;
   busy?: boolean;
   focus?: boolean;
+  compact?: boolean;
+  depth?: number;
+  checkin?: ReactNode;
   join?(): void;
   open(view: 'detail' | 'sealed' | 'winners'): void;
   drawn?(): void;
@@ -35,6 +38,7 @@ export function TicketFace({
   prizes,
   monthly,
   example,
+  compact,
   children
 }: {
   title: string;
@@ -42,26 +46,30 @@ export function TicketFace({
   prizes: LotteryView['prizes'];
   monthly: boolean;
   example: boolean;
+  compact?: boolean;
   children?: ReactNode;
 }) {
-  const first = prizes[0]!;
+  const illustrated = compact && prizes.find((prize) => displayPrizeImage(prize.imageUrl, example));
+  const first = illustrated || prizes[0]!;
   const image = displayPrizeImage(first.imageUrl, example) ? `url("${first.imageUrl}")` : undefined;
   return (
     <div className={styles.face}>
       <div className={styles.brand}>
         <em>ArtZoo</em>
         <span />
-        {monthly ? '签到券' : '抽奖券'}
+        {compact ? (monthly ? '签到抽奖' : '普通抽奖') : monthly ? '签到券' : '抽奖券'}
       </div>
-      <div className={styles.details}>
-        <span className={styles.prize} style={{ backgroundImage: image }} aria-hidden="true" />
+      <div className={compact ? styles.homeText : styles.details}>
+        {(!compact || image) && (
+          <span className={styles.prize} style={{ backgroundImage: image }} aria-hidden="true" />
+        )}
         <div>
           <h2>{title}</h2>
           <p>
             {first.name} × {first.quantity}
             {prizes.length > 1 && ` 等 ${prizeCount(prizes)} 份`}
           </p>
-          <small>{creator} 发起</small>
+          {!compact && <small>{creator} 发起</small>}
         </div>
       </div>
       {children}
@@ -69,7 +77,8 @@ export function TicketFace({
   );
 }
 
-export default function Ticket({ row, owner, busy, join, open, drawn, revealed, reveal, focus }: Props) {
+export default function Ticket(props: Props) {
+  const { row, owner, busy, join, open, drawn, revealed, reveal, focus, compact } = props;
   const { mine, state, minDays } = row;
   const active = mine.state === 'ACTIVE';
   const [shine, setShine] = useState<'win' | 'hover'>();
@@ -112,8 +121,11 @@ export default function Ticket({ row, owner, busy, join, open, drawn, revealed, 
 
   return (
     <article
-      className={styles.ticket}
+      className={compact ? styles.ticket + ' ' + styles.homeTicket : styles.ticket}
       data-kind={row.kind}
+      data-depth={props.depth}
+      inert={!!props.depth}
+      aria-hidden={!!props.depth}
       data-torn={joined || undefined}
       data-winner={winner || undefined}
       data-missed={(played && revealed && !winner) || undefined}
@@ -127,13 +139,16 @@ export default function Ticket({ row, owner, busy, join, open, drawn, revealed, 
       data-played={played || undefined}
       data-tear={tearing || undefined}
     >
+      {props.depth !== undefined && <div aria-hidden="true" className={styles.edge} />}
       <TicketFace
+        compact={compact}
         title={row.title}
         creator={row.creator.displayName || '成员'}
         prizes={row.prizes}
         monthly={row.kind === 'MONTHLY'}
         example={!owner}
       >
+        {compact && !played && !minDays && <small>{row.creator.displayName} 发起</small>}
         {minDays && state === 'OPEN' && <Stamps target={minDays} count={mine.count ?? 0} />}
       </TicketFace>
       <button
@@ -161,6 +176,8 @@ export default function Ticket({ row, owner, busy, join, open, drawn, revealed, 
                   </b>
                   {!owner && <button onClick={drawn}>预览开奖</button>}
                 </>
+              ) : props.checkin && !waiting && mine.state === 'NONE' && inAudience(row) ? (
+                props.checkin
               ) : control.action === 'join' || simulate ? (
                 <button className={styles.tear} onClick={join} disabled={busy}>
                   {progress && <strong>{progress}</strong>}

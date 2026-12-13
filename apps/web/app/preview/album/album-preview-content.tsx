@@ -12,12 +12,12 @@ import { categories, createPreviewAlbums, type PreviewPhoto } from './album-prev
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
 
-export default function AlbumPreviewContent() {
+export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: string }) {
   const [category, setCategory] = useState('全部');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [albums, setAlbums] = useState(createPreviewAlbums);
-  const [albumName, setAlbumName] = useState<string | null>(null);
+  const [albumName, setAlbumName] = useState<string | null>(initialAlbum ?? null);
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
@@ -143,7 +143,10 @@ export default function AlbumPreviewContent() {
           <AlbumPreviewDetail
             album={album}
             back={back}
-            onBack={() => setAlbumName(null)}
+            onBack={() => {
+              setAlbumName(null);
+              if (initialAlbum) window.history.replaceState(null, '', '/preview/album');
+            }}
             onUpload={(files) => {
               if (!album.canUpload) return;
               const photos = files.map((file) => {

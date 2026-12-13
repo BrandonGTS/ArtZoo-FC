@@ -2,6 +2,7 @@
 
 import { ACTIVITY_JOBS, activityStatus, activityWithdrawalPenalty, jobMeetsSeat } from '@artzoo/domain';
 import { createContext, type ReactNode, useContext, useState } from 'react';
+import { previewToday } from './activities-preview-data';
 import type {
   PreviewActivity,
   PreviewActivitySeat,
@@ -195,6 +196,25 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
       {children}
     </PreviewActivityRegistrations.Provider>
   );
+}
+
+export function useOpenActivities(openId?: string) {
+  const store = useContext(PreviewActivityRegistrations);
+  if (!store) throw new Error('Missing preview activity registration provider');
+  const { activities } = usePreviewActivityPlanning();
+  const now = Date.parse(previewToday);
+  const available = activities.flatMap((activity) => {
+    const { id, startsAt, registrationClosesAt, capacity, canceled } = activity;
+    if (canceled || (activity.mode === 'SERIES' && (activity.seriesCanceled || activity.period.number > 1)))
+      return [];
+    if (Date.parse(startsAt) <= now || !registrationClosesAt || Date.parse(registrationClosesAt) <= now)
+      return [];
+    const mine = activeRegistration(activity, store.records[registrationKey(activity)]);
+    const registeredCount = activity.registeredCount + Number(Boolean(mine));
+    if (id !== openId && capacity !== null && registeredCount >= capacity) return [];
+    return [{ activity, registeredCount }];
+  });
+  return available.sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt));
 }
 
 export function usePreviewActivityRegistration(activity: PreviewActivity) {
