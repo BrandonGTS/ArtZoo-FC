@@ -1,19 +1,13 @@
 import { useId, useRef, useLayoutEffect, useState } from 'react';
-import { Cascader, Input } from 'antd';
-import { AccountError, GAME_SERVER_REGIONS, validateMemberProfile } from '@artzoo/domain';
+import { Input } from 'antd';
+import ServerPicker from './server-picker';
+import { AccountError, validateMemberProfile } from '@artzoo/domain';
 import { JobPicker } from '../../../components/members/job-picker';
 import PaperModal from '../../../components/ui/paper-modal';
 import { usePreviewAccount } from './preview-account';
-import home from '../home/home-preview.module.css';
 import { profileDialog } from './profile-dialog';
 import AvatarPicker from './avatar-picker';
 import s from './profile-editor.module.css';
-
-const regions = GAME_SERVER_REGIONS.map(({ region, servers }) => ({
-  value: region,
-  label: region,
-  children: servers.map((server) => ({ value: server, label: server }))
-}));
 
 export default function ProfileEditor({ close }: { close(): void }) {
   const { person, setPerson } = usePreviewAccount();
@@ -102,25 +96,14 @@ export default function ProfileEditor({ close }: { close(): void }) {
             </label>
             <div className={s.field} data-field>
               <label htmlFor="profile-location">大区 / 服务器</label>
-              <Cascader
+              <ServerPicker
                 id="profile-location"
                 {...invalid('gameLocation')}
                 placement="topLeft"
-                popupMatchSelectWidth
-                styles={{ popup: { root: { minWidth: 'min(21rem, 100vw - 3rem)' } } }}
-                classNames={{ popup: { root: [home.previewDialog, s.serverMenu].join(' ') } }}
-                options={regions}
                 value={draft.location}
-                allowClear={false}
-                displayRender={(labels) => labels.join(' · ')}
-                showSearch={{
-                  filter: (text, path) => path.some((option) => String(option.label).includes(text.trim())),
-                  render: (_, path) => path.map((o) => o.label).join(' · ')
-                }}
-                notFoundContent="未找到匹配的服务器"
-                onChange={(values) => {
+                onChange={(location) => {
                   fail(undefined);
-                  change({ ...draft, location: values.map(String) });
+                  change({ ...draft, location });
                 }}
               />
               {feedback('gameLocation')}

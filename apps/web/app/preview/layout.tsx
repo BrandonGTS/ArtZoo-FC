@@ -1,3 +1,4 @@
+import PreviewAccountDialog from './account/preview-account-dialog';
 import { PreviewIdentityProvider } from './profile/preview-identity';
 import { PreviewAccountProvider } from './profile/preview-account';
 import { notFound } from 'next/navigation';
@@ -33,6 +34,7 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
   return (
     <PreviewIdentityProvider>
       <PreviewAccountProvider>
+        <PreviewAccountDialog />
         <GuestTicketProvider>{preview}</GuestTicketProvider>
       </PreviewAccountProvider>
     </PreviewIdentityProvider>

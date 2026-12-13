@@ -1,0 +1,425 @@
+.mask:global(.ant-modal-mask) {
+  background: color-mix(in srgb, var(--ink) 53%, transparent);
+  backdrop-filter: blur(3px);
+}
+.dialog:global(.ant-modal) {
+  max-width: calc(100vw - 2.5rem);
+  margin: 0;
+  padding: 0;
+}
+.dialog .sheet {
+  padding: 0;
+  background: var(--artzoo-surface);
+  border-radius: 1.625rem;
+  overflow: hidden;
+}
+.sheet .close {
+  top: 0.875rem;
+  right: 0.95rem;
+  border-radius: 50%;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+/* Only the entry point sets the dimensions. A change of step never moves the sheet. */
+.sheet .body {
+  display: grid;
+  grid-template-columns: 45% minmax(0, 1fr);
+  height: min(37.25rem, 100svh - 2.5rem);
+  font: 400 1rem/1.4 var(--artzoo-body-font);
+  color: var(--ink);
+}
+.invitation .body {
+  grid-template-columns: 42% minmax(0, 1fr);
+  height: min(46rem, 100svh - 2.5rem);
+}
+.art {
+  background: var(--line) center 70% / cover no-repeat;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+.page {
+  --control: 2.75rem;
+  --inset: clamp(2rem, 3.85vw, 3.45rem);
+  margin: auto 0;
+  padding: 1.25rem var(--inset);
+  color: var(--ink);
+}
+.invitation .page {
+  --inset: clamp(2rem, 3.45vw, 3rem);
+}
+.page[data-mode='register'] {
+  --control: 2.875rem;
+}
+.page[data-mode='login'] {
+  --control: 3.25rem;
+}
+.title {
+  font:
+    400 clamp(2.25rem, 4vw, 2.875rem)/1.08 Georgia,
+    'Times New Roman',
+    serif;
+  letter-spacing: -0.055em;
+  margin-left: -0.035em;
+  white-space: nowrap;
+}
+.page[data-mode='login'] .title {
+  font-size: clamp(2.625rem, 4.4vw, 3.625rem);
+}
+.invitation .title {
+  font-size: clamp(2.25rem, 3.8vw, 3.125rem);
+}
+.title em {
+  position: relative;
+  display: inline-block;
+  margin-left: 0.065em;
+  letter-spacing: -0.045em;
+}
+.title svg {
+  position: absolute;
+  top: 92%;
+  left: 4%;
+  width: 110%;
+  height: 21%;
+  fill: color-mix(in srgb, var(--highlight) 70%, var(--line));
+  rotate: -2deg;
+}
+.page h2 {
+  display: flex;
+  gap: 0.9rem;
+  align-items: center;
+  margin: 0.5rem 0 1rem;
+  font: 700 1.375rem/1.4 var(--artzoo-body-font);
+  color: inherit;
+}
+.page[data-mode='login'] h2 {
+  margin-bottom: 2.2rem;
+}
+.page[data-mode='register'] h2 {
+  margin-bottom: 1.375rem;
+}
+.badge {
+  border-radius: 3rem;
+  background: var(--highlight);
+  border: 1px solid color-mix(in srgb, var(--highlight), var(--line));
+  padding: 0.2rem 0.7rem;
+  font-size: 0.825rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge::before {
+  content: '✧';
+  margin-right: 0.3rem;
+}
+.page button {
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+}
+.page button:disabled {
+  cursor: default;
+}
+.field {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 1.15rem;
+}
+.page[data-mode='login'] .field {
+  padding-bottom: 1.65rem;
+}
+.label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.25rem;
+  align-items: center;
+  height: 1.4rem;
+  margin-bottom: 0.3rem;
+  font-weight: 650;
+}
+.page[data-mode='login'] .label {
+  font-size: 1.0625rem;
+  margin-bottom: 0.55rem;
+}
+.label span {
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--artzoo-primary);
+}
+.field .error {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  font-size: 0.78rem;
+  line-height: 1.15rem;
+  color: var(--ant-color-error);
+}
+.page[data-mode='login'] .error {
+  bottom: 0.3rem;
+}
+.pair,
+.code {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+}
+.pair {
+  gap: 1rem;
+  grid-template-columns: 1fr 1.12fr;
+}
+.control,
+.pair :global(.ant-select) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  height: var(--control);
+  background: color-mix(in srgb, var(--cream) 29%, var(--ant-color-white));
+  border: 1px solid color-mix(in srgb, var(--photo) 76%, var(--cover));
+  border-radius: var(--ant-border-radius-lg);
+  color: var(--ink);
+  font: 400 1rem/1.4 var(--artzoo-body-font);
+}
+.control > svg {
+  margin-left: 1rem;
+  flex: none;
+  color: var(--artzoo-heading);
+}
+.control input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  padding: 0 0.825rem;
+  color: inherit;
+  font: inherit;
+}
+.control input::placeholder,
+.pair :global(.ant-select-placeholder) {
+  color: color-mix(in srgb, var(--cover) 70%, var(--cream));
+}
+.control input:focus {
+  outline: none;
+}
+.control:focus-within,
+.pair :global(.ant-select-focused) {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--wish);
+}
+.field:has([aria-invalid='true']) :is(.control, :global(.ant-select)) {
+  border-color: var(--ant-color-error);
+}
+.page .eye {
+  display: grid;
+  place-items: center;
+  margin-right: 0.45rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  flex: none;
+}
+.eye:hover,
+.sheet .close:hover {
+  background: var(--artzoo-fill);
+}
+.code button {
+  background: color-mix(in srgb, var(--wish), var(--activities-paper));
+  border: 1px solid var(--line);
+  border-radius: var(--ant-border-radius-lg);
+  font-size: 0.95rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.code button:enabled:hover {
+  background: var(--highlight);
+}
+.code button:disabled {
+  background: transparent;
+  color: var(--artzoo-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.page .primary {
+  width: 100%;
+  min-height: 3.125rem;
+  border-radius: 4rem;
+  margin-top: 0.25rem;
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--activities-paper);
+  background: var(--ink);
+}
+.page[data-mode='login'] .primary {
+  margin-top: 0.6rem;
+  min-height: 3.5rem;
+  font-size: 1.25rem;
+}
+.page .primary:hover {
+  background: var(--artzoo-primary);
+}
+.page .link,
+.page .back {
+  color: var(--artzoo-heading);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.page .back {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.875rem auto 0;
+}
+.back svg {
+  width: 1.125rem;
+}
+.link:hover,
+.back:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.note {
+  margin-bottom: 1.5rem;
+  color: var(--artzoo-secondary);
+  line-height: 1.8;
+}
+@media (width<=61rem) {
+  .sheet .body {
+    grid-template-columns: 40% minmax(0, 1fr);
+  }
+  .page,
+  .invitation .page {
+    --inset: 2rem;
+  }
+  .pair {
+    gap: 0.625rem;
+  }
+}
+@media (width<=65rem) {
+  .pair .control > svg,
+  .pair :global(.ant-select-prefix) {
+    display: none;
+  }
+  .pair .control,
+  .pair :global(.ant-select) {
+    font-size: 0.9rem;
+  }
+}
+@media (height<=51rem) and (width>46.25rem) {
+  .page[data-mode='register'] {
+    --control: 2.5rem;
+    padding-block: 1.1rem;
+  }
+  .page[data-mode='register'] h2 {
+    margin-block: 0.25rem 0.75rem;
+  }
+  .invitation .title {
+    font-size: 2.5rem;
+  }
+}
+@media (width<=46.25rem) {
+  .dialog:global(.ant-modal) {
+    max-width: min(29rem, 100vw - 1.5rem);
+  }
+  .dialog .sheet {
+    border-radius: 1.25rem;
+  }
+  .sheet .close {
+    width: 2.1rem;
+    height: 2.1rem;
+    right: 0.75rem;
+    top: 0.75rem;
+    background: var(--artzoo-surface);
+  }
+  .sheet .body {
+    grid-template-columns: 1fr;
+    grid-template-rows: clamp(6rem, 17svh, 9.5rem) minmax(0, 1fr);
+    height: min(44.5rem, 100svh - 1.5rem);
+  }
+  .invitation .body {
+    height: min(50rem, 100svh - 1.5rem);
+  }
+  .art {
+    background-position: center 88%;
+  }
+  .sheet .panel .page {
+    --inset: clamp(1rem, 5.6vw, 1.5rem);
+    --control: 2.75rem;
+    padding-block: 1rem;
+  }
+  .sheet .panel .page[data-mode='login'] {
+    --control: 3rem;
+  }
+  .sheet .page[data-mode='login'] h2 {
+    margin-bottom: 1.75rem;
+  }
+  .panel .page .title {
+    font-size: clamp(1.825rem, 9.25vw, 2.625rem);
+  }
+  .panel .page h2 {
+    font-size: 1.125rem;
+    gap: 0.65rem;
+    margin: 0.375rem 0 1rem;
+  }
+  .badge {
+    font-size: 0.8rem;
+    padding-inline: 0.5rem;
+  }
+  .page .label,
+  .page[data-mode='login'] .label {
+    font-size: 0.94rem;
+    margin-bottom: 0.25rem;
+  }
+  .control > svg {
+    margin-left: 0.7rem;
+  }
+  .pair :is(.control, :global(.ant-select)) input {
+    font-size: 1rem;
+  }
+  .control input {
+    padding-inline: 0.6rem;
+  }
+  .control input::placeholder {
+    font-size: 0.9rem;
+  }
+  .code {
+    grid-template-columns: minmax(0, 1fr) 6.25rem;
+    gap: 0.5rem;
+  }
+  .code button,
+  .page .link,
+  .page .back {
+    font-size: 0.875rem;
+  }
+  .sheet .page .primary {
+    min-height: 3rem;
+    font-size: 1.065rem;
+  }
+}
+@media (width<23.125rem) {
+  .pair {
+    display: block;
+  }
+  .code .control > svg {
+    display: none;
+  }
+  .page .eye {
+    margin-right: 0.2rem;
+  }
+  .pair .control > svg,
+  .pair :global(.ant-select-prefix) {
+    display: block;
+  }
+  .pair .control,
+  .pair :global(.ant-select) {
+    font-size: 1rem;
+  }
+}

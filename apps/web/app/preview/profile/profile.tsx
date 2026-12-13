@@ -67,7 +67,7 @@ export default function Profile({ visitor, empty }: { visitor: boolean; empty?: 
               <div className={s.about}>
                 <div className={s.name}>
                   <h2>{person.name}</h2>
-                  <b>正式成员</b>
+                  <b>{person.membership}</b>
                   <span>
                     <DailyToolbarIcon kind="server" />
                     {person.location.join(' · ')}

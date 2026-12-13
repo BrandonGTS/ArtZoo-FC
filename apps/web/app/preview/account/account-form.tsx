@@ -1,0 +1,296 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  ACCOUNT_RULES,
+  AccountError,
+  validateGameNickname,
+  validateGameServer,
+  validatePassword
+} from '@artzoo/domain';
+import { mainlandPhoneDigits, mainlandPhoneMessage } from '../../../components/account/phone-input';
+import { Icon, usePreviewAccount } from '../profile/preview-account';
+import ServerPicker from '../profile/server-picker';
+import { previewCodeState, type PreviewCode } from './preview-code';
+import s from './account-dialog.module.css';
+
+export type FormMode = 'login' | 'reset' | 'register';
+type Props = {
+  mode: FormMode;
+  phone: string;
+  membership: string;
+  setPhone(phone: string): void;
+  switchTo(mode: 'login' | 'reset'): void;
+  complete(mode: FormMode): void;
+};
+
+const demoCode = '123456';
+const paths = {
+  phone:
+    'M8 2h8a2.5 2.5 0 0 1 2.5 2.5v15A2.5 2.5 0 0 1 16 22H8a2.5 2.5 0 0 1-2.5-2.5v-15A2.5 2.5 0 0 1 8 2Zm3 16.7h2',
+  code: 'M12 2 4 5v6c0 5 3.5 8.7 8 11 4.5-2.3 8-6 8-11V5l-8-3Zm-3.2 9.6 2.2 2.2 4.5-4.5',
+  person: 'M16 7.5a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4.5 21v-1.5c0-3.9 3-6 7.5-6s7.5 2.1 7.5 6V21z',
+  world:
+    'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 0 1 19 0Zm-19 0h19M12 2.5c5.7 4.5 5.7 14.5 0 19-5.7-4.5-5.7-14.5 0-19Z',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  hidden:
+    'M3 3l18 18M9.6 5.3C16 4 20 8.5 22 12c-.7 1.4-1.7 2.6-3 3.7M6 6.8C4 8.3 3 10 2 12c2.5 4.5 6 7 10 7 1.6 0 3.1-.3 4.5-1M9 10a3.5 3.5 0 0 0 5 5'
+};
+function Mark({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="21"
+      height="21"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+type Field = 'displayName' | 'gameLocation' | 'phone' | 'code' | 'password' | 'confirmPassword';
+type Failure = { field: string; message: string };
+
+export default function AccountForm({ mode, phone, membership, setPhone, switchTo, complete }: Props) {
+  const { signIn, registerProfile, codes, setCodes } = usePreviewAccount();
+  const login = mode === 'login',
+    register = mode === 'register';
+  const form = useRef<HTMLFormElement>(null);
+  const prefix = useId();
+  const [location, setLocation] = useState<string[]>([]);
+  const [error, fail] = useState<Failure>();
+  const [show, setShow] = useState({ password: false, confirmPassword: false });
+  const [now, tick] = useState(Date.now);
+  const number = mainlandPhoneDigits(phone);
+  const sent = number ? codes[number] : undefined;
+  const { remaining, active } = previewCodeState(sent, mode, now);
+  const timing = !login && (remaining > 0 || active);
+
+  useEffect(() => {
+    if (!timing) return;
+    const timer = window.setInterval(() => tick(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [timing]);
+
+  function saveCode(phone: string, code: PreviewCode) {
+    setCodes((current) => ({ ...current, [phone]: code }));
+  }
+
+  useLayoutEffect(() => {
+    if (!error) return;
+    const target = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    target?.focus({ preventScroll: true });
+    target?.closest('[data-field]')?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
+
+  function send() {
+    if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
+    const time = Date.now();
+    if (login || previewCodeState(sent, mode, time).remaining) return;
+    fail(undefined);
+    saveCode(number, { purpose: mode, time, attempts: 0 });
+    tick(time);
+    const input = form.current?.querySelector<HTMLInputElement>('input[name="code"]');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+  }
+
+  // Only validate the demo locally. Never persist a password or pass it to site auth.
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const value = (key: Field) => String(data.get(key) ?? '');
+    try {
+      const name = register ? validateGameNickname(value('displayName')) : '';
+      if (register) validateGameServer(location[0], location[1]);
+      if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
+      if (!login) {
+        if (sent?.purpose !== mode) return fail({ field: 'code', message: '请先获取验证码' });
+        if (!previewCodeState(sent, mode, Date.now()).active)
+          return fail({ field: 'code', message: '验证码已失效，请重新获取' });
+        if (!/^\d{6}$/.test(value('code'))) return fail({ field: 'code', message: '请输入 6 位数字验证码' });
+        if (value('code') !== demoCode) {
+          const attempts = sent.attempts + 1;
+          saveCode(number, { ...sent, attempts });
+          return fail({
+            field: 'code',
+            message:
+              attempts === ACCOUNT_RULES.codeAttempts
+                ? '验证码已失效，请重新获取'
+                : '验证码不正确，请重新输入'
+          });
+        }
+      }
+      if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
+      if (!login) validatePassword(value('password'), value('confirmPassword'));
+      if (register && !registerProfile(number, { name, location, membership }))
+        return fail({ field: 'phone', message: '此手机号已注册，请登录' });
+      if (login) signIn(number);
+      else if (sent) saveCode(number, { ...sent, purpose: 'used' });
+      complete(mode);
+    } catch (e) {
+      if (!(e instanceof AccountError)) throw e;
+      const field = Object.keys(e.fieldErrors ?? {})[0] ?? 'password';
+      fail({
+        field,
+        message:
+          field === 'displayName'
+            ? '请输入 1–30 个有效字符'
+            : field === 'gameLocation'
+              ? '请选择大区和服务器'
+              : e.message
+      });
+    }
+  }
+
+  function control(key: Field) {
+    return {
+      id: prefix + key,
+      'aria-invalid': error?.field === key || undefined,
+      'aria-describedby': error?.field === key ? prefix + 'error' : undefined
+    };
+  }
+  function field(key: Field, label: string, children: ReactNode, aside?: ReactNode) {
+    return (
+      <div className={s.field} data-field={key}>
+        <div className={s.label}>
+          <label htmlFor={prefix + key}>{label}</label>
+          {aside}
+        </div>
+        {children}
+        {error?.field === key && (
+          <span className={s.error} id={prefix + 'error'} role="alert">
+            {error.message}
+          </span>
+        )}
+      </div>
+    );
+  }
+  function password(key: 'password' | 'confirmPassword', label: string) {
+    const confirm = key === 'confirmPassword';
+    const placeholder = login
+      ? '请输入密码'
+      : confirm
+        ? '请再次输入' + (register ? '密码' : '新密码')
+        : '8–30 位字母、数字或符号';
+    return field(
+      key,
+      label,
+      <div className={s.control}>
+        <Icon name="lock" />
+        <input
+          {...control(key)}
+          name={key}
+          type={show[key] ? 'text' : 'password'}
+          autoComplete={login ? 'current-password' : 'new-password'}
+          placeholder={placeholder}
+        />
+        <button
+          className={s.eye}
+          type="button"
+          onClick={() => setShow({ ...show, [key]: !show[key] })}
+          aria-label={(show[key] ? '隐藏' : '显示') + label}
+        >
+          {show[key] ? <Mark name="hidden" /> : <Icon name="eye" />}
+        </button>
+      </div>,
+      login && (
+        <button type="button" className={s.link} onClick={() => switchTo('reset')}>
+          忘记密码？
+        </button>
+      )
+    );
+  }
+
+  return (
+    <form noValidate autoComplete="off" ref={form} onSubmit={submit} onInput={() => fail(undefined)}>
+      {register && (
+        <div className={s.pair}>
+          {field(
+            'displayName',
+            '游戏昵称',
+            <div className={s.control}>
+              <Mark name="person" />
+              <input {...control('displayName')} name="displayName" placeholder="请输入游戏昵称" />
+            </div>
+          )}
+          {field(
+            'gameLocation',
+            '大区 / 服务器',
+            <ServerPicker
+              {...control('gameLocation')}
+              prefix={<Mark name="world" />}
+              placement="bottomRight"
+              placeholder="请选择区服"
+              value={location}
+              onChange={(v) => {
+                fail(undefined);
+                setLocation(v);
+              }}
+            />
+          )}
+        </div>
+      )}
+      {field(
+        'phone',
+        '手机号',
+        <div className={s.control}>
+          <Mark name="phone" />
+          <input
+            {...control('phone')}
+            name="phone"
+            type="tel"
+            autoComplete={login ? 'username' : 'tel'}
+            maxLength={40}
+            value={phone}
+            onChange={(event) => {
+              tick(Date.now());
+              setPhone(event.target.value);
+            }}
+            placeholder={login ? '请输入手机号' : '请输入 11 位手机号'}
+          />
+        </div>
+      )}
+      {!login &&
+        field(
+          'code',
+          '短信验证码',
+          <div className={s.code}>
+            <div className={s.control}>
+              <Mark name="code" />
+              <input
+                {...control('code')}
+                key={number}
+                name="code"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={6}
+                placeholder="请输入验证码"
+              />
+            </div>
+            <button type="button" disabled={remaining > 0} onClick={send}>
+              {remaining > 0 ? remaining + ' 秒后重发' : '获取验证码'}
+            </button>
+          </div>,
+          <span role="status">{active ? '预览码 ' + demoCode : ''}</span>
+        )}
+      {password('password', login ? '密码' : register ? '设置密码' : '新密码')}
+      {!login && password('confirmPassword', register ? '确认密码' : '确认新密码')}
+      <button type="submit" className={s.primary}>
+        {login ? '登录' : register ? '完成注册' : '重置密码'}
+      </button>
+      {!login && (
+        <button className={s.back} type="button" onClick={() => switchTo('login')}>
+          <Mark name="back" />
+          返回登录
+        </button>
+      )}
+    </form>
+  );
+}
