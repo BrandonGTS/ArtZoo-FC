@@ -39,6 +39,7 @@ export function TicketFace({
   monthly,
   example,
   compact,
+  placeholder,
   children
 }: {
   title: string;
@@ -47,6 +48,7 @@ export function TicketFace({
   monthly: boolean;
   example: boolean;
   compact?: boolean;
+  placeholder?: boolean;
   children?: ReactNode;
 }) {
   const illustrated = compact && prizes.find((prize) => displayPrizeImage(prize.imageUrl, example));
@@ -60,8 +62,13 @@ export function TicketFace({
         {compact ? (monthly ? '签到抽奖' : '普通抽奖') : monthly ? '签到券' : '抽奖券'}
       </div>
       <div className={compact ? styles.homeText : styles.details}>
-        {(!compact || image) && (
-          <span className={styles.prize} style={{ backgroundImage: image }} aria-hidden="true" />
+        {(!compact || image || placeholder) && (
+          <span
+            className={styles.prize}
+            data-placeholder={(placeholder && !image) || undefined}
+            style={{ backgroundImage: image }}
+            aria-hidden="true"
+          />
         )}
         <div>
           <h2>{title}</h2>

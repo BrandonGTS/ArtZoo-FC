@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { BEIJING_OFFSET_MS } from '@artzoo/domain';
+import { stickers } from '../../../components/stickers/sticker-codec';
+import s from './greeting.module.css';
+
+const sticker = (id: string) => stickers.find((item) => item.id === id)!.url;
+const greetings = [
+  { label: '挥手', url: '/artzoo/preview/profile/wave.webp', text: '向你挥了挥手' },
+  { label: '比心', url: sticker('07'), text: '向你比了个心' },
+  { label: '拥抱', url: sticker('10'), text: '给了你一个拥抱' },
+  { label: '欢呼', url: sticker('01'), text: '为你欢呼' },
+  { label: '摸头', url: sticker('11'), text: '摸了摸你的头' },
+  { label: '送花', url: '/artzoo/preview/profile/flowers.webp', text: '送了你一束花' }
+];
+
+export type Greeting = (typeof greetings)[number];
+type Exchange = { sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
+
+export function useGreetingExchange() {
+  const [exchange, setExchange] = useState<Exchange>();
+  const active = !!exchange;
+  useEffect(() => {
+    if (!active) return;
+    const day = 86400000;
+    const timer = window.setTimeout(
+      () => setExchange(undefined),
+      day - ((Date.now() + BEIJING_OFFSET_MS) % day)
+    );
+    return () => window.clearTimeout(timer);
+  }, [active]);
+  return { exchange, setExchange };
+}
+
+export function GreetingPicker({
+  name,
+  reply = false,
+  close,
+  send
+}: {
+  name: string;
+  reply?: boolean;
+  close(): void;
+  send(item: Greeting): void;
+}) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (reply) first.current?.focus({ preventScroll: true });
+  }, [reply]);
+  return (
+    <div className={s.picker} data-pause-page-wheel="">
+      <div className={s.title}>
+        <strong>
+          {reply ? '回复' : '向'}
+          {name}
+          {reply ? '' : '打招呼'}
+        </strong>
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          aria-label={reply ? '返回消息' : '关闭打招呼'}
+          onClick={close}
+        >
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <path d="M5 5l14 14M19 5 5 19" />
+          </svg>
+        </button>
+      </div>
+      <div className={s.options} data-greetings="">
+        {greetings.map((item, index) => (
+          <button
+            type="button"
+            key={item.label}
+            role="menuitem"
+            tabIndex={-1}
+            ref={index === 0 ? first : undefined}
+            onClick={() => send(item)}
+          >
+            <Image unoptimized src={item.url} alt="" width={80} height={96} />
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className={s.privacy}>
+        <svg
+          aria-hidden="true"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          fill="none"
+        >
+          <rect x="4" y="10" width="16" height="12" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v4" />
+        </svg>
+        仅你们可见{!reply && ' · 每天一次'}
+      </div>
+    </div>
+  );
+}

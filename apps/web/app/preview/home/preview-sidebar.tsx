@@ -26,14 +26,14 @@ export default function PreviewSidebar({
   highlightRef,
   onNavigate
 }: {
-  page: PreviewPage;
+  page?: PreviewPage;
   navRef: RefObject<HTMLElement | null>;
   highlightRef: RefObject<HTMLSpanElement | null>;
   onNavigate(page: PreviewPage): void;
 }) {
   useLayoutEffect(() => {
     const nav = navRef.current;
-    const link = getPreviewNavControl(nav, page);
+    const link = page && getPreviewNavControl(nav, page);
     if (!nav || !link) return;
 
     const revealCurrentLink = () => {
@@ -56,14 +56,14 @@ export default function PreviewSidebar({
         className={styles.sidebarNav}
         style={
           {
-            '--active-nav-index': previewPages.indexOf(page),
+            '--active-nav-index': page ? previewPages.indexOf(page) : 0,
             '--nav-page-count': previewPages.length
           } as CSSProperties
         }
         data-preview-nav-scroll
         aria-label="主导航"
       >
-        <span className={styles.navHighlight} ref={highlightRef} aria-hidden="true" />
+        {page && <span className={styles.navHighlight} ref={highlightRef} aria-hidden="true" />}
         <ul>
           {previewPages.map((destination) => (
             <li key={destination.id}>

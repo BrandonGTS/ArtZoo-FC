@@ -15,7 +15,7 @@ export async function animatePaperFlight(board, card, paperColor, direction, she
   const y = bounds.top + bounds.height / 2;
   const rotation = parseFloat(cardStyle.rotate) || 0;
   // Continue from the visible lift, even if the click came mid-transition.
-  const lift = getComputedStyle(card.querySelector('.wb-paper-face')).transform;
+  const lift = getComputedStyle(card.querySelector('[data-paper-face]')).transform;
   const startTransform = 'rotate(' + rotation + 'deg)' + (lift === 'none' ? '' : ' ' + lift);
   const moving = card.cloneNode(true);
   moving.querySelector('[data-open]').remove();
@@ -29,7 +29,7 @@ export async function animatePaperFlight(board, card, paperColor, direction, she
     height: height + 'px'
   });
   moving.style.setProperty('--wb-note', paperColor);
-  const previewInk = moving.querySelector('.wb-note-summary');
+  const previewInk = moving.querySelector('[data-paper-ink]');
   flight.append(moving);
   flight.hidden = false;
   board.dataset.paperMotion = 'flight';

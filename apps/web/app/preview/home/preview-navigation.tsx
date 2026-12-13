@@ -43,7 +43,9 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const router = useRouter();
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
-  const detail = isPreviewOtherPage(page) && pathname !== page.href;
+  const profile = pathname === '/preview/profile';
+  const detail = profile || (isPreviewOtherPage(page) && pathname !== page.href);
+  const active = profile ? 'profile' : page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
@@ -187,12 +189,18 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const handleWheel = (event: WheelEvent) => {
       const screen = screenRef.current;
-      if (!screen || detail || event.ctrlKey || event.shiftKey) return;
+      if (!screen || event.ctrlKey || event.shiftKey) return;
       const target = event.target instanceof Node ? event.target : null;
       const element = target instanceof Element ? target : target?.parentElement;
       const cards = element?.closest('[data-ticket-stack], [data-wheel-cards]:not(:has(dialog[open]))');
+      // Detail pages still have local wheel controls, but never turn the whole page.
       if (cards && event.cancelable) event.preventDefault();
-      if (cards || screen.querySelector('[data-pause-page-wheel]:not([hidden])')) {
+      if (detail) return;
+      if (
+        cards ||
+        screen.querySelector('[aria-haspopup="menu"][aria-expanded="true"]') ||
+        screen.querySelector('[data-pause-page-wheel]:not([hidden])')
+      ) {
         closeHint();
         progress.scrollOnly = true;
         progress.lastWheelAt = event.timeStamp;
@@ -283,7 +291,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     <div
       className={styles.preview}
       ref={rootRef}
-      data-active-page={page.id}
+      data-active-page={active}
       style={
         {
           '--wheel-progress-duration': hintProgressDuration + 'ms'
@@ -291,7 +299,12 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       }
       data-peeking={presentation.revealed ? edge : undefined}
     >
-      <PreviewSidebar page={page} navRef={navRef} highlightRef={highlightRef} onNavigate={moveTo} />
+      <PreviewSidebar
+        page={profile ? undefined : page}
+        navRef={navRef}
+        highlightRef={highlightRef}
+        onNavigate={profile ? (target) => router.push(target.href) : moveTo}
+      />
 
       <div
         className={styles.previewViewport}
@@ -317,11 +330,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         <div
           key={pathname}
           ref={screenRef}
-          className={screenClassName(page)}
-          data-preview-page={page.id}
+          className={profile ? scrollableScreenClassName : screenClassName(page)}
+          data-preview-page={active}
           data-peek={presentation.revealed ? edge : undefined}
           inert={Boolean(next)}
-          aria-label={page.label}
+          aria-label={profile ? '个人主页' : page.label}
           role="region"
           tabIndex={0}
           onScroll={(event) => {

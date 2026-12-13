@@ -1,16 +1,18 @@
 import { scatterPapers, layoutPapers, liftPaper } from './scatter-papers';
 import { animatePaperFlight } from './paper-flight';
-import { sampleWishes, paperAngle } from './wish-samples';
+import { paperAngle } from './wish-samples';
 
-export function mountWishBoard(root, { showDetail }) {
+export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, onRemove }) {
   const q = (selector) => root.querySelector(selector);
   const board = q('[data-board]'),
     papers = q('[data-papers]');
-  const detail = q('[data-detail]'),
-    detailLayer = q('[data-detail-layer]'),
-    detailPane = q('[data-detail-scroll]'),
-    detailRail = q('[data-detail-rail]');
-  const flight = q('[data-flight]'),
+  const isProfile = Boolean(overlay);
+  const detailHost = overlay ?? board;
+  const detail = detailHost.querySelector('[data-detail]'),
+    detailLayer = detailHost.querySelector('[data-detail-layer]'),
+    detailPane = detailHost.querySelector('[data-detail-scroll]'),
+    detailRail = detailHost.querySelector('[data-detail-rail]');
+  const flight = detailHost.querySelector('[data-flight]'),
     editor = q('[data-editor]'),
     editorLayer = q('[data-compose-layer]'),
     compose = q('[data-compose]'),
@@ -18,7 +20,6 @@ export function mountWishBoard(root, { showDetail }) {
     shuffle = q('[data-shuffle]'),
     wishForm = q('[data-wish-form]');
   const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
-  const wishes = structuredClone(sampleWishes);
   const listeners = new AbortController();
   const on = (node, type, handler, options = {}) =>
     node.addEventListener(type, handler, { ...options, signal: listeners.signal });
@@ -26,14 +27,14 @@ export function mountWishBoard(root, { showDetail }) {
     composePhase = null,
     editorAnimation = null,
     changingDetail = false,
-    returnFocus = compose,
-    drafts = 0;
+    returnFocus = compose;
   function paintWishPicture(slot, wish) {
-    slot.hidden = !wish.coverUrl && !wish.picture;
-    if (wish.coverUrl) {
+    const cover = isProfile ? (wish.coverUrl ?? wish.profileCoverUrl) : wish.coverUrl;
+    slot.hidden = !cover && !wish.picture;
+    if (cover) {
       const image = new Image();
       image.alt = '';
-      image.src = wish.coverUrl;
+      image.src = cover;
       slot.append(image);
     }
     if (wish.picture) slot.style.setProperty('--wb-picture-color', wish.picture);
@@ -42,22 +43,28 @@ export function mountWishBoard(root, { showDetail }) {
 
   function paintInterest(card, wish, interested) {
     card.querySelector('[data-note-interest]').hidden = !interested;
-    const label = wish.title + '，' + wish.author + (interested ? '，已感兴趣' : '');
+    const count = card.querySelector('[data-note-count]');
+    if (count) count.textContent = wish.count + Number(!!interested) + ' 人感兴趣';
+    const label = [wish.title, wish.author, count && wish.time, count?.textContent, interested && '已感兴趣']
+      .filter(Boolean)
+      .join('，');
     card.querySelector('[data-open]').setAttribute('aria-label', label);
   }
 
   function createCard(wish, layer) {
-    const card = q('[data-models] .wb-note').cloneNode(true);
+    const card = q('[data-models]').firstElementChild.cloneNode(true);
     card.dataset.wish = wish.id;
     card.dataset.surface = wish.surface;
+    card.dataset.tint = String(wish.tint ?? (layer - 1) % 3);
     card.dataset.paper = wish.paper ?? (wish.body.length > 82 ? 'large' : 'regular');
     card.style.setProperty('--wb-paper-layer', layer);
     card.style.setProperty('--wb-rest-angle', wish.angle + 'deg');
     const category = card.querySelector('[data-note-category]');
-    category.hidden = Boolean(wish.coverUrl || wish.picture);
+    category.hidden = !isProfile && Boolean(wish.coverUrl || wish.picture);
     category.textContent = wish.category;
     card.querySelector('[data-note-title]').textContent = wish.title;
-    card.querySelector('[data-note-author]').textContent = wish.author;
+    if (isProfile) card.querySelector('[data-note-time]').textContent = wish.time;
+    else card.querySelector('[data-note-author]').textContent = wish.author;
     paintInterest(card, wish, wish.interested);
     const hook = card.querySelector('[data-note-hook]');
     hook.textContent = wish.hook ?? '';
@@ -67,11 +74,11 @@ export function mountWishBoard(root, { showDetail }) {
   }
 
   function updateControls() {
-    shuffle.disabled = wishes.length < 2;
+    if (shuffle) shuffle.disabled = wishes.length < 2;
     if (!wishes.length) {
       const empty = document.createElement('p');
       empty.className = 'wb-empty';
-      empty.textContent = '还没有心愿，贴上第一张吧。';
+      empty.textContent = isProfile ? '还没有发布心愿' : '还没有心愿，贴上第一张吧。';
       papers.replaceChildren(empty);
     }
   }
@@ -130,6 +137,12 @@ export function mountWishBoard(root, { showDetail }) {
     if (!listeners.signal.aborted) finishComposer(compose);
   }
 
+  function animateDetail(card, paperColor, direction) {
+    // The profile's portal must resolve card container queries at the original column width.
+    if (isProfile) flight.style.inlineSize = papers.getBoundingClientRect().width + 'px';
+    return animatePaperFlight(detailHost, card, paperColor, direction, detail).catch(() => {});
+  }
+
   async function openDetail(wish, card) {
     selected = wish;
     showDetail(wish);
@@ -143,18 +156,18 @@ export function mountWishBoard(root, { showDetail }) {
     }
     papers.inert = true;
 
-    actions.inert = true;
+    if (actions) actions.inert = true;
     detailLayer.hidden = false;
     detail.scrollIntoView({ block: 'nearest' });
     detailPane.scrollTop = 0;
     syncDetailRail();
 
     if (changingDetail) {
-      await animatePaperFlight(board, card, paperColor, 'normal', detail).catch(() => {});
+      await animateDetail(card, paperColor, 'normal');
       if (listeners.signal.aborted) return;
       clearPaperFlight();
       delete card.dataset.extracting;
-      delete board.dataset.paperMotion;
+      delete detailHost.dataset.paperMotion;
       detail.inert = false;
       changingDetail = false;
     }
@@ -174,7 +187,7 @@ export function mountWishBoard(root, { showDetail }) {
       changingDetail = true;
       detail.inert = true;
       const paperColor = detail.style.getPropertyValue('--wb-detail-paper');
-      await animatePaperFlight(board, card, paperColor, 'reverse', detail).catch(() => {});
+      await animateDetail(card, paperColor, 'reverse');
       detail.style.visibility = 'hidden';
       if (listeners.signal.aborted) return;
       clearPaperFlight();
@@ -183,7 +196,7 @@ export function mountWishBoard(root, { showDetail }) {
     if (listeners.signal.aborted) return;
     delete card.dataset.removed;
     delete card.dataset.extracting;
-    delete board.dataset.paperMotion;
+    delete detailHost.dataset.paperMotion;
     selected = null;
     changingDetail = false;
     detailLayer.hidden = true;
@@ -193,14 +206,15 @@ export function mountWishBoard(root, { showDetail }) {
     detail.style.removeProperty('visibility');
     papers.inert = false;
 
-    actions.inert = false;
+    if (actions) actions.inert = false;
     if (removeWish) {
+      onRemove(wish.id);
       wishes.splice(wishes.indexOf(wish), 1);
       observeLayout.unobserve(card);
       card.remove();
       updateControls();
-      layoutPapers(papers, actions);
-      (papers.querySelector('[data-open]:enabled') ?? compose).focus();
+      if (actions) layoutPapers(papers, actions);
+      (papers.querySelector('[data-open]:enabled') ?? compose ?? board).focus();
       announce('已从预览移除心愿');
     } else {
       const focus = returnFocus.isConnected ? returnFocus : card.querySelector('[data-open]');
@@ -247,7 +261,7 @@ export function mountWishBoard(root, { showDetail }) {
   observeDetail.observe(detailPane.firstElementChild);
 
   papers.replaceChildren(...wishes.map((wish, i) => createCard(wish, i + 1)));
-  scatterPapers(papers, actions);
+  if (actions) scatterPapers(papers, actions);
   let drag = null;
   let draggedButton = null;
 
@@ -264,7 +278,7 @@ export function mountWishBoard(root, { showDetail }) {
 
   on(papers, 'pointerdown', (event) => {
     finishDrag(false);
-    if (!event.isPrimary) return;
+    if (!actions || !event.isPrimary) return;
     draggedButton = null;
     const button = event.target.closest('[data-open]:enabled');
     if (!button || event.button !== 0 || papers.inert) return;
@@ -318,17 +332,18 @@ export function mountWishBoard(root, { showDetail }) {
     finishDrag(false);
     layoutPapers(papers, actions);
   });
-  observeLayout.observe(papers);
-  observeLayout.observe(actions);
-  for (const card of papers.children) observeLayout.observe(card);
   updateControls();
-  on(shuffle, 'click', () => {
-    if (selected || composePhase || wishes.length < 2) return;
-    finishDrag(false);
-    scatterPapers(papers, actions, !motionPreference.matches);
-    announce('心愿纸已重新排列');
-  });
-
+  if (actions) {
+    observeLayout.observe(papers);
+    observeLayout.observe(actions);
+    for (const card of papers.children) observeLayout.observe(card);
+    on(shuffle, 'click', () => {
+      if (selected || composePhase || wishes.length < 2) return;
+      finishDrag(false);
+      scatterPapers(papers, actions, !motionPreference.matches);
+      announce('心愿纸已重新排列');
+    });
+  }
   on(motionPreference, 'change', (event) => {
     if (!event.matches) return;
     editorAnimation?.cancel();
@@ -351,9 +366,12 @@ export function mountWishBoard(root, { showDetail }) {
         wishes.find((w) => w.id === card.dataset.wish),
         card
       );
-    } else if (event.target === detailLayer && selected) void closeDetail();
+    }
   });
-  on(root, 'keydown', (event) => {
+  on(detailLayer, 'click', (event) => {
+    if (event.target === detailLayer) void closeDetail();
+  });
+  on(detailHost, 'keydown', (event) => {
     const sheet = selected ? detail : composePhase === 'writing' ? editor : null;
     if (
       !sheet?.contains(event.target) ||
@@ -388,7 +406,7 @@ export function mountWishBoard(root, { showDetail }) {
   async function publishWish({ title, body, time, category, coverUrl }) {
     if (composePhase !== 'writing') return false;
     const wish = {
-      id: 'draft-' + ++drafts,
+      id: 'draft-' + crypto.randomUUID(),
       title,
       body,
       time,
@@ -399,13 +417,14 @@ export function mountWishBoard(root, { showDetail }) {
       count: 0,
       comments: [],
       mine: true,
-      angle: paperAngle(sampleWishes.length + drafts - 1),
+      angle: paperAngle(wishes.length),
       surface: editor.dataset.surface
     };
     composePhase = 'posting';
     editorAnimation?.cancel();
     editorAnimation = null;
     editor.inert = true;
+    onPublish(wish);
     wishes.unshift(wish);
     const layer = Number(papers.style.getPropertyValue('--wb-front-layer')) + 1;
     const card = createCard(wish, layer);
@@ -448,6 +467,7 @@ export function mountWishBoard(root, { showDetail }) {
       observeLayout.disconnect();
       editorAnimation?.cancel();
       board.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+      overlay?.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
     }
   };
 }

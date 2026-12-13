@@ -1,0 +1,252 @@
+.gallery,
+.detail {
+  container-type: inline-size;
+  margin-top: 1rem;
+  color: var(--cover);
+}
+.gallery {
+  display: grid;
+  container-name: ticket-book;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(0.75rem, 1vw, 1.125rem);
+}
+.position {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.15;
+}
+@container ticket-book (width >= 20rem) {
+  .position {
+    aspect-ratio: auto;
+    height: max(8.5rem, 36cqi);
+  }
+  .gallery .position .print > div:has(.foot) {
+    padding-block: 3cqi;
+  }
+  .gallery .position .print h2 {
+    font-size: clamp(1.125rem, 5cqi, 1.65rem);
+  }
+  .gallery .position .print p {
+    font-size: clamp(0.78rem, 3.3cqi, 1rem);
+  }
+}
+.position .vacant {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  border: 1.5px dashed var(--line);
+  border-radius: 1rem;
+  color: var(--photo);
+}
+.position button.vacant {
+  color: var(--cover);
+  font-size: 2rem;
+  line-height: 1;
+  background: color-mix(in srgb, var(--activities-paper) 35%, transparent);
+}
+.position button.vacant:is(:hover, :focus-visible) {
+  border-color: var(--cover);
+  background: var(--cream);
+}
+.detail .print [data-placeholder] {
+  scale: 1.25;
+}
+.detail {
+  padding-top: 0.5rem;
+  touch-action: pan-y pinch-zoom;
+}
+.print[data-kind] {
+  grid-template-columns: minmax(0, 1fr) 24%;
+  --frame-inset: clamp(0.38rem, 2cqi, 0.65rem);
+  --hole: clamp(0.48rem, 2.7cqi, 0.8rem);
+}
+.print > div {
+  overflow: clip;
+}
+.print > div:has(.foot) {
+  grid-template-rows: auto 1fr auto;
+  padding: max(0.85rem, 4.4cqi);
+  min-height: max(9rem, 41cqi);
+  gap: max(0.35rem, 1.6cqi);
+}
+.print > div:last-child {
+  padding-inline: 0;
+}
+.print .seal {
+  display: grid;
+  align-content: center;
+  justify-self: center;
+  width: 17cqi;
+  aspect-ratio: 1;
+  border: clamp(3px, 1cqi, 6px) double currentColor;
+  border-radius: 50%;
+  color: var(--ant-color-error);
+  transform: rotate(-14deg);
+  font: bold max(0.8rem, 5.2cqi) var(--serif);
+}
+.print h2 {
+  font: 750 clamp(0.96rem, 5cqi, 1.65rem)/1.28 var(--serif);
+}
+.print p {
+  font-size: clamp(0.78rem, 3.3cqi, 1rem);
+}
+.print h2,
+.print p {
+  overflow-wrap: anywhere;
+}
+.print [data-placeholder] {
+  background: url('/artzoo/preview/profile/gift.webp') center / contain no-repeat;
+  border: 0;
+  mask-image: radial-gradient(ellipse, var(--ink) 53%, transparent 75%);
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3rem;
+  align-items: center;
+  font-size: clamp(0.73rem, 2.7cqi, 0.9rem);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.print[data-kind] .foot > span {
+  display: flex;
+  flex: 1;
+  max-width: 52%;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 0;
+}
+.print .foot > span i {
+  width: 3.25cqi;
+  min-width: 0;
+  height: auto;
+}
+.foot:not(:has(> span))::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--rule);
+  margin-left: 0.5rem;
+}
+@container (width < 19rem) {
+  .print h2 {
+    font-size: 0.925rem;
+  }
+  .foot:has(> span) {
+    flex-wrap: wrap;
+  }
+  .print[data-kind] .foot > span {
+    flex: 1 0 100%;
+    max-width: 100%;
+  }
+  .print .foot > span i {
+    width: 4.2cqi;
+  }
+}
+.position .zoom {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  z-index: 4;
+  border-radius: 1rem;
+  background: transparent;
+  cursor: zoom-in;
+}
+.position button:focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: 2px;
+}
+.caption {
+  margin: 1.25rem 0 0;
+  font-size: 0.925rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Fitted versions of the same ticket for the three display positions and the collection. */
+.print[data-miniature] {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+  --frame-inset: 2.1cqi;
+  --hole: 2.7cqi;
+}
+.print[data-miniature] > div:has(.foot) {
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4.4cqi;
+  gap: 1cqi;
+}
+.print[data-miniature] .foot {
+  flex-wrap: nowrap;
+  gap: 1cqi;
+  font-size: clamp(0.59rem, 3.2cqi, 0.73rem);
+}
+.print[data-miniature] .foot > span {
+  flex: 1;
+  max-width: 48%;
+}
+.print[data-miniature] .foot > span i {
+  width: 3.2cqi;
+}
+.print[data-miniature] > div:has(.foot) > div:first-child {
+  font-size: clamp(0.6rem, 3.8cqi, 0.85rem);
+  letter-spacing: 0;
+}
+.print[data-miniature] h2 {
+  font-size: clamp(0.87rem, 5.85cqi, 1.22rem);
+  text-wrap: balance;
+}
+.print[data-miniature] p {
+  font-size: clamp(0.65rem, 4.1cqi, 0.85rem);
+}
+.print[data-miniature] .seal {
+  font-size: 5.5cqi;
+}
+@container (width < 13rem) {
+  .print[data-miniature] > div:has(.foot) {
+    grid-template-rows: 1fr auto;
+    padding: 6cqi;
+  }
+  .print[data-miniature] > div:has(.foot) > div:first-child,
+  .print[data-miniature] .foot > span {
+    display: none;
+  }
+  .print[data-miniature] > div:has(.foot) > div:nth-child(2) {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .print[data-miniature] > div:has(.foot) > div:nth-child(2) > span {
+    display: none;
+  }
+  .print[data-miniature] .foot {
+    font-size: 0.64rem;
+  }
+  .print[data-miniature] .seal {
+    width: 20cqi;
+    font-size: 6cqi;
+  }
+  .print[data-miniature] h2 {
+    font-size: 0.79rem;
+  }
+}
+@container (width < 7.6rem) {
+  .print[data-miniature] > div:has(.foot) {
+    grid-template-rows: 1fr;
+    padding: 6cqi;
+  }
+  .print[data-miniature] .foot,
+  .print[data-miniature] p {
+    display: none;
+  }
+  .print[data-miniature] h2 {
+    font-size: 0.81rem;
+    line-height: 1.45;
+  }
+  .print[data-miniature] .seal {
+    font-size: 0.62rem;
+    line-height: 1.1;
+    width: 1rem;
+    border: none;
+  }
+}

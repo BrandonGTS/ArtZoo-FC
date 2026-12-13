@@ -1,6 +1,7 @@
 'use client';
 
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { useViewerState } from '../profile/preview-identity';
+import { createContext, type ReactNode, useContext } from 'react';
 import {
   activityLifecycleExamples,
   previewActivities,
@@ -16,11 +17,11 @@ const ActivityPlanning = createContext<{
 } | null>(null);
 
 export function PreviewActivityPlanningProvider({ children }: { children: ReactNode }) {
-  const [activities, setActivities] = useState<readonly PreviewActivity[]>(() => [
+  const [activities, setActivities] = useViewerState<readonly PreviewActivity[]>(() => [
     ...previewActivities,
     ...activityLifecycleExamples
   ]);
-  const [template, saveTemplate] = useState<PreviewActivityTemplate>();
+  const [template, saveTemplate] = useViewerState<PreviewActivityTemplate | undefined>(() => undefined);
   return (
     <ActivityPlanning.Provider
       value={{

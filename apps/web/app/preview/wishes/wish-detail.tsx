@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import type { Viewer } from '../profile/preview-identity';
 import Image from 'next/image';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import StickerText from '../../../components/stickers/sticker-text';
@@ -15,6 +16,7 @@ import styles from './wish-board.module.css';
 type Reply = {
   id: string;
   author: string;
+  authorId?: Viewer;
   text: string;
   time?: string;
   parentId?: string;
@@ -26,6 +28,7 @@ export type Wish = {
   title: string;
   body: string;
   author: string;
+  authorId?: Viewer;
   time: string;
   category: string;
   count: number;
@@ -36,12 +39,6 @@ export type Wish = {
   comments: Omit<Reply, 'id'>[];
 };
 export type WishDiscussion = { interested: boolean; replies: Reply[] };
-export function initialDiscussion(wish: Wish): WishDiscussion {
-  return {
-    interested: !!wish.interested,
-    replies: wish.comments.map((reply, index) => ({ ...reply, id: String(index) }))
-  };
-}
 
 function ReplyPhoto({ file }: { file: File }) {
   const image = useRef<HTMLImageElement>(null);
@@ -61,6 +58,7 @@ export default function WishDetail({
   wish,
   discussion,
   onChange,
+  backLabel,
   onClose,
   onDelete,
   canModerate
@@ -68,6 +66,7 @@ export default function WishDetail({
   wish: Wish;
   discussion: WishDiscussion;
   onChange(value: WishDiscussion): void;
+  backLabel: string;
   onClose(): void;
   onDelete(): void;
   canModerate: boolean;
@@ -109,7 +108,7 @@ export default function WishDetail({
     <>
       <div className="wb-detail-toolbar">
         <button type="button" className="wb-back" data-back onClick={onClose}>
-          ← 返回心愿板
+          ← {backLabel}
         </button>
         <div className={`wb-toolbar-end ${control.menu}`}>
           <span className="wb-detail-category">{wish.category}</span>

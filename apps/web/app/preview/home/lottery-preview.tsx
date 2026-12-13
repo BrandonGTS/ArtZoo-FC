@@ -9,7 +9,8 @@ import { checkinChanged } from '../../../components/checkin/checkin-events';
 import { useLotteryList, useLotteryResource } from '../../../components/lottery/lottery-browser';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import type { CheckinSummary } from '../../../server/checkin/contract';
-import { AuthSessionProvider, useAuthSession } from '../../../components/auth-session';
+import SampleSession from '../lotteries/sample-session';
+import { useAuthSession } from '../../../components/auth-session';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
 import { drawSample } from '../lotteries/sample-tickets';
@@ -22,9 +23,9 @@ export default function LotteryPreview({ empty, incoming }: { empty: boolean; in
   if (empty || incoming) return <EmptyTicket loading={incoming} />;
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-      <AuthSessionProvider>
+      <SampleSession>
         <FeaturedTicket />
-      </AuthSessionProvider>
+      </SampleSession>
     </ConfigProvider>
   );
 }

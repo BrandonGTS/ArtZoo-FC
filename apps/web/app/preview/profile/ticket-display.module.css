@@ -1,0 +1,242 @@
+.showcase {
+  padding: clamp(1rem, 2.1vh, 1.5rem) 0 var(--space);
+  border-bottom: 1px solid var(--line);
+}
+.heading,
+.privacy {
+  display: flex;
+  align-items: center;
+}
+.heading {
+  gap: 1rem;
+  color: var(--cover);
+  font-size: clamp(0.98rem, 1.35vw, 1.25rem);
+  font-weight: 550;
+}
+.heading h3 {
+  font-size: clamp(1.18rem, 1.82vw, 1.65rem);
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0;
+}
+.hint {
+  margin-left: auto;
+  font-size: clamp(0.875rem, 1.1vw, 1.08rem);
+  font-weight: 400;
+  color: var(--artzoo-secondary);
+}
+.slots,
+.collection {
+  display: grid;
+  gap: clamp(0.95rem, 1.4vw, 1.45rem);
+}
+.slots {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: clamp(0.8rem, 1.9vh, 1.15rem);
+  user-select: none;
+}
+.label {
+  display: block;
+  margin: 0 0 0.7rem 0.16rem;
+  font-size: clamp(0.87rem, 1.15vw, 1.13rem);
+  color: var(--cover);
+  font-variant-numeric: tabular-nums;
+}
+.library {
+  display: flex;
+  flex-direction: column;
+  padding-top: clamp(1rem, 2.2vh, 1.5rem);
+  min-height: min(13rem, 40dvh);
+  flex: 1 1 auto;
+}
+.collection {
+  margin: 0 -0.75rem;
+  align-content: start;
+  padding: clamp(1.6rem, 3vh, 2rem) 0.75rem var(--space);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+.box {
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  color: var(--ink);
+  aspect-ratio: 2.16;
+  --radius: clamp(0.5rem, 1vw, 1rem);
+}
+.collection .box {
+  aspect-ratio: 1.98;
+}
+.paper {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.action {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.action:not([data-empty]) {
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  cursor: grab;
+}
+.action[data-empty] {
+  color: var(--ink);
+  border: 1.5px dashed var(--cover);
+  font-size: clamp(1.8rem, 3.2vw, 3rem);
+  line-height: 1;
+  background: color-mix(in srgb, var(--paper) 50%, transparent);
+}
+.action:disabled {
+  cursor: default;
+}
+.action[aria-pressed='true'],
+.box[data-target] .action {
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 6px var(--wish);
+}
+.action:focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: 5px;
+}
+.ghost {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 3;
+  pointer-events: none;
+  container-type: inline-size;
+  opacity: 0.98;
+}
+.box[data-moving] {
+  outline: 1px dashed var(--cover);
+  border-radius: var(--radius);
+}
+.box[data-target] .paper,
+.box[data-moving] .paper {
+  visibility: hidden;
+}
+.box[data-moving] .action {
+  cursor: grabbing;
+  box-shadow: none;
+}
+.library[data-returning] .box {
+  opacity: 0.4;
+}
+@media (width >= 38rem) {
+  .library[data-returning] + .ghost {
+    scale: 0.74;
+  }
+}
+.library[data-returning] .collection {
+  outline: 2px dashed var(--cover);
+  outline-offset: -0.4rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--wish) 35%, transparent);
+}
+.empty {
+  grid-column: 1 / -1;
+  min-height: 5rem;
+  display: grid;
+  place-items: center;
+  color: var(--cover);
+  text-align: center;
+}
+@media (hover: hover) {
+  .action:enabled:hover:not([aria-pressed='true']) {
+    background: color-mix(in srgb, var(--cover) 7%, transparent);
+  }
+}
+.privacy {
+  gap: 0.45rem;
+  margin-right: auto;
+  color: var(--artzoo-secondary);
+  font-size: clamp(0.9rem, 1.2vw, 1.1rem);
+}
+.privacy svg {
+  color: var(--ink);
+}
+@media (width < 55rem) {
+  .box {
+    aspect-ratio: 1.78;
+  }
+  .collection .box {
+    aspect-ratio: 1.58;
+  }
+}
+@media (width < 38rem) {
+  .ghost[data-collection] {
+    scale: 0.55;
+  }
+  .slots {
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+  }
+  .box {
+    aspect-ratio: 1.23;
+  }
+  .label {
+    margin: 0 0 0.4rem;
+    font-size: 0.775rem;
+  }
+  .collection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.4rem 0.85rem;
+  }
+  .collection .box {
+    aspect-ratio: 1.56;
+  }
+  .heading {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.65rem;
+  }
+  .hint {
+    margin: 0;
+    width: 100%;
+    font-size: 0.8rem;
+  }
+  .privacy {
+    width: 100%;
+    font-size: 0.81rem;
+  }
+  .library {
+    min-height: 11rem;
+  }
+}
+@media (width < 38rem) and (height < 46rem) {
+  .showcase,
+  .library {
+    padding-top: 0.55rem;
+  }
+  .slots {
+    margin-top: 0.4rem;
+  }
+  .collection {
+    padding-top: 1.15rem;
+    gap: 1.1rem 0.85rem;
+  }
+  .box {
+    aspect-ratio: 1.4;
+  }
+  .collection .box {
+    aspect-ratio: 1.78;
+  }
+}
+@media (height < 36rem) and (orientation: landscape) {
+  .library {
+    flex-shrink: 0;
+  }
+}

@@ -448,6 +448,7 @@
 }
 
 .topActions .login {
+  cursor: pointer;
   min-inline-size: clamp(3.5rem, 6.4vw, 5.75rem);
   min-block-size: clamp(2rem, 3vw, 2.625rem);
   padding-inline: 0.75rem;
