@@ -1,0 +1,79 @@
+.picker {
+  --space: min(var(--greet-space, 100dvh - 6rem), 100dvh - 2rem);
+  --pad: clamp(0.65rem, calc(var(--space) * 0.045), 1.25rem);
+  position: relative;
+  padding: 0 var(--pad);
+  max-height: var(--space);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color: var(--ink);
+}
+.title,
+.privacy {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: calc(var(--pad) * 0.8) 0.25rem;
+}
+.title {
+  justify-content: space-between;
+  font-size: clamp(1.05rem, 3vw, 1.3rem);
+  line-height: 1.4;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.title button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  color: var(--cover);
+}
+.options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+  padding-block: calc(var(--pad) * 0.8);
+}
+.options button {
+  display: grid;
+  place-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem 0.1rem;
+  border-radius: 0.85rem;
+  font-size: clamp(0.875rem, 2vw, 1rem);
+  font-weight: 650;
+}
+.options button img {
+  height: clamp(3rem, min(calc((var(--space) - 14rem) / 2), 21vw), 6rem);
+  width: auto;
+  border-radius: 0;
+  object-fit: contain;
+}
+.picker button:hover,
+.picker button:focus-visible {
+  background: color-mix(in srgb, var(--wish) 65%, var(--activities-paper));
+}
+.privacy {
+  border-top: 1px solid var(--line);
+  color: var(--cover);
+  font-size: 0.875rem;
+}
+@media (height < 42rem) {
+  .picker {
+    --pad: 0.65rem;
+  }
+  .options button {
+    padding-block: 0.22rem;
+  }
+  .title,
+  .privacy {
+    padding-block: 0.35rem;
+  }
+  .options button img {
+    height: clamp(2.5rem, min(calc((var(--space) - 11rem) / 2), 21vw), 5rem);
+  }
+}

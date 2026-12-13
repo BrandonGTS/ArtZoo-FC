@@ -1,3 +1,5 @@
+import { PreviewIdentityProvider } from './profile/preview-identity';
+import { PreviewAccountProvider } from './profile/preview-account';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import ActivitiesPreviewContent from './activities/activities-preview-content';
@@ -28,5 +30,11 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
       </PreviewActivityPlanningProvider>
     </PreviewActivityRegistrationProvider>
   );
-  return <GuestTicketProvider>{preview}</GuestTicketProvider>;
+  return (
+    <PreviewIdentityProvider>
+      <PreviewAccountProvider>
+        <GuestTicketProvider>{preview}</GuestTicketProvider>
+      </PreviewAccountProvider>
+    </PreviewIdentityProvider>
+  );
 }

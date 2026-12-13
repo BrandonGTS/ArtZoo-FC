@@ -55,7 +55,8 @@ export function useCardWheel(move: (step: number) => void, allowHorizontal = fal
   function onWheel(e: WheelEvent) {
     const horizontal = Math.abs(e.deltaX) >= Math.abs(e.deltaY);
     if (e.ctrlKey || e.shiftKey || (horizontal && !allowHorizontal)) return;
-    if (e.target instanceof Element && e.target.closest('dialog, [role="dialog"]')) return;
+    const dialog = e.target instanceof Element && e.target.closest('dialog, [role="dialog"]');
+    if (dialog && !dialog.contains(e.currentTarget)) return;
     const g = gesture.current;
     const gap = e.timeStamp - g.last;
     const delta = (horizontal ? e.deltaX : -e.deltaY) * (e.deltaMode ? 24 : 1);

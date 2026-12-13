@@ -1,5 +1,6 @@
 'use client';
 
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { accountRequest, errorDetail } from '../../../components/account/api';
 import { useAuthSession } from '../../../components/auth-session';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
@@ -19,10 +20,26 @@ function useGuestTickets() {
   return { examples, setExamples, reveals };
 }
 
-const GuestTickets = createContext<ReturnType<typeof useGuestTickets> | null>(null);
+type Tickets = ReturnType<typeof useGuestTickets>;
+const GuestTickets = createContext<{ own: Tickets; display: Tickets } | null>(null);
 
 export function GuestTicketProvider({ children }: { children: ReactNode }) {
-  return <GuestTickets.Provider value={useGuestTickets()}>{children}</GuestTickets.Provider>;
+  const { viewer, profile } = usePreviewIdentity();
+  const sets = { owner: useGuestTickets(), guest: useGuestTickets(), anonymous: useGuestTickets() };
+  return (
+    <GuestTickets.Provider value={{ own: sets[viewer], display: sets[profile] }}>
+      {children}
+    </GuestTickets.Provider>
+  );
+}
+
+// A sealed result must stay private even in the simulated account's collection.
+export function useRevealedSampleWins() {
+  const {
+    examples,
+    reveals: [seen]
+  } = useContext(GuestTickets)!.display;
+  return examples.filter((row) => row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id));
 }
 
 export function usePreviewTickets(path: string | null, ongoing: boolean) {
@@ -43,7 +60,7 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
   }, [data, ongoing, revision, reload]);
   const { session } = useAuthSession();
   const actor = session?.user;
-  const { examples, setExamples, reveals } = useContext(GuestTickets)!;
+  const { examples, setExamples, reveals } = useContext(GuestTickets)!.own;
   const memberReveals = useState(() => readReveals(actor?.id));
   const [seen, setSeen] = actor ? memberReveals : reveals;
   function reveal(id: string, time: number) {

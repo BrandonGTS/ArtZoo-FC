@@ -1,0 +1,85 @@
+.dialog .sheet {
+  --pad: clamp(1rem, 3vw, 2.75rem);
+  --space: clamp(1.25rem, 3.8vh, 2.6rem);
+  --inset: clamp(1rem, 2.7vh, 1.8rem);
+  --heading-size: clamp(1.38rem, 2.3vw, 2.15rem);
+  padding: var(--inset) var(--pad);
+  border-radius: var(--card-radius);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 3rem);
+  background: var(--activities-paper);
+  color: var(--ink);
+}
+.sheet .header {
+  margin: 0;
+  background: none;
+  padding-bottom: clamp(0.8rem, 2vh, 1.3rem);
+  border-bottom: 1px solid var(--line);
+}
+.sheet .title {
+  font-size: var(--heading-size);
+  line-height: 1.36;
+  font-weight: 750;
+  color: inherit;
+}
+.sheet .close {
+  right: calc(var(--pad) - 0.5rem);
+  top: calc(var(--inset) + 0.68 * var(--heading-size));
+  translate: 0 -50%;
+}
+.sheet .body {
+  min-height: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  color: inherit;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -0.75rem;
+  padding-inline: 0.75rem;
+}
+.sheet .footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding-top: clamp(0.9rem, 2vh, 1.35rem);
+  gap: 1rem;
+}
+.sheet .footer button {
+  margin: 0;
+  min-width: clamp(5.4rem, 7.5vw, 7rem);
+  height: clamp(2.6rem, 5vh, 3.25rem);
+  font-size: clamp(1rem, 1.35vw, 1.23rem);
+  border-radius: var(--ant-border-radius-lg);
+}
+.sheet .footer button + button {
+  margin-inline-start: 0;
+}
+@media (width < 38rem) {
+  .dialog .sheet {
+    max-height: calc(100dvh - 1.5rem);
+    --space: 1.25rem;
+  }
+  .sheet .footer {
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+  .sheet .footer button {
+    flex: 1;
+  }
+}
+@media (width < 38rem) and (height < 46rem) {
+  .dialog .sheet {
+    --space: 0.75rem;
+    --inset: 0.8rem;
+  }
+  .sheet .header {
+    padding-bottom: 0.5rem;
+  }
+  .sheet .footer {
+    padding-top: 0.55rem;
+  }
+}

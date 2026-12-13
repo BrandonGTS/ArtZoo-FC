@@ -1,7 +1,8 @@
 'use client';
 
 import { ACTIVITY_JOBS, activityStatus, activityWithdrawalPenalty, jobMeetsSeat } from '@artzoo/domain';
-import { createContext, type ReactNode, useContext, useState } from 'react';
+import { useViewerState } from '../profile/preview-identity';
+import { createContext, type ReactNode, useContext } from 'react';
 import { previewToday } from './activities-preview-data';
 import type {
   PreviewActivity,
@@ -143,7 +144,7 @@ export function isPreviewRegistrationValid(activity: PreviewActivity, registrati
 }
 
 export function PreviewActivityRegistrationProvider({ children }: { children: ReactNode }) {
-  const [records, setRecords] = useState<RegistrationRecords>({});
+  const [records, setRecords] = useViewerState<RegistrationRecords>(() => ({}));
 
   function register(activity: PreviewActivity, registration: PreviewRegistration) {
     const key = registrationKey(activity);
@@ -221,6 +222,28 @@ export function usePreviewActivityRegistration(activity: PreviewActivity) {
   const store = useContext(PreviewActivityRegistrations);
   if (!store) throw new Error('Missing preview activity registration provider');
   const { activities } = usePreviewActivityPlanning();
+  return registrationFor(activity, activities, store);
+}
+
+// Keep an open dialog mounted until it closes, even after the member withdraws.
+export function usePersonalActivities(openId?: string) {
+  const store = useContext(PreviewActivityRegistrations);
+  if (!store) throw new Error('Missing preview activity registration provider');
+  const { activities } = usePreviewActivityPlanning();
+  return activities
+    .flatMap((activity) => {
+      const { registration, registeredCount } = registrationFor(activity, activities, store);
+      if (!activity.owned && !registration && activity.id !== openId) return [];
+      return [{ activity, registeredCount, registered: Boolean(registration) }];
+    })
+    .sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt));
+}
+
+function registrationFor(
+  activity: PreviewActivity,
+  activities: readonly PreviewActivity[],
+  store: RegistrationStore
+) {
   const roster =
     activity.mode === 'SERIES' && activity.confirmed && activity.period.number > 1
       ? (activities.find(

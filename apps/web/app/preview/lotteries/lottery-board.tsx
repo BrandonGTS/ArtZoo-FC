@@ -1,9 +1,11 @@
 'use client';
 
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { useSearchParams } from 'next/navigation';
 import { ConfigProvider } from 'antd';
 import { Suspense, useEffect, useState } from 'react';
-import { AuthSessionProvider, useAuthSession } from '../../../components/auth-session';
+import SampleSession from '../lotteries/sample-session';
+import { useAuthSession } from '../../../components/auth-session';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import { useLotteryResource } from '../../../components/lottery/lottery-browser';
 import CreateLotteryDialog from './create-lottery-dialog';
@@ -21,7 +23,7 @@ import styles from './tickets.module.css';
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
   return (
-    <AuthSessionProvider>
+    <SampleSession>
       <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
         <PreviewHeader announcement={announcement}>
           <div className={home.hero}>
@@ -35,7 +37,7 @@ export default function LotteryBoard({ announcement }: { announcement: string })
           <MemberTickets />
         </Suspense>
       </ConfigProvider>
-    </AuthSessionProvider>
+    </SampleSession>
   );
 }
 
@@ -45,6 +47,7 @@ function MemberTickets() {
 }
 
 function Catalog() {
+  const { logged } = usePreviewIdentity();
   const { session, loading, error, refresh, openLogin } = useAuthSession();
   const actor = session?.user;
   const params = useSearchParams();
@@ -243,7 +246,7 @@ function Catalog() {
           label="抽奖分页"
         />
       )}
-      {!actor && session && (
+      {!logged && !actor && session && (
         <p className={styles.demo}>
           示例抽奖 · <button onClick={() => openLogin(null)}>登录查看公会抽奖</button>
         </p>

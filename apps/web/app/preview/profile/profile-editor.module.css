@@ -1,0 +1,368 @@
+.form {
+  --gap: clamp(1rem, 2.1vh, 1.3rem);
+  --control: clamp(2.65rem, 4.8vh, 3rem);
+  color: var(--ink);
+  display: grid;
+  gap: var(--gap);
+  flex: none;
+  padding: var(--gap) 0 calc(var(--gap) + 0.3rem);
+  font-size: clamp(1rem, 1.35vw, 1.25rem);
+  line-height: 1.4;
+}
+.identity {
+  display: grid;
+  grid-template-columns: 28% minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+}
+.fields,
+.field,
+.picker {
+  display: grid;
+  gap: 0.42rem;
+  min-width: 0;
+}
+.fields {
+  gap: clamp(0.85rem, 2vh, 1.3rem);
+}
+.field {
+  font-weight: 650;
+}
+.field :is(input, textarea),
+.field :global(.ant-select) {
+  font: 400 1em/1.4 var(--artzoo-body-font);
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+}
+.field > input,
+.bio textarea,
+.field :global(.ant-select) {
+  height: var(--control);
+  border-radius: var(--ant-border-radius-lg);
+  border-color: var(--photo);
+  background: transparent;
+  padding-inline: 0.95rem;
+}
+.field :global(.ant-select-suffix) {
+  color: var(--cover);
+}
+.bio {
+  position: relative;
+}
+.bio textarea {
+  display: block;
+  padding-block: 0.55rem 1.9rem;
+  resize: none;
+}
+.bio span {
+  position: absolute;
+  bottom: 0.5rem;
+  right: 1rem;
+  font-size: 0.8em;
+  color: var(--artzoo-secondary);
+  font-weight: 400;
+  pointer-events: none;
+}
+.picker {
+  justify-items: center;
+}
+.portrait {
+  position: relative;
+  width: min(100%, 20vh, 12.5rem);
+  padding: 0;
+  border-radius: 50%;
+  border: 0.45rem solid var(--paper);
+  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--ink) 18%, transparent);
+  cursor: pointer;
+}
+.portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.portrait span {
+  position: absolute;
+  right: 1%;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: max(2.2rem, 28%);
+  aspect-ratio: 1;
+  border-radius: inherit;
+  color: var(--cream);
+  background: var(--ink);
+  border: 2px solid var(--activities-paper);
+}
+.portrait:hover span {
+  background: var(--cover);
+}
+.error {
+  color: var(--ant-color-error);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+.jobs {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(0.8rem, 1.75vh, 1.2rem);
+  min-width: 0;
+  container-type: inline-size;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.heading h3 {
+  margin: 0;
+  font-size: 1.23em;
+  font-weight: 700;
+}
+.heading span {
+  color: var(--cover);
+  font-size: 0.9em;
+}
+.jobs :global(.member-job-picker) {
+  display: grid;
+  gap: var(--gap);
+  margin-top: 1rem;
+}
+.jobs :global(.member-job-row) {
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+.jobs :global(.member-job-row)::before {
+  content: attr(aria-label);
+  font-size: 0.9em;
+  font-weight: 650;
+}
+.jobs :global(.member-job-options) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(0.7rem, 3.5cqi, 1rem) clamp(0.8rem, 5cqi, 1.5rem);
+  padding-inline: 0.2rem 0.55rem;
+}
+.jobs :global(.member-job-button.ant-btn) {
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 22%;
+}
+.jobs :global(.member-job-button) :global(.ant-btn-icon) {
+  width: 100%;
+}
+.jobs :global(.member-job-button.ant-btn) img {
+  display: block;
+  width: 100%;
+  height: auto;
+  scale: 1.08;
+  filter: none;
+  opacity: 1;
+}
+.jobs :global(.member-job-button):hover {
+  background: var(--wish);
+}
+.jobs button[aria-pressed='true'] {
+  outline: 2px solid var(--ant-green-8);
+  outline-offset: 0;
+}
+.jobs button[aria-pressed='true']::after {
+  content: '✓';
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -12%;
+  top: -12%;
+  height: max(1rem, 39%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--ant-green-8);
+  border: 2px solid var(--activities-paper);
+  color: var(--activities-paper);
+  font-size: clamp(0.75rem, 4.5cqi, 1rem);
+  line-height: 1;
+  font-weight: 700;
+  z-index: 1;
+}
+.jobs button:focus-visible {
+  box-shadow: 0 0 0 5px var(--line);
+}
+.crop {
+  text-align: center;
+  padding: 1.2rem 0.5rem;
+  color: var(--cover);
+  text-wrap: balance;
+}
+.crop canvas {
+  width: min(100%, 43dvh);
+  aspect-ratio: 1;
+  height: auto;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  background: var(--paper);
+}
+.crop canvas:active {
+  cursor: grabbing;
+}
+.crop p {
+  margin: 1rem 0;
+}
+@media (width >= 42rem) {
+  .form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    column-gap: var(--pad);
+    align-items: start;
+  }
+  .identity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+  .portrait {
+    width: min(100%, 22vh, 13rem);
+  }
+  .jobs {
+    grid-area: 1 / 2 / 3 / 3;
+    border-top: none;
+    padding: 0 0 0 var(--pad);
+    border-left: 1px solid var(--line);
+  }
+  .jobs :global(.member-job-options) {
+    grid-template-columns: repeat(4, minmax(0, clamp(2.85rem, 7.1dvh, 4.125rem)));
+    justify-content: space-between;
+  }
+}
+@media (width < 42rem) {
+  .jobs :global(.member-job-row) {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+  .jobs :global(.member-job-row)::before {
+    font-size: 0.95rem;
+    padding-top: min(4.5cqi, 1.1rem);
+    flex: none;
+  }
+  .jobs :global(.member-job-options) {
+    flex: 1;
+    max-width: 22rem;
+    column-gap: clamp(0.75rem, 4cqi, 1.25rem);
+  }
+}
+@media (width >= 42rem) and (height < 56rem) {
+  .form {
+    --gap: 0.8rem;
+    --control: 2.5rem;
+    font-size: 1.05rem;
+  }
+  .fields {
+    gap: 0.8rem;
+  }
+  .field {
+    gap: 0.3rem;
+  }
+
+  .jobs :global(.member-job-picker) {
+    gap: 0.75rem 0;
+    margin-top: 0.5rem;
+  }
+  .jobs :global(.member-job-row) {
+    gap: 0.5rem;
+  }
+  .jobs :global(.member-job-options) {
+    row-gap: 0.65rem;
+  }
+  .bio textarea {
+    padding-block: 0.45rem 1.5rem;
+  }
+}
+@media (width < 42rem) {
+  .form {
+    --gap: 1rem;
+    --control: 2.5rem;
+  }
+  .identity {
+    gap: 0.8rem;
+  }
+  .fields {
+    gap: 0.65rem;
+  }
+  .field {
+    gap: 0.3rem;
+  }
+  .field > input,
+  .field :global(.ant-select) {
+    padding-inline: 0.6rem;
+  }
+  .portrait {
+    border-width: 0.25rem;
+  }
+  .portrait span {
+    right: -0.5rem;
+    bottom: -0.3rem;
+    font-size: 0.9rem;
+  }
+}
+
+.serverMenu:global(.ant-cascader-dropdown) {
+  --row-height: clamp(2.5rem, 4.8dvh, 2.95rem);
+  padding: 0.5rem;
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  color: var(--ink);
+  background: var(--activities-paper);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  box-shadow: 0 0.45rem 1.5rem color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.serverMenu :global(.ant-cascader-menus) {
+  display: flex;
+  width: 100%;
+}
+.serverMenu :global(.ant-cascader-menu) {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  max-height: min(39dvh, calc(8 * var(--row-height)));
+  padding: 0 0.5rem 0 0;
+  border-color: var(--line);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.serverMenu :global(.ant-cascader-menu):last-child {
+  padding: 0 0 0 0.5rem;
+  flex-grow: 1.2;
+}
+.serverMenu :global(.ant-cascader-menu):only-child {
+  padding: 0;
+}
+.serverMenu :global(.ant-cascader-menu .ant-cascader-menu-item) {
+  min-height: var(--row-height);
+  padding: 0 0.85rem;
+  font-size: inherit;
+  border-radius: 0.625rem;
+  color: var(--ink);
+}
+.serverMenu :global(.ant-cascader-menu .ant-cascader-menu-item):hover {
+  background: var(--paper);
+}
+.serverMenu :global(.ant-cascader-menu .ant-cascader-menu-item-active) {
+  background: var(--wish);
+  font-weight: 650;
+}
+.serverMenu :global(.ant-cascader-menu) [aria-checked='true']::after {
+  content: '✓';
+  font-weight: 700;
+  margin-inline-start: auto;
+  color: var(--cover);
+}
+@media (width < 42rem) {
+  .serverMenu :global(.ant-cascader-menu .ant-cascader-menu-item) {
+    padding-inline: 0.55rem;
+  }
+}

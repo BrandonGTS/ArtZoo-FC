@@ -1,0 +1,334 @@
+.content {
+  container: profile-content / inline-size;
+  --activity-card-accent: var(--cover);
+  --rule: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
+}
+.content .tabs {
+  height: 2.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.content .tabs::after {
+  display: none;
+}
+.content .tabs :global(.ant-tabs .ant-tabs-tab) {
+  font: 500 clamp(1rem, 1.6vw, 1.45rem)/1.2 var(--artzoo-body-font);
+  padding: 0;
+}
+.content .tabs :global(.ant-tabs .ant-tabs-tab + .ant-tabs-tab) {
+  margin-left: clamp(1.5rem, 3vw, 3rem);
+}
+.note {
+  position: relative;
+  min-width: 0;
+  --activity-card-accent: var(--cover);
+  --tape: var(--wish);
+  --tape-angle: -4deg;
+}
+.note[data-tint='2'] {
+  --tape: var(--line);
+  --tape-angle: 4deg;
+}
+@container profile-content (width >= 30rem) {
+  .note {
+    rotate: -1deg;
+  }
+  .note[data-tint='2'] {
+    rotate: 1deg;
+  }
+}
+.face {
+  --note-paper: color-mix(in srgb, var(--activities-paper) 88%, var(--paper));
+  height: 100%;
+  padding: 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--line) 78%, transparent);
+  border-radius: 0.45rem;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--note-paper) 83%, transparent),
+      color-mix(in srgb, var(--note-paper) 86%, transparent) 65%,
+      color-mix(in srgb, var(--note-paper) 78%, transparent)
+    ),
+    var(--wb-art-vellum) center / 100% 100%;
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent),
+    0 0.4rem 1.15rem color-mix(in srgb, var(--ink) 6.3%, transparent);
+}
+.face::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: -0.5rem;
+  left: 50%;
+  translate: -50% 0;
+  width: 25%;
+  height: 1.375rem;
+  rotate: var(--tape-angle);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 3px,
+      color-mix(in srgb, var(--activities-paper) 27%, transparent) 3px 5px
+    ),
+    var(--tape);
+  opacity: 0.8;
+}
+.openWish {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  padding: 0;
+}
+.photo {
+  position: relative;
+  border-radius: 0.3rem;
+  overflow: hidden;
+  background: var(--wish);
+}
+.photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2.85;
+}
+.photo img,
+.art {
+  object-fit: cover;
+}
+.photo span,
+.title span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.14rem 0.55rem;
+  border-radius: 2rem;
+  white-space: nowrap;
+  background: var(--wish);
+  color: var(--ink);
+}
+.photo span {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  background: var(--cream);
+}
+.photo:has([hidden]) span {
+  position: static;
+  display: inline-block;
+}
+.face strong {
+  display: block;
+  margin: 0.75rem 0.25rem 0;
+  font-size: clamp(1.05rem, 3.2cqi, 1.35rem);
+  line-height: 1.4;
+}
+.hook {
+  margin: 0.25rem;
+  color: var(--artzoo-secondary);
+  font-size: clamp(0.85rem, 2.25cqi, 1rem);
+}
+.facts {
+  margin-top: 0.8rem;
+  padding: 0.7rem 0.25rem 0.15rem;
+  border-top: 1px dashed var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.facts [data-note-interest] {
+  color: var(--wb-red-ink);
+}
+.facts i:has(+ [data-note-interest]:not([hidden])) {
+  display: none;
+}
+.facts,
+.facts > span,
+.when,
+.when span,
+.place,
+.event,
+.title {
+  display: flex;
+  align-items: center;
+}
+.facts,
+.when,
+.place {
+  gap: 0.3rem;
+  color: var(--cover);
+  font-size: clamp(0.8rem, 2.1cqi, 0.925rem);
+}
+.facts > span,
+.when span {
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.facts svg,
+.facts i,
+.place svg,
+.when i {
+  width: 1.12em;
+  height: 1.12em;
+  flex: none;
+}
+@container profile-content (width < 19rem) or (30rem <= width < 38rem) {
+  .face {
+    padding: 0.55rem;
+  }
+  .facts {
+    padding-inline: 0;
+    font-size: 0.75rem;
+  }
+  .facts > span {
+    gap: 0.15rem;
+  }
+}
+.event {
+  position: relative;
+  gap: clamp(0.75rem, 2.6cqi, 1.25rem);
+  padding: 1rem 0.25rem;
+  border-bottom: var(--rule);
+}
+.date {
+  text-align: center;
+  min-width: 3.4rem;
+  font-size: 0.825rem;
+  font-weight: 600;
+  color: var(--cover);
+}
+.date b {
+  display: block;
+  color: var(--ink);
+  font-size: 1.8rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.art {
+  width: clamp(6rem, 18cqi, 9rem);
+  height: auto;
+  aspect-ratio: 1.55;
+  border-radius: 0.75rem;
+}
+.info {
+  min-width: 0;
+  flex: 1;
+}
+.title {
+  gap: 0.5rem;
+}
+.title h3 {
+  font-size: clamp(1rem, 2.8cqi, 1.25rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title .joined {
+  background: var(--ink);
+  color: var(--cream);
+}
+.when {
+  margin: 0.3rem 0 0.15rem;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.place span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event .open {
+  padding: 0;
+  min-block-size: 2.5rem;
+  inline-size: 2.5rem;
+  flex: none;
+  background: transparent;
+  font-size: 0;
+}
+.open::after,
+.more::after {
+  content: '';
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+.open::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.more {
+  display: block;
+  border: 0;
+  margin: 1rem auto 0;
+  background: none;
+  color: var(--cover);
+  font: inherit;
+  cursor: pointer;
+}
+.more::after {
+  rotate: 135deg;
+  margin: 0 0 0.2rem 0.55rem;
+  width: 0.45rem;
+  height: 0.45rem;
+}
+.more[aria-expanded='true']::after {
+  rotate: -45deg;
+  margin-bottom: 0;
+}
+.empty {
+  margin: 2rem auto;
+  color: var(--artzoo-secondary);
+  text-align: center;
+}
+@media (hover: hover) {
+  .note:hover .face {
+    border-color: var(--cover);
+  }
+  .event .open:hover {
+    background: var(--wish);
+  }
+  .more:hover {
+    text-decoration: underline;
+  }
+}
+@container profile-content (width < 30rem) {
+  .photo img {
+    aspect-ratio: 3.25;
+  }
+  .art {
+    display: none;
+  }
+  .event {
+    gap: 0.65rem;
+  }
+  .date {
+    min-width: 2.6rem;
+  }
+  .date b {
+    font-size: 1.5rem;
+  }
+  .event .open {
+    inline-size: 1.25rem;
+  }
+  .when {
+    gap: 0.3rem 0.75rem;
+  }
+}
+@container profile-content (width < 19rem) {
+  .event {
+    gap: 0.35rem;
+  }
+  .date {
+    min-width: 2rem;
+  }
+  .title {
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .title span {
+    padding: 0.05rem 0.4rem;
+    font-size: 0.7rem;
+  }
+}

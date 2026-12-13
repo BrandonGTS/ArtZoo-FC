@@ -366,7 +366,6 @@
   inline-size: min(83%, 18rem);
 }
 .root :global(.wb-note) {
-  --wb-note: #fff5d9;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -560,10 +559,13 @@
 .root :global(.wb-note)[data-paper='large'] {
   min-block-size: 17.75rem;
 }
-.root :global(.wb-note):nth-child(3n + 2) {
+.root [data-tint='0'] {
+  --wb-note: #fff5d9;
+}
+.root [data-tint='1'] {
   --wb-note: #ebefce;
 }
-.root :global(.wb-note):nth-child(3n) {
+.root [data-tint='2'] {
   --wb-note: #fae9d8;
 }
 .root :global(.wb-note-summary) {
@@ -958,11 +960,7 @@
   rotate: none;
   transform-origin: center;
 }
-.root
-  :is(
-    :global(.wb-note)[data-removed],
-    :global(.wb-note)[data-extracting='flight'] > :global(.wb-paper-face)
-  ) {
+.root :is([data-wish][data-removed], [data-wish][data-extracting='flight'] > [data-paper-face]) {
   visibility: hidden;
 }
 .root :global(.wb-sheet) h2 {
@@ -1189,7 +1187,8 @@
   .root :global(.wb-detail-layer) {
     transition: background-color 0.19s ease-out;
   }
-  .root :global(.wb-board)[data-paper-motion='flight'] :global(.wb-detail-layer) {
+  .root :global(.wb-board)[data-paper-motion='flight'] :global(.wb-detail-layer),
+  .profileOverlay[data-paper-motion='flight'] :global(.wb-detail-layer) {
     transition-duration: 0.3s;
   }
 }
@@ -1619,4 +1618,40 @@
       min-block-size: calc(var(--wb-paper-field) * 0.35);
     }
   }
+}
+
+.root.profile,
+.root.profileOverlay {
+  display: block;
+  block-size: auto;
+  margin: 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  padding: 1.75rem 0.25rem 1.25rem;
+}
+.cards :global(.wb-empty) {
+  grid-column: 1 / -1;
+}
+@container (width < 30rem) {
+  .cards {
+    grid-template-columns: 1fr;
+    gap: 1.65rem;
+  }
+}
+.root.profileOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  font: 1rem/1.5 var(--artzoo-body-font);
+}
+.profileOverlay :global(.wb-flight) {
+  container: profile-content / inline-size;
+}
+.profileOverlay:has([data-detail-layer][hidden]) {
+  display: none;
 }

@@ -12,7 +12,10 @@ export default function SiteDocumentResources({
 }: Readonly<{ children: ReactNode; fontStylesheets: readonly string[] }>) {
   const pathname = usePathname();
   // Astra owns its feature providers and uses its own typography.
-  if (process.env.NODE_ENV === 'development' && (pathname === '/preview/share' || getPreviewPage(pathname))) {
+  if (
+    process.env.NODE_ENV === 'development' &&
+    (pathname === '/preview/share' || pathname === '/preview/profile' || getPreviewPage(pathname))
+  ) {
     return children;
   }
 

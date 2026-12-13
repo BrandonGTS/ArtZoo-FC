@@ -15,7 +15,12 @@ export const sampleWishes = [
     time: '周六 20:00 后',
     count: 6,
     comments: [
-      { author: '月下团子', time: '12月6日 19:12', text: '我也有两张，可以一起带上。' },
+      {
+        author: '月下团子',
+        authorId: /** @type {const} */ ('guest'),
+        time: '12月6日 19:12',
+        text: '我也有两张，可以一起带上。'
+      },
       { author: '海风铃', time: '12月6日 19:30', text: '我大概九点到，你们可以先开一轮。' }
     ]
   },
@@ -26,7 +31,7 @@ export const sampleWishes = [
     title: '极神坐骑补票',
     hook: '差最后一只，轮流刷。',
     body: '还差一只坐骑，想找人轮流刷。',
-    author: '白桃乌龙',
+    author: '白桃苏打',
     time: '工作日晚间',
     count: 3,
     comments: []
@@ -57,17 +62,20 @@ export const sampleWishes = [
   },
   {
     id: 'raid',
+    profileCoverUrl: '/artzoo/preview/activities/moonlit-raid.webp',
     category: '高难挑战',
     title: '想试一次零式开荒',
     hook: '打过普通本就可以来试试。',
     body: '打过普通本，还没试过零式。想找进度接近的伙伴边打边学。',
     author: '月下团子',
+    authorId: /** @type {const} */ ('guest'),
     time: '周五或周六晚',
     count: 5,
     comments: []
   },
   {
     id: 'fishing',
+    profileCoverUrl: '/artzoo/preview/activities/night-fishing.webp',
     paper: 'small',
     category: '成就收集',
     title: '约个鱼友蹲海钓',
@@ -96,7 +104,7 @@ export const sampleWishes = [
     title: '在小屋开个点歌夜',
     hook: '每个人带一首最喜欢的曲子。',
     body: '每人带一首最喜欢的曲子，轮流放给大家听。',
-    author: '白桃乌龙',
+    author: '白桃苏打',
     time: '周六晚饭后',
     count: 4,
     comments: []
@@ -138,11 +146,13 @@ export const sampleWishes = [
   },
   {
     id: 'roster',
+    profileCoverUrl: '/artzoo/preview/profile/pier.webp',
     category: '高难挑战',
     title: '找人练练换位和机制',
     hook: '周末一起把容易忘的机制练熟。',
     body: '想把容易忘的几个机制练熟，周末可以一起复盘。',
     author: '月下团子',
+    authorId: /** @type {const} */ ('guest'),
     time: '周六或周日晚上',
     count: 2,
     comments: []
@@ -212,9 +222,14 @@ export const sampleWishes = [
     title: '找个搭档合奏一首曲子',
     hook: '我弹主旋律，你挑乐器。',
     body: '最近在练一首慢歌，想找个人一起试试和声。我们先在小屋排练，弹错了就从上一句接着来。',
-    author: '白桃乌龙',
+    author: '白桃苏打',
     time: '周四 21:00 后',
     count: 1,
     comments: []
   }
-].map((wish, index) => ({ ...wish, angle: paperAngle(index), surface: surfaces[index % surfaces.length] }));
+].map((wish, index) => ({
+  ...wish,
+  angle: paperAngle(index),
+  tint: index % 3,
+  surface: surfaces[index % surfaces.length]
+}));
