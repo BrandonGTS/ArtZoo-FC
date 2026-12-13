@@ -367,3 +367,34 @@ export function applyActivityTemplate(template: PreviewActivityTemplate, day: st
         : new Date(Date.parse(day + 'T00:00Z') + seriesEndOffset * dayMilliseconds).toISOString().slice(0, 10)
   };
 }
+
+// A new time belongs to one period. Description edits also apply to future, uncancelled periods.
+export function editedActivities(
+  activities: readonly PreviewActivity[],
+  editing: PreviewActivity,
+  updated: PreviewActivity,
+  now: number
+): PreviewActivity[] {
+  if (editing.mode !== 'SERIES') return [updated];
+  const changed =
+    updated.requirements !== editing.requirements ||
+    updated.agenda.length !== editing.agenda.length ||
+    updated.agenda.some(
+      (entry, index) =>
+        entry.minutesAfterStart !== editing.agenda[index]?.minutesAfterStart ||
+        entry.description !== editing.agenda[index]?.description
+    );
+  if (!changed) return [updated];
+  return [
+    updated,
+    ...activities.flatMap((activity) =>
+      activity.id !== updated.id &&
+      activity.mode === 'SERIES' &&
+      activity.period.seriesId === editing.period.seriesId &&
+      !activity.canceled &&
+      Date.parse(activity.startsAt) > now
+        ? [{ ...activity, agenda: updated.agenda, requirements: updated.requirements }]
+        : []
+    )
+  ];
+}

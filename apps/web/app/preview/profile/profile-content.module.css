@@ -258,24 +258,17 @@
   position: absolute;
   inset: 0;
 }
-.more {
+.content .more {
   display: block;
-  border: 0;
+  width: fit-content;
   margin: 1rem auto 0;
-  background: none;
   color: var(--cover);
-  font: inherit;
-  cursor: pointer;
+  text-decoration: none;
 }
 .more::after {
-  rotate: 135deg;
-  margin: 0 0 0.2rem 0.55rem;
+  margin: 0 0 0.1rem 0.45rem;
   width: 0.45rem;
   height: 0.45rem;
-}
-.more[aria-expanded='true']::after {
-  rotate: -45deg;
-  margin-bottom: 0;
 }
 .empty {
   margin: 2rem auto;
@@ -289,8 +282,8 @@
   .event .open:hover {
     background: var(--wish);
   }
-  .more:hover {
-    text-decoration: underline;
+  .content .more:hover {
+    color: var(--ink);
   }
 }
 @container profile-content (width < 30rem) {

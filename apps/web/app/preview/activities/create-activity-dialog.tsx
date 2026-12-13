@@ -53,6 +53,7 @@ import {
   draftFromActivity,
   draftSchedule,
   draftSeatTemplate,
+  editedActivities,
   isDraftSeries,
   validDuration,
   validatePreviewAgenda,
@@ -461,7 +462,7 @@ export default function CreateActivityDialog({
   const coverRevision = useRef(0);
   const published = useRef(false);
   const templateSection = useRef<HTMLElement>(null);
-  const { template, saveTemplate } = usePreviewActivityPlanning();
+  const { activities, template, saveTemplate } = usePreviewActivityPlanning();
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
   useLayoutEffect(() => {
@@ -675,7 +676,7 @@ export default function CreateActivityDialog({
       } else return;
       if (changesStart) allowFreeWithdrawal(editing);
       published.current = true;
-      onPublish([updated]);
+      onPublish(editedActivities(activities, editing, updated, now));
       return;
     }
     const id = crypto.randomUUID();

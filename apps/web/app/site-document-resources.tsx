@@ -4,7 +4,7 @@ import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import Providers from '../components/providers';
-import { getPreviewPage } from './preview/preview-pages';
+import { getPreviewPage, getStandalonePage } from './preview/preview-pages';
 
 export default function SiteDocumentResources({
   children,
@@ -14,11 +14,7 @@ export default function SiteDocumentResources({
   // Astra owns its feature providers and uses its own typography.
   if (
     process.env.NODE_ENV === 'development' &&
-    (pathname === '/preview/share' ||
-      pathname === '/preview/profile' ||
-      pathname === '/preview/members' ||
-      pathname === '/preview/messages' ||
-      getPreviewPage(pathname))
+    (pathname === '/preview/share' || getStandalonePage(pathname) || getPreviewPage(pathname))
   ) {
     return children;
   }

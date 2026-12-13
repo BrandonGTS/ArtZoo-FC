@@ -172,6 +172,9 @@
   gap: 0.65rem;
   font-weight: 500;
 }
+.menu button[aria-current='page'] {
+  background: var(--shade);
+}
 .logout {
   color: var(--menu-error);
   border-top: var(--rule);
