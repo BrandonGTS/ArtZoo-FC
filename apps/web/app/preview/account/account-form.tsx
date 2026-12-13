@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Button } from 'antd';
 import {
   ACCOUNT_RULES,
   AccountError,
@@ -9,11 +10,12 @@ import {
 import { mainlandPhoneDigits, mainlandPhoneMessage } from '../../../components/account/phone-input';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import ServerPicker from '../profile/server-picker';
+import { profileDialog } from '../profile/profile-dialog';
 import { previewCodeState, type PreviewCode } from './preview-code';
 import s from './account-dialog.module.css';
 
 export type FormMode = 'login' | 'reset' | 'register';
-type Props = {
+type EntryProps = {
   mode: FormMode;
   phone: string;
   membership: string;
@@ -21,6 +23,11 @@ type Props = {
   switchTo(mode: 'login' | 'reset'): void;
   complete(mode: FormMode): void;
 };
+type Props = EntryProps | { mode: 'change'; phone: string; cancel(): void; complete(): void };
+
+export function maskedPhone(phone: string) {
+  return '*** ' + phone.slice(-4);
+}
 
 const demoCode = '123456';
 const paths = {
@@ -34,7 +41,7 @@ const paths = {
   hidden:
     'M3 3l18 18M9.6 5.3C16 4 20 8.5 22 12c-.7 1.4-1.7 2.6-3 3.7M6 6.8C4 8.3 3 10 2 12c2.5 4.5 6 7 10 7 1.6 0 3.1-.3 4.5-1M9 10a3.5 3.5 0 0 0 5 5'
 };
-function Mark({ name }: { name: keyof typeof paths }) {
+export function Mark({ name }: { name: keyof typeof paths }) {
   return (
     <svg
       aria-hidden="true"
@@ -55,19 +62,24 @@ function Mark({ name }: { name: keyof typeof paths }) {
 type Field = 'displayName' | 'gameLocation' | 'phone' | 'code' | 'password' | 'confirmPassword';
 type Failure = { field: string; message: string };
 
-export default function AccountForm({ mode, phone, membership, setPhone, switchTo, complete }: Props) {
+export default function AccountForm(props: Props) {
+  const { mode, phone } = props;
   const { signIn, registerProfile, codes, setCodes } = usePreviewAccount();
   const login = mode === 'login',
-    register = mode === 'register';
+    register = mode === 'register',
+    change = mode === 'change';
   const form = useRef<HTMLFormElement>(null);
   const prefix = useId();
   const [location, setLocation] = useState<string[]>([]);
-  const [error, fail] = useState<Failure>();
+  const [failure, fail] = useState<Failure>();
   const [show, setShow] = useState({ password: false, confirmPassword: false });
   const [now, tick] = useState(Date.now);
-  const number = mainlandPhoneDigits(phone);
+  const [filled, setFilled] = useState(false);
+  const number = change ? phone : mainlandPhoneDigits(phone);
   const sent = number ? codes[number] : undefined;
   const { remaining, active } = previewCodeState(sent, mode, now);
+  const expired = change && sent?.purpose === 'change' && !active;
+  const error = expired && failure?.field === 'code' ? undefined : failure;
   const timing = !login && (remaining > 0 || active);
 
   useEffect(() => {
@@ -92,6 +104,7 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
     const time = Date.now();
     if (login || previewCodeState(sent, mode, time).remaining) return;
     fail(undefined);
+    setFilled(false);
     saveCode(number, { purpose: mode, time, attempts: 0 });
     tick(time);
     const input = form.current?.querySelector<HTMLInputElement>('input[name="code"]');
@@ -129,11 +142,12 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
       }
       if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
       if (!login) validatePassword(value('password'), value('confirmPassword'));
-      if (register && !registerProfile(number, { name, location, membership }))
+      if (register && !registerProfile(number, { name, location, membership: props.membership }))
         return fail({ field: 'phone', message: '此手机号已注册，请登录' });
       if (login) signIn(number);
       else if (sent) saveCode(number, { ...sent, purpose: 'used' });
-      complete(mode);
+      if (change) props.complete();
+      else props.complete(mode);
     } catch (e) {
       if (!(e instanceof AccountError)) throw e;
       const field = Object.keys(e.fieldErrors ?? {})[0] ?? 'password';
@@ -201,7 +215,7 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
         </button>
       </div>,
       login && (
-        <button type="button" className={s.link} onClick={() => switchTo('reset')}>
+        <button type="button" className={s.link} onClick={() => props.switchTo('reset')}>
           忘记密码？
         </button>
       )
@@ -209,7 +223,21 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
   }
 
   return (
-    <form noValidate autoComplete="off" ref={form} onSubmit={submit} onInput={() => fail(undefined)}>
+    <form
+      noValidate
+      autoComplete="off"
+      ref={form}
+      onSubmit={submit}
+      className={change ? s.change : undefined}
+      onInput={(e) => {
+        fail(undefined);
+        if (!change) return;
+        const data = new FormData(e.currentTarget);
+        setFilled(
+          /^\d{6}$/.test(String(data.get('code'))) && !!data.get('password') && !!data.get('confirmPassword')
+        );
+      }}
+    >
       {register && (
         <div className={s.pair}>
           {field(
@@ -237,26 +265,27 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
           )}
         </div>
       )}
-      {field(
-        'phone',
-        '手机号',
-        <div className={s.control}>
-          <Mark name="phone" />
-          <input
-            {...control('phone')}
-            name="phone"
-            type="tel"
-            autoComplete={login ? 'username' : 'tel'}
-            maxLength={40}
-            value={phone}
-            onChange={(event) => {
-              tick(Date.now());
-              setPhone(event.target.value);
-            }}
-            placeholder={login ? '请输入手机号' : '请输入 11 位手机号'}
-          />
-        </div>
-      )}
+      {!change &&
+        field(
+          'phone',
+          '手机号',
+          <div className={s.control}>
+            <Mark name="phone" />
+            <input
+              {...control('phone')}
+              name="phone"
+              type="tel"
+              autoComplete={login ? 'username' : 'tel'}
+              maxLength={40}
+              value={phone}
+              onChange={(event) => {
+                tick(Date.now());
+                props.setPhone(event.target.value);
+              }}
+              placeholder={login ? '请输入手机号' : '请输入 11 位手机号'}
+            />
+          </div>
+        )}
       {!login &&
         field(
           'code',
@@ -271,22 +300,51 @@ export default function AccountForm({ mode, phone, membership, setPhone, switchT
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={6}
-                placeholder="请输入验证码"
+                placeholder={change ? '6 位验证码' : '请输入验证码'}
               />
             </div>
             <button type="button" disabled={remaining > 0} onClick={send}>
-              {remaining > 0 ? remaining + ' 秒后重发' : '获取验证码'}
+              {remaining > 0
+                ? remaining + ' 秒后重发'
+                : change && sent?.purpose === 'change'
+                  ? '重新获取'
+                  : '获取验证码'}
             </button>
           </div>,
-          <span role="status">{active ? '预览码 ' + demoCode : ''}</span>
+          change ? (
+            <span>发送至 {maskedPhone(phone)}</span>
+          ) : (
+            <span role="status">{active ? '预览码 ' + demoCode : ''}</span>
+          )
         )}
+      {change && (
+        <p role={expired ? 'alert' : 'status'} className={s.codeHint}>
+          {expired
+            ? '验证码已失效，请重新获取。'
+            : active
+              ? '预览码 ' + demoCode + '，5 分钟内有效。'
+              : '仅供预览，不会发送真实短信。'}
+        </p>
+      )}
       {password('password', login ? '密码' : register ? '设置密码' : '新密码')}
       {!login && password('confirmPassword', register ? '确认密码' : '确认新密码')}
-      <button type="submit" className={s.primary}>
-        {login ? '登录' : register ? '完成注册' : '重置密码'}
-      </button>
-      {!login && (
-        <button className={s.back} type="button" onClick={() => switchTo('login')}>
+      {change ? (
+        <>
+          <p className={s.warning}>修改成功后，所有设备都会退出登录，包括当前设备。</p>
+          <div className={profileDialog.classNames.footer}>
+            <Button onClick={props.cancel}>取消</Button>
+            <Button type="primary" htmlType="submit" disabled={!active || !filled}>
+              确认修改
+            </Button>
+          </div>
+        </>
+      ) : (
+        <button type="submit" className={s.primary}>
+          {login ? '登录' : register ? '完成注册' : '重置密码'}
+        </button>
+      )}
+      {!login && !change && (
+        <button className={s.back} type="button" onClick={() => props.switchTo('login')}>
           <Mark name="back" />
           返回登录
         </button>

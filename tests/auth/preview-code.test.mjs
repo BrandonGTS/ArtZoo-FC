@@ -21,3 +21,16 @@ test('used, expired and exhausted preview codes stay invalid after switching scr
   assert.equal(at(300_000).active, false);
   assert.equal(at(1_000, 'register', { ...sent, attempts: 5 }).active, false);
 });
+
+test('changing a preview password requires its own live code and shares the phone cooldown', () => {
+  const change = { ...sent, purpose: 'change' };
+  for (const purpose of ['reset', 'register']) {
+    assert.deepEqual(at(1000, 'change', { ...sent, purpose }), { remaining: 59, active: false });
+    assert.deepEqual(at(1000, purpose, change), { remaining: 59, active: false });
+  }
+  assert.deepEqual(at(60_000, 'change', change), { remaining: 0, active: true });
+  assert.equal(at(299_999, 'change', { ...change, attempts: 4 }).active, true);
+  assert.equal(at(300_000, 'change', change).active, false);
+  assert.equal(at(1000, 'change', { ...change, attempts: 5 }).active, false);
+  assert.equal(at(1000, 'change', { ...change, purpose: 'used' }).active, false);
+});
