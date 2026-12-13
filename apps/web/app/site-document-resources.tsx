@@ -14,7 +14,10 @@ export default function SiteDocumentResources({
   // Astra owns its feature providers and uses its own typography.
   if (
     process.env.NODE_ENV === 'development' &&
-    (pathname === '/preview/share' || pathname === '/preview/profile' || getPreviewPage(pathname))
+    (pathname === '/preview/share' ||
+      pathname === '/preview/profile' ||
+      pathname === '/preview/members' ||
+      getPreviewPage(pathname))
   ) {
     return children;
   }

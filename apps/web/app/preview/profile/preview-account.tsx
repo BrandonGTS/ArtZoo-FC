@@ -18,6 +18,7 @@ import { sampleWishes } from '../wishes/wish-samples';
 import { usePreviewIdentity } from './preview-identity';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, useGreetingExchange } from './greeting';
+import { greetingInbox } from './greeting-inbox';
 import MenuIcon from './menu-icon';
 import { stickers } from '../../../components/stickers/sticker-codec';
 import home from '../home/home-preview.module.css';
@@ -27,11 +28,11 @@ export const art = '/artzoo/preview/profile/';
 
 const guest = {
   membership: '正式成员',
-  jobs: ['白魔法师'],
+  jobs: ['吟游诗人', '白魔法师', '占星术士'],
   bio: '一起去海边吧。',
-  cover: art + 'sunset.webp',
+  cover: '/artzoo/preview/members/cover-2.webp',
   name: '月下团子',
-  avatar: '/artzoo/preview/wishes/portrait.webp',
+  avatar: '/artzoo/preview/members/avatar-2.webp',
   location: ['陆行鸟', '红玉海']
 };
 const owner = {
@@ -219,31 +220,25 @@ const guestNotices = notices.map((item) => {
 function useInbox() {
   const { member } = usePreviewIdentity();
   const visitor = member === 'guest';
-  const { owner, guest, exchange, setExchange, unread, setUnread } = usePreviewAccount();
-  const greeting = visitor ? exchange?.reply : exchange?.sent;
-  const fresh = !!greeting && !(visitor ? exchange?.replyRead : exchange?.read);
-  function markRead() {
-    if (fresh && exchange)
-      setExchange(visitor ? { ...exchange, replyRead: true } : { ...exchange, read: true });
-  }
+  const { owner, guest, conversation, unread, setUnread } = usePreviewAccount();
+  const { greetings, respond } = greetingInbox(
+    conversation(member),
+    conversation(visitor ? 'owner' : 'guest')
+  );
   return {
-    greeting,
-    fresh,
-    markRead,
+    greetings,
+    respond,
     sender: visitor ? owner : guest,
-    exchange,
-    setExchange,
     unread,
     setUnread,
-    hasUnread: fresh || unread.length > 0
+    hasUnread: unread.length > 0 || greetings.some((notice) => notice.fresh)
   };
 }
 
 function MessageList({ close }: { close: () => void }) {
   const { home: myProfile, member } = usePreviewIdentity();
   const visitor = member === 'guest';
-  const { unread, setUnread, greeting, fresh, markRead, sender, exchange, setExchange, hasUnread } =
-    useInbox();
+  const { unread, setUnread, greetings, sender, respond, hasUnread } = useInbox();
   const messages = visitor ? guestNotices : notices;
   const [replying, setReplying] = useState(false);
   const receipt = useRef<HTMLButtonElement>(null);
@@ -259,19 +254,18 @@ function MessageList({ close }: { close: () => void }) {
     setReplying(false);
     requestAnimationFrame(() => receipt.current?.focus({ preventScroll: true }));
   }
-  if (replying && exchange)
+  if (replying && respond)
     return (
       <GreetingPicker
         reply
         name={sender.name}
         close={back}
         send={(item) => {
-          setExchange({ ...exchange, read: true, reply: item });
+          respond(item);
           back();
         }}
       />
     );
-  const canReply = !visitor && !exchange?.reply;
 
   return (
     <>
@@ -283,7 +277,7 @@ function MessageList({ close }: { close: () => void }) {
           tabIndex={-1}
           aria-disabled={!hasUnread}
           onClick={() => {
-            markRead();
+            for (const notice of greetings) if (notice.fresh) notice.markRead();
             if (unread.length) setUnread([]);
           }}
         >
@@ -291,33 +285,32 @@ function MessageList({ close }: { close: () => void }) {
         </button>
       </div>
       <div id={listId} ref={list} className={s.list}>
-        {greeting && (
+        {greetings.map(({ kind, sticker, text, detail, fresh, markRead }) => (
           <button
-            ref={receipt}
+            key={kind}
+            ref={kind === 'greeting' ? receipt : undefined}
             className={s.notice}
             type="button"
             role="menuitem"
             tabIndex={-1}
-            aria-disabled={!canReply && !fresh}
+            aria-disabled={!fresh && !(kind === 'greeting' && respond)}
             onClick={() => {
-              markRead();
-              if (canReply) setReplying(true);
+              if (fresh) markRead();
+              if (kind === 'greeting' && respond) setReplying(true);
             }}
           >
             <span className={s.photo}>
               <Image unoptimized src={sender.avatar} width={44} height={44} alt="" />
             </span>
             <span>
-              <strong>{sender.name}</strong> {visitor ? '回应了你 · ' + greeting.label : greeting.text}
-              <small>
-                {visitor ? '刚刚' : exchange?.reply ? '已回应 · ' + exchange.reply.label : '回个招呼'}
-              </small>
+              <strong>{sender.name}</strong> {text}
+              <small>{detail}</small>
             </span>
-            <Image unoptimized className={s.badge} src={greeting.url} alt="" width={38} height={45} />
+            <Image unoptimized className={s.badge} src={sticker.url} alt="" width={38} height={45} />
             {fresh && <span className={s.dot} role="img" aria-label="未读" />}
           </button>
-        )}
-        {(all ? messages : messages.slice(0, greeting ? 4 : 5)).map((item) => (
+        ))}
+        {(all ? messages : messages.slice(0, 5 - greetings.length)).map((item) => (
           <button
             key={item.id}
             className={s.notice}
@@ -425,6 +418,18 @@ export function AccountActions() {
               <MenuIcon name="profile" />
               {visiting ? '切回本人视角' : '个人主页'}
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                close();
+                router.push('/preview/members');
+              }}
+            >
+              <MenuIcon name="members" />
+              成员名册
+            </button>
             <div className={s.logout}>
               <button
                 type="button"
@@ -433,7 +438,8 @@ export function AccountActions() {
                 onClick={() => {
                   close();
                   setLogged(false);
-                  if (path === '/preview/profile') router.replace('/preview/home');
+                  if (path === '/preview/profile' || path === '/preview/members')
+                    router.replace('/preview/home');
                 }}
               >
                 <MenuIcon name="logout" />

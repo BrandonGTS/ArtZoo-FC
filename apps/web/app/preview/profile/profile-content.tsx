@@ -14,7 +14,7 @@ import s from './profile-content.module.css';
 
 const tabs = ['心愿', '活动'].map((label) => ({ key: label, label }));
 
-export default function ProfileContent({ visitor }: { visitor: boolean }) {
+export default function ProfileContent({ visitor, noWishes }: { visitor: boolean; noWishes?: boolean }) {
   const [tab, select] = useState('心愿');
   return (
     <section className={s.content}>
@@ -31,7 +31,7 @@ export default function ProfileContent({ visitor }: { visitor: boolean }) {
         />
       )}
       <div hidden={!visitor && tab !== '心愿'}>
-        <WishPapers cardTemplate={<WishCard />} />
+        {noWishes ? <p className={s.empty}>还没有发布心愿</p> : <WishPapers cardTemplate={<WishCard />} />}
       </div>
       {!visitor && tab === '活动' && <Activities />}
     </section>
