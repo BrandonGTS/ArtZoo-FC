@@ -116,7 +116,9 @@
   content: '✧';
   margin-right: 0.3rem;
 }
-.page button {
+.page button,
+.change .eye,
+.change .code button {
   border: 0;
   cursor: pointer;
   background: transparent;
@@ -124,7 +126,8 @@
   font: inherit;
   padding: 0;
 }
-.page button:disabled {
+.page button:disabled,
+.change .code button:disabled {
   cursor: default;
 }
 .field {
@@ -218,7 +221,8 @@
 .field:has([aria-invalid='true']) :is(.control, :global(.ant-select)) {
   border-color: var(--ant-color-error);
 }
-.page .eye {
+.page .eye,
+.change .eye {
   display: grid;
   place-items: center;
   margin-right: 0.45rem;
@@ -231,7 +235,8 @@
 .sheet .close:hover {
   background: var(--artzoo-fill);
 }
-.code button {
+.code button,
+.change .code button {
   background: color-mix(in srgb, var(--wish), var(--activities-paper));
   border: 1px solid var(--line);
   border-radius: var(--ant-border-radius-lg);
@@ -246,6 +251,25 @@
   background: transparent;
   color: var(--artzoo-secondary);
   font-variant-numeric: tabular-nums;
+}
+.change {
+  --control: 2.75rem;
+}
+.change .codeHint,
+.change .warning {
+  font-size: 0.85rem;
+  margin: 0 0 1rem;
+  color: var(--artzoo-secondary);
+}
+.change .codeHint {
+  color: var(--artzoo-primary);
+  margin-top: -0.65rem;
+}
+.change .codeHint[role='alert'] {
+  color: var(--ant-color-error);
+}
+.change .field:has(.error) + .codeHint {
+  margin-top: 0;
 }
 .page .primary {
   width: 100%;
@@ -395,6 +419,7 @@
     gap: 0.5rem;
   }
   .code button,
+  .change .code button,
   .page .link,
   .page .back {
     font-size: 0.875rem;
@@ -411,7 +436,8 @@
   .code .control > svg {
     display: none;
   }
-  .page .eye {
+  .page .eye,
+  .change .eye {
     margin-right: 0.2rem;
   }
   .pair .control > svg,

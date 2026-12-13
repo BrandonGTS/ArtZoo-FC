@@ -10,8 +10,10 @@ import {
   type SetStateAction
 } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
+import { bindingFor, type Bindings } from '../account/preview-binding';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
 import { getStandalonePage, myActivitiesPath, penaltiesPath } from '../preview-pages';
@@ -26,6 +28,7 @@ import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
 export const art = '/artzoo/preview/profile/';
+const AccountSettings = dynamic(() => import('../account/account-settings'), { ssr: false });
 
 const guest = {
   membership: '正式成员',
@@ -48,7 +51,19 @@ const owner = {
 function useMember(initial: typeof owner) {
   // Only the current preview remembers invited profiles. Other numbers keep using the demo member.
   const [profiles, setProfiles] = useState<Record<string, typeof initial>>({ demo: initial });
-  const [key, select] = useState('demo');
+  const [{ key, phone }, select] = useState({
+    key: 'demo',
+    phone: initial === owner ? '0612' : '0816'
+  });
+  const [bindings, update] = useState<Record<string, Bindings>>({});
+  const binding = bindingFor(bindings, phone, key, initial === owner);
+  const settings = {
+    phone,
+    bindings: binding.state,
+    save(next: Bindings) {
+      update((all) => ({ ...all, [binding.key]: next }));
+    }
+  };
   const person = profiles[key] ?? initial;
   function setPerson(update: SetStateAction<typeof initial>) {
     setProfiles((all) => ({
@@ -57,7 +72,7 @@ function useMember(initial: typeof owner) {
     }));
   }
   function signIn(number: string) {
-    select(profiles[number] ? number : 'demo');
+    select({ key: profiles[number] ? number : 'demo', phone: number });
   }
   function registerProfile(
     number: string,
@@ -75,19 +90,28 @@ function useMember(initial: typeof owner) {
     pinned: useState<string>(),
     view: useState(initialView)
   };
-  return { person, setPerson, shown, setShown, inbox, signIn, registerProfile };
+  return { person, setPerson, shown, setShown, inbox, signIn, registerProfile, settings };
 }
 function useDemoAccount() {
   const { member, profile, logged, setLogged } = usePreviewIdentity();
+  const page = usePathname() + '?' + useSearchParams();
+  const [settingsAt, setSettingsAt] = useState<string>();
+  if (settingsAt && settingsAt !== page) setSettingsAt(undefined);
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
   const appeals = useViewerState<Record<string, string>>(() => ({}));
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest) };
-  const { person: viewer, inbox } = members[member];
+  const { person: viewer, inbox, settings } = members[member];
   return {
     wishes,
     appeals,
     ...members[profile],
+    settings: {
+      ...settings,
+      open: settingsAt === page,
+      show: () => setSettingsAt(page),
+      close: () => setSettingsAt(undefined)
+    },
     signIn: members[member].signIn,
     registerProfile: members[member].registerProfile,
     codes,
@@ -104,7 +128,25 @@ function useDemoAccount() {
 
 const Account = createContext<ReturnType<typeof useDemoAccount> | null>(null);
 export function PreviewAccountProvider({ children }: { children: ReactNode }) {
-  return <Account.Provider value={useDemoAccount()}>{children}</Account.Provider>;
+  const account = useDemoAccount();
+  const { openLogin } = usePreviewIdentity();
+  const path = usePathname();
+  const router = useRouter();
+  // Keep the success dialog mounted when changing the password removes the signed-in header.
+  return (
+    <Account.Provider value={account}>
+      {children}
+      {account.settings.open && (
+        <AccountSettings
+          onClose={(action) => {
+            account.settings.close();
+            if (!account.logged && getStandalonePage(path)) router.replace('/preview/home');
+            if (action === 'login') openLogin();
+          }}
+        />
+      )}
+    </Account.Provider>
+  );
 }
 export function usePreviewAccount() {
   return useContext(Account)!;
@@ -343,7 +385,7 @@ function MessageList({
 }
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
-  const { logged, setLogged, viewer: person } = usePreviewAccount();
+  const { logged, setLogged, viewer: person, settings } = usePreviewAccount();
   const { home: myProfile, visiting, openLogin } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
@@ -362,7 +404,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
     );
   const avatar = <Image unoptimized src={person.avatar} width={32} height={32} alt="" />;
   return (
-    <div className={s.account}>
+    <div className={s.account} data-pause-page-wheel={settings.open ? '' : undefined}>
       {inbox.feedback.contextHolder}
       <AccountDropdown
         label={hasUnread ? '消息，有未读' : '消息'}
@@ -446,6 +488,19 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
             >
               <MenuIcon name="members" />
               成员名册
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-haspopup="dialog"
+              onClick={() => {
+                close();
+                settings.show();
+              }}
+            >
+              <Icon name="manage" />
+              账号设置
             </button>
             <div className={s.logout}>
               <button
