@@ -15,6 +15,8 @@ const item = (id, owned, registration, status = 'OPEN') => ({
   activity: { id, owned },
   registeredCount: registration ? 1 : 0,
   registration,
+  wasRegistered: Boolean(registration),
+  withdrawn: false,
   status
 });
 const ids = (view) => view.rows.map(({ activity }) => activity.id);
@@ -58,6 +60,32 @@ test('history is newest first and excludes waiting and fully registered activiti
   assert.deepEqual(ids(page(items, '我报名的', true)), ['end']);
   assert.deepEqual(ids(page(items)), ['full', 'waiting']);
   assert.equal(page(items, '我发起的', true).total, 2);
+});
+
+test('cancelled sign-ups remain in history without granting an active seat', () => {
+  const member = { ...item('member', false, undefined, 'CANCELLED'), wasRegistered: true };
+  const both = { ...item('both', true, undefined, 'SERIES_CANCELED'), wasRegistered: true };
+  const items = [
+    member,
+    both,
+    item('owner', true, undefined, 'CANCELLED'),
+    item('unrelated', false, undefined, 'CANCELLED')
+  ];
+  assert.deepEqual(ids(page(items, '全部', true)), ['owner', 'both', 'member']);
+  assert.deepEqual(ids(page(items, '我报名的', true)), ['both', 'member']);
+  assert.deepEqual(ids(page(items, '我发起的', true)), ['owner', 'both']);
+  assert.deepEqual(ids(page(items, '我报名的')), []);
+});
+
+test('a withdrawal is historical only when the activity is cancelled or over', () => {
+  const left = { ...item('left', false), wasRegistered: true, withdrawn: true };
+  assert.deepEqual(ids(page([left], '我报名的')), []);
+  assert.deepEqual(ids(page([left], '我报名的', true)), []);
+  for (const status of ['CANCELLED', 'TIME_ENDED']) {
+    const [row] = page([{ ...left, status }], '我报名的', true).rows;
+    assert.equal(row.withdrawn, true);
+    assert.equal(row.registration, undefined);
+  }
 });
 
 test('a withdrawn or cancelled event stays mounted only until its open detail closes', () => {

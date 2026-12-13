@@ -11,14 +11,15 @@ export function personalActivityPage(
   requested: number,
   openId?: string
 ) {
-  const matching = items.filter(({ activity, registration, status }) => {
+  const matching = items.filter(({ activity, registration, wasRegistered, status }) => {
     // An open detail is mounted inside its row. Keep it through a withdrawal or cancellation.
     if (activity.id === openId) return true;
     const past = status === 'CANCELLED' || status === 'SERIES_CANCELED' || status === 'TIME_ENDED';
     if (history !== past) return false;
-    if (category === '我报名的') return Boolean(registration);
+    const joined = history ? wasRegistered : Boolean(registration);
+    if (category === '我报名的') return joined;
     if (category === '我发起的') return Boolean(activity.owned);
-    return Boolean(activity.owned || registration);
+    return Boolean(activity.owned || joined);
   });
   if (history) matching.reverse();
   const total = matching.length;

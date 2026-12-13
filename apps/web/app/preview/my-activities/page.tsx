@@ -50,7 +50,7 @@ function MyActivities() {
   const [openId, setOpenId] = useState<string>();
   const [editing, edit] = useState<PreviewActivity>();
   const { saveActivities } = usePreviewActivityPlanning();
-  const items = usePersonalActivities(openId);
+  const items = usePersonalActivities(openId, history);
   const { rows, total, totalPages, page } = personalActivityPage(items, category, history, requested, openId);
   const scroll = useRef<HTMLDivElement>(null);
   const positions = useRef(new Map<string, { top: number; page: number }>());

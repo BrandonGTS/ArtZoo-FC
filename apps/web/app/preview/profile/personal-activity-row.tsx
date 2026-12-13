@@ -10,7 +10,7 @@ import activityStyles from '../activities/activities-preview.module.css';
 import s from './profile-content.module.css';
 
 export default function PersonalActivityRow({
-  item: { activity, registeredCount, registration },
+  item: { activity, registeredCount, registration, wasRegistered, withdrawn },
   setOpenId,
   className,
   past,
@@ -25,6 +25,8 @@ export default function PersonalActivityRow({
   onEdit?(activity: PreviewActivity): void;
 }) {
   const { id, title, artwork, startsAt, location, owned, capacity, mode } = activity;
+  const joined = past ? wasRegistered : Boolean(registration);
+  const label = past ? (withdrawn ? '已退出' : '曾报名') : '已报名';
   const { month, day } = toBeijingParts(startsAt);
   const { time, weekday } = formatPreviewDateTime(startsAt);
   return (
@@ -42,7 +44,7 @@ export default function PersonalActivityRow({
           ) : (
             <>
               {owned && <span>我发起</span>}
-              {registration && <span className={s.joined}>{past ? '曾报名' : '已报名'}</span>}
+              {joined && <span className={s.joined}>{label}</span>}
             </>
           )}
         </div>

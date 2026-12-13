@@ -228,22 +228,28 @@ export function usePreviewActivityRegistration(activity: PreviewActivity) {
 export type PersonalActivity = {
   activity: PreviewActivity;
   registration?: PreviewRegistration;
+  wasRegistered: boolean;
+  withdrawn: boolean;
   registeredCount: number;
   status: ReturnType<typeof previewActivityStatus>;
 };
 
 // Keep an open dialog mounted until it closes, even after the member withdraws.
-export function usePersonalActivities(openId?: string) {
+export function usePersonalActivities(openId?: string, history = false) {
   const store = useContext(PreviewActivityRegistrations);
   if (!store) throw new Error('Missing preview activity registration provider');
   const { activities } = usePreviewActivityPlanning();
   return activities
     .flatMap<PersonalActivity>((activity) => {
-      const { registration, registeredCount } = registrationFor(activity, activities, store);
-      if (!activity.owned && !registration && activity.id !== openId) return [];
-      return [
-        { activity, registeredCount, registration, status: previewActivityStatus(activity, registeredCount) }
-      ];
+      const { registration, registeredCount, wasRegistered, withdrawn } = registrationFor(
+        activity,
+        activities,
+        store
+      );
+      const joined = history ? wasRegistered : Boolean(registration);
+      if (!activity.owned && !joined && activity.id !== openId) return [];
+      const status = previewActivityStatus(activity, registeredCount);
+      return [{ activity, registeredCount, registration, wasRegistered, withdrawn, status }];
     })
     .sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt));
 }
@@ -266,10 +272,13 @@ function registrationFor(
     activity.mode === 'SINGLE' || activity.period.number === 1 || activity.confirmed
       ? store.records[registrationKey(activity)]
       : undefined;
-  const registration = activity.canceled ? undefined : activeRegistration(roster, record);
+  // Keep the sign-up in history when cancellation releases the seat.
+  const selection = activeRegistration(roster, record);
+  const registration = activity.canceled ? undefined : selection;
   return {
     roster,
     registration,
+    wasRegistered: Boolean(selection || record?.withdrawn),
     registeredCount: activity.canceled ? 0 : roster.registeredCount + Number(Boolean(registration)),
     withdrawn: record?.withdrawn === true,
     freeWithdrawal: record?.freeWithdrawal === true,
