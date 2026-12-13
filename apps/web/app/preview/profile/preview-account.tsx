@@ -14,8 +14,8 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
-import { getStandalonePage, myActivitiesPath } from '../preview-pages';
-import { usePreviewIdentity } from './preview-identity';
+import { getStandalonePage, myActivitiesPath, penaltiesPath } from '../preview-pages';
+import { usePreviewIdentity, useViewerState } from './preview-identity';
 import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, greetings, type Greeting, useGreetingExchange } from './greeting';
@@ -80,11 +80,13 @@ function useMember(initial: typeof owner) {
 function useDemoAccount() {
   const { member, profile, logged, setLogged } = usePreviewIdentity();
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
+  const appeals = useViewerState<Record<string, string>>(() => ({}));
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest) };
   const { person: viewer, inbox } = members[member];
   return {
     wishes,
+    appeals,
     ...members[profile],
     signIn: members[member].signIn,
     registerProfile: members[member].registerProfile,
@@ -205,7 +207,9 @@ export function useInbox() {
   };
 }
 
-export function NoticePhoto({ item }: { item: Notice }) {
+export type InboxShortcut = Pick<Notice, 'name' | 'text' | 'summary' | 'icon' | 'avatar'> & { open(): void };
+
+export function NoticePhoto({ item }: { item: Pick<Notice, 'icon' | 'avatar'> }) {
   const { icon, avatar } = item;
   return (
     <span className={s.photo}>
@@ -222,7 +226,15 @@ export function NoticePhoto({ item }: { item: Notice }) {
   );
 }
 
-function MessageList({ close, inbox }: { close: () => void; inbox: ReturnType<typeof useInbox> }) {
+function MessageList({
+  close,
+  inbox,
+  shortcuts
+}: {
+  close: () => void;
+  inbox: ReturnType<typeof useInbox>;
+  shortcuts?: InboxShortcut[];
+}) {
   const { messages, readAll, open, hasUnread } = inbox;
   const [replying, setReplying] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
@@ -264,6 +276,26 @@ function MessageList({ close, inbox }: { close: () => void; inbox: ReturnType<ty
         </button>
       </div>
       <div className={s.list} ref={list}>
+        {shortcuts?.map((item) => (
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            tabIndex={-1}
+            key={item.name}
+            className={s.notice}
+            onClick={() => {
+              close();
+              item.open();
+            }}
+          >
+            <NoticePhoto item={item} />
+            <span>
+              <strong>{item.name}</strong> {item.text}
+              <small>{item.summary}</small>
+            </span>
+          </button>
+        ))}
         {messages.length === 0 && <p>暂无消息</p>}
         {messages.slice(0, 5).map((item) => (
           <button
@@ -310,7 +342,7 @@ function MessageList({ close, inbox }: { close: () => void; inbox: ReturnType<ty
   );
 }
 
-export function AccountActions() {
+export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const { logged, setLogged, viewer: person } = usePreviewAccount();
   const { home: myProfile, visiting, openLogin } = usePreviewIdentity();
   const inbox = useInbox(),
@@ -342,7 +374,7 @@ export function AccountActions() {
           </span>
         }
       >
-        {(close) => <MessageList inbox={inbox} close={close} />}
+        {(close) => <MessageList inbox={inbox} close={close} shortcuts={shortcuts} />}
       </AccountDropdown>
       <AccountDropdown
         label={person.name + '的个人菜单'}
@@ -389,6 +421,19 @@ export function AccountActions() {
             >
               <MenuIcon name="activities" />
               我的活动
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-current={path === penaltiesPath ? 'page' : undefined}
+              onClick={() => {
+                close();
+                if (path !== penaltiesPath) router.push(penaltiesPath);
+              }}
+            >
+              <MenuIcon name="shield" />
+              处罚与申诉
             </button>
             <button
               type="button"

@@ -1,10 +1,12 @@
+export const penaltiesPath = '/preview/activity-penalties';
 export const myActivitiesPath = '/preview/my-activities';
 
 const standalonePages = [
   { id: 'profile', href: '/preview/profile', label: '个人主页' },
   { id: 'members', href: '/preview/members', label: '成员名册' },
   { id: 'messages', href: '/preview/messages', label: '消息中心' },
-  { id: 'my-activities', href: myActivitiesPath, label: '我的活动' }
+  { id: 'my-activities', href: myActivitiesPath, label: '我的活动' },
+  { id: 'activity-penalties', href: penaltiesPath, label: '处罚与申诉' }
 ] as const;
 
 export function getStandalonePage(pathname: string) {

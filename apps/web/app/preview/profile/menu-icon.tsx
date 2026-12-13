@@ -22,7 +22,14 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 import { previewIcons } from '../home/preview-sidebar';
+const shield = 'M12 22c5-2 8-5 8-10V5c-3 0-6-1-8-3-2 2-5 3-8 3v7c0 5 3 8 8 10Z';
 const paths = {
+  shield: shield + 'M9 12l2 2 4-4',
+  restricted: shield + 'M12 8v4m0 4h.01',
+  rules:
+    'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M9.5 9a2.6 2.6 0 1 1 4.4 2.2C12.8 12 12 12.3 12 13.8M12 17h.01',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
+  resolved: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 12l3 3 5-6',
   activities: previewIcons.activities,
   history: 'M3 11a9 9 0 1 1 2.1 7M3 5v6h6m3-4v5l3 2',
   lotteries: previewIcons.lotteries,
