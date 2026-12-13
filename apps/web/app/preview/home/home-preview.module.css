@@ -80,11 +80,13 @@
   color: var(--cream);
 }
 
-.logoPlaceholder {
+.logo {
   grid-row: 1;
-  inline-size: min(100%, 4rem);
-  aspect-ratio: 1;
+  inline-size: min(115%, 4.7rem);
+  block-size: 2.25rem;
+  margin-block-start: -1rem;
   background: var(--cream);
+  mask: url('/artzoo/logo-mask.png') center / contain no-repeat;
 }
 
 .sidebarNav {
@@ -152,11 +154,13 @@
 }
 
 .navIcon {
-  inline-size: clamp(0.625rem, 1.35vw, 1.1875rem);
+  inline-size: clamp(1rem, 1.6vw, 1.375rem);
   aspect-ratio: 1;
-  border-radius: 0.1875rem;
-  background: currentColor;
-  opacity: 0.8;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 @media (forced-colors: active) {
@@ -187,10 +191,6 @@
 
 /* The sidebar queries its usable height after padding. */
 @container preview-sidebar (block-size < 36rem) {
-  .logoPlaceholder {
-    inline-size: 0.75rem;
-  }
-
   .sidebarNav {
     --nav-edge-size: var(--nav-help-size);
     --nav-gap: 0.25rem;
@@ -208,7 +208,7 @@
 }
 
 @container preview-sidebar (block-size < 3.25rem) {
-  .logoPlaceholder {
+  .logo {
     display: none;
   }
 
@@ -412,10 +412,9 @@
 
 .content {
   display: grid;
-  grid-template-rows: auto auto;
-  align-content: start;
+  grid-template: auto 1fr / minmax(0, 1fr);
   min-block-size: 100%;
-  padding-block-end: var(--preview-content-bottom-gap, 1rem);
+  padding-block-end: clamp(1rem, 2.8vw, 2.5rem);
 }
 
 .pageHeader {
@@ -569,10 +568,11 @@
 }
 
 .features {
+  --feature-gap: clamp(1rem, 1.8vw, 1.625rem);
   display: grid;
-  grid-template-columns: minmax(0, 3.15fr) minmax(0, 2fr);
-  gap: var(--card-gap);
-  min-block-size: var(--preview-content-row-min-size, auto);
+  grid-template-columns: minmax(0, 1.8fr) minmax(21rem, 1fr);
+  gap: var(--feature-gap);
+  max-block-size: 43rem;
 }
 
 .album,
@@ -581,14 +581,13 @@
 }
 
 .album {
-  --album-control-inset: clamp(0.75rem, 1.6vw, 1.25rem);
+  --album-control-inset: clamp(1rem, 2.7vw, 2.375rem);
 
   position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   align-self: stretch;
   inline-size: 100%;
-  aspect-ratio: 1.54;
   min-block-size: 13rem;
 }
 
@@ -606,7 +605,7 @@
 .albumSlide {
   position: absolute;
   inset: 0;
-  background: var(--cover);
+  background: var(--cover) 34% center / cover;
 }
 
 .albumSlide[data-motion='out'] {
@@ -644,12 +643,52 @@
   }
 }
 
-.albumSlide[data-slide='1'] {
-  background: var(--photo);
+.albumCaption {
+  position: relative;
+  grid-area: 1 / 1;
+  align-content: end;
+  padding: var(--album-control-inset);
+  padding-inline-end: calc(9.5rem + var(--album-control-inset));
+  border-radius: inherit;
+  color: var(--cream);
+  text-decoration: none;
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--ink) 89%, transparent));
+  font-weight: 650;
 }
 
-.albumSlide[data-slide='2'] {
-  background: var(--line);
+.albumCaption:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -0.5rem;
+}
+
+.albumCaption h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0.625rem 0 0;
+  font:
+    bold clamp(1.5rem, 3vw, 2.625rem)/1.16 'Songti SC',
+    serif;
+  letter-spacing: 0.025em;
+}
+
+.albumCaption .arrow {
+  font-size: 0.65em;
+}
+
+.album .albumDots {
+  place-self: end;
+  margin: var(--album-control-inset);
+  padding: 0.0625rem 0.75rem 0.0625rem 0.25rem;
+}
+
+.album .albumDots button {
+  block-size: 2.75rem;
+  aspect-ratio: auto;
+}
+
+.album .albumDots:not(:has(.albumPlayback)) {
+  padding-inline-start: 0.75rem;
 }
 
 .albumDots {
@@ -659,7 +698,8 @@
   margin-block-end: var(--album-control-inset);
   padding: 0.125rem 0.25rem;
   border-radius: 99rem;
-  background: var(--ink);
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+  backdrop-filter: blur(8px);
   color: var(--cream);
 }
 
@@ -731,13 +771,14 @@
   margin: 0;
 }
 
+.noEvent,
 .cardHeader {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  color: var(--highlight);
+  gap: 0.4rem;
+  font-size: clamp(0.84rem, 4cqi, 1rem);
 }
 
 .arrow {
@@ -772,49 +813,148 @@
 }
 
 .featureStack {
+  --ticket-height: 11.25rem;
   display: grid;
-  grid-template-rows: minmax(min-content, 61fr) minmax(min-content, 39fr);
-  gap: var(--card-gap);
+  grid-template-rows: minmax(min-content, 1fr) calc(var(--ticket-height) + 1.4rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--feature-gap);
+  container: highlights / inline-size;
 }
-
-.event,
-.wish {
-  padding: var(--card-padding);
+.featureStack .cardSlide {
+  scroll-snap-stop: always;
 }
-
+.featureStack .cardMarkers {
+  position: absolute;
+  inset: clamp(1rem, 6cqi, 1.75rem) clamp(1rem, 6cqi, 1.75rem) auto auto;
+  padding: 0.125rem 0.4rem;
+}
+.featureStack .cardMarkers button[aria-current='true']::before {
+  background: var(--highlight);
+  border-radius: 1rem;
+  width: 1.1rem;
+  aspect-ratio: 2.2;
+}
 .event {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  gap: clamp(0.625rem, 0.9vw, 0.875rem);
+  --inset: clamp(0.875rem, 6cqi, 1.625rem);
+  display: flex;
+  flex-direction: column;
   background: var(--ink);
   color: var(--cream);
+  border-radius: var(--card-radius);
 }
-
-.cardHeader h2 {
-  font-size: clamp(1rem, 1.3vw, 1.1875rem);
+.eventArt {
+  flex: 1;
+  min-block-size: 6.25rem;
+  margin: calc(var(--inset) / 2) calc(var(--inset) / 2) 0;
+  border-radius: calc(var(--card-radius) * 0.65);
+  background: var(--cover) url('/artzoo/preview/home/quiet-night.svg') center 55% / cover;
 }
-
-@media (width >= 54rem) {
-  .cardHeader > button {
-    min-block-size: 1.875rem;
-    padding-block: 0.25rem;
+.eventInfo {
+  padding: 1rem var(--inset) 1.375rem;
+}
+.eventDetails,
+.eventDetails > span,
+.noEvent a {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cardHeader time {
+  font-weight: 650;
+  font-size: 1.06em;
+}
+.eventInfo h2,
+.eventDetails span span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.eventInfo h2 {
+  font-size: clamp(1.25rem, 7cqi, 1.8125rem);
+  margin: 0.375rem 0 0.875rem;
+}
+.noEvent {
+  padding: 1.5rem var(--inset);
+}
+.noEvent h2 {
+  margin: 0.5rem 0 0;
+  font-size: clamp(1.125rem, 6cqi, 1.625rem);
+}
+.cardHeader,
+.noEvent strong,
+.eventDetails svg,
+.noEvent a {
+  color: var(--highlight);
+}
+.noEvent a {
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--cover);
+  border-radius: 99rem;
+  font-size: 0.875rem;
+  font-weight: bold;
+  text-decoration: none;
+}
+.eventDetails {
+  gap: clamp(0.55rem, 3.5cqi, 1.25rem);
+  font-size: clamp(0.8rem, 3.5cqi, 0.94rem);
+  border-block-start: 1px solid color-mix(in srgb, var(--line) 37%, transparent);
+  padding-block-start: 0.875rem;
+}
+.eventDetails > span:first-child {
+  min-inline-size: 0;
+}
+.eventDetails svg,
+.eventDetails > span:nth-child(2),
+.eventLink,
+.noEvent a {
+  flex: none;
+  white-space: nowrap;
+}
+.eventLink {
+  margin-inline-start: auto;
+}
+.eventLink::after {
+  content: ' ↗';
+}
+@media (width >= 54rem) and (height <= 50rem) {
+  .content {
+    --preview-heading-gap: clamp(0.25rem, 10svh - 4.5rem, 0.75rem);
+    --preview-subtitle-gap: var(--preview-heading-gap);
+    --preview-subtitle-row-size: auto;
+    padding-block-end: 1rem;
+  }
+  .content .pageHeader {
+    margin-block-end: 1rem;
+  }
+  .features {
+    --feature-gap: 1rem;
+  }
+  .eventInfo {
+    padding-block: 0.75rem;
+  }
+  .eventInfo h2 {
+    margin-block: 0.25rem 0.5rem;
+  }
+  .eventDetails {
+    padding-block-start: 0.5rem;
   }
 }
-
-.eventDetails {
-  --activity-fact-min-width: 10.5rem;
-
-  display: grid;
-  align-content: start;
-  gap: clamp(0.5rem, 0.85vw, 0.75rem);
-  padding-block-start: clamp(0.625rem, 0.9vw, 0.875rem);
-  border-block-start: 1px solid color-mix(in srgb, var(--cream) 35%, transparent);
+@container highlights (width < 21rem) {
+  .eventDetails {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .eventLink {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .noEvent a,
+  .eventDetails .eventLink {
+    padding-inline: 0.6rem;
+    font-size: 0.8125rem;
+  }
 }
-
-.eventDetails h3 {
-  font-size: clamp(1.125rem, 1.8vw, 1.625rem);
-}
-
 .cardCarousel {
   position: relative;
   display: grid;
@@ -822,7 +962,7 @@
   min-inline-size: 0;
 }
 
-.cardCarousel[data-markers] {
+.cardCarousel[data-markers]:not([data-wheel-cards]) {
   grid-template-rows: minmax(0, 1fr) auto;
 }
 
@@ -878,46 +1018,6 @@
   scroll-snap-align: start;
 }
 
-.wish {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  background: var(--wish);
-}
-
-.wish h2 {
-  font-size: clamp(1.25rem, 1.85vw, 1.6875rem);
-}
-
-.wish p {
-  margin-block: clamp(0.5rem, 1.2vw, 1.0625rem);
-  font-size: clamp(0.875rem, 1.4vw, 1.1875rem);
-}
-
-@media (width < 22rem) {
-  .wish:first-child p {
-    font-size: 0.75rem;
-    line-height: 1.3125rem;
-  }
-}
-
-.wishArt {
-  flex: 0 0 clamp(1.75rem, 5.5vw, 4.875rem);
-  aspect-ratio: 1;
-  margin-inline-end: clamp(0rem, 1.25vw, 1.125rem);
-  border-radius: 38%;
-  background: var(--photo);
-}
-
-.actionLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55em;
-  font-size: clamp(0.8125rem, 1.1vw, 1rem);
-  font-weight: 750;
-}
-
 @media (width < 54rem) {
   .announcement,
   .hero {
@@ -931,14 +1031,31 @@
 
   .features {
     grid-template-columns: minmax(0, 1fr);
+    max-block-size: none;
+  }
+
+  .album {
+    aspect-ratio: 1.4;
+    max-block-size: 27rem;
+  }
+
+  .eventArt {
+    min-block-size: clamp(7.25rem, 44cqi, 14rem);
   }
 
   .title {
     line-height: 1.12;
   }
 
-  .featureStack {
-    grid-template-rows: auto;
+  .albumCaption {
+    padding-inline-end: var(--album-control-inset);
+    font-size: 0.875rem;
+    background: linear-gradient(transparent 42%, color-mix(in srgb, var(--ink) 90%, transparent));
+  }
+
+  .album .albumDots {
+    align-self: start;
+    margin: 0.75rem;
   }
 }
 

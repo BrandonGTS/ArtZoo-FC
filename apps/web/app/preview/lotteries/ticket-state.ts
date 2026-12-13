@@ -32,8 +32,20 @@ export function localPage<T extends { id: string; title: string }>(
   };
 }
 
+export const inAudience = ({ audience, mine }: LotteryView) =>
+  audience === 'MEMBER_FRIEND' || mine.membership === 'MEMBER';
+
 export function participated(row: LotteryView) {
   return row.state === 'DRAWN' && !!row.result && (row.mine.state === 'ACTIVE' || !!row.mine.prize);
+}
+
+export function saveReveal(owner: string | undefined, id: string, time: number) {
+  if (!owner) return;
+  try {
+    localStorage.setItem('artzoo:revealed:' + owner + ':' + id, String(time));
+  } catch {
+    // Keep reveals in memory if storage is unavailable.
+  }
 }
 
 export function readReveals(owner?: string) {

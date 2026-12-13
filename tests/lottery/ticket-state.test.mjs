@@ -1,11 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  inAudience,
   nextAttempt,
   localPage,
   canReviewTicket,
   participated
 } from '../../apps/web/app/preview/lotteries/ticket-state.ts';
+
+test('the ticket can offer check-in before reaching the day target only within its audience', () => {
+  const friend = { membership: 'FRIEND', eligible: false, count: 2 };
+  assert.equal(inAudience({ audience: 'MEMBER', mine: friend }), false);
+  assert.equal(inAudience({ audience: 'MEMBER_FRIEND', mine: friend }), true);
+  assert.equal(inAudience({ audience: 'MEMBER', mine: { ...friend, membership: 'MEMBER' } }), true);
+});
 
 test('a lost response permits a retry, but leaving and rejoining starts a new command', () => {
   const join = nextAttempt('join');
