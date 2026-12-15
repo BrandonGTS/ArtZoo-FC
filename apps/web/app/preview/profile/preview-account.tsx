@@ -214,8 +214,8 @@ export function useInbox() {
     respond: m.kind === 'greeting' ? live.respond : undefined,
     answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
   }));
-  const examples = samples(visitor, greetings, answer, reply);
   const now = useInboxClock(contacts.hasNotices);
+  const examples = samples(visitor, greetings, answer, reply, now);
   const messages = visibleNotices([...contacts.notices(now), ...items, ...examples], marks);
   const unread = messages.filter((m) => m.fresh);
   function mark(batch: Notice[], status: Status = 'read') {

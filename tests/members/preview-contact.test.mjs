@@ -11,6 +11,7 @@ import {
 import {
   inboxPage,
   initialView,
+  samples,
   setStatus,
   visibleNotices
 } from '../../apps/web/app/preview/messages/inbox.ts';
@@ -103,6 +104,33 @@ test('yesterday’s requests cannot displace today’s messages from the bell or
   assert.deepEqual(ids(messages.slice(0, 5)), ['greeting', 'move', 'contact-0', 'contact-1', 'contact-2']);
   assert.deepEqual(ids(inboxPage(messages, initialView).rows), ids([...today, ...older.slice(0, 5)]));
   assert.deepEqual(ids(inboxPage(messages, view).rows), ids(older));
+});
+
+test('the bell and first page interleave real requests with sample messages by their displayed age', () => {
+  const at = Date.parse('2026-01-02T05:30:00Z');
+  const moves = [{ text: '向你挥了挥手' }, { label: '比心' }];
+  const examples = samples(false, moves, undefined, assert.fail, at);
+  const request = (minutes) =>
+    contactNotice({ ...entry, id: 'contact-' + minutes, createdAt: at - minutes * 60000 }, at);
+  const merge = (minutes) => visibleNotices([...minutes.map(request), ...examples], {});
+  const ids = (rows) => rows.map((row) => row.id);
+  const old = merge([150, 151, 152, 153, 154]);
+  assert.deepEqual(ids(old.slice(0, 5)), ['wave', 'comment', 'move', 'response', 'contact-150']);
+  const mixed = merge([0, 5, 15, 30, 180]);
+  const expected = ['contact-0', 'wave', 'contact-5', 'comment', 'contact-15', 'move', 'contact-30'];
+  assert.deepEqual(ids(inboxPage(mixed, initialView).rows), expected);
+  assert.deepEqual(ids(mixed.slice(0, 5)), expected.slice(0, 5));
+  const prior = merge([17 * 60, 72 * 60 + 1]).filter((row) => row.day > 0);
+  assert.deepEqual(ids(prior), [
+    'prize',
+    'contact-1020',
+    'join',
+    'system',
+    'like',
+    'draw',
+    'contact-4321',
+    'organize'
+  ]);
 });
 
 test('new greetings and replies stay reachable when five visitor messages already fill the bell', () => {

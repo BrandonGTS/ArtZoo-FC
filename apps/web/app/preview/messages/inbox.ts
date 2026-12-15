@@ -1,3 +1,4 @@
+import { beijingDateKey, fromBeijingPicker } from '@artzoo/domain';
 import type { Greeting } from '../profile/greeting';
 
 export const categories = ['全部', '互动', '活动', '抽奖', '系统'];
@@ -84,23 +85,41 @@ const hunt = {
   picture: '/artzoo/preview/activities/treasure-maps.webp',
   target: 'treasure-maps'
 } as const;
-const today = (id: string, time: string) => ({ id, time, day: 0, fresh: true });
-const yesterday = (id: string, time: string) => ({ id, time, day: 1 });
-const earlier = (id: string, days: number) => ({ id, time: days + ' 天前', day: 2 });
-
 // Independent sample correspondents leave both demo profiles free to greet each other.
 export function samples(
   guest: boolean,
   moves: Greeting[],
   answer: Greeting | undefined,
-  reply: (item: Greeting) => void
+  reply: (item: Greeting) => void,
+  now = Date.now()
 ): Notice[] {
-  const sender = { ...today('wave', '刚刚'), ...person('星屿', 6), type: '打招呼' };
+  const today = (id: string, minutes: number) => ({
+    id,
+    time: !minutes ? '刚刚' : minutes < 60 ? minutes + ' 分钟前' : minutes / 60 + ' 小时前',
+    day: 0,
+    fresh: true,
+    // Live messages from the last minute take precedence over the sample marked “刚刚”.
+    createdAt: now - (minutes ? minutes * 60_000 : 59_999)
+  });
+  const previousDate = beijingDateKey(now - 86400000);
+  const yesterday = (id: string, time: string) => ({
+    id,
+    time,
+    day: 1,
+    createdAt: fromBeijingPicker(previousDate + 'T' + time).getTime()
+  });
+  const earlier = (id: string, days: number) => ({
+    id,
+    time: days + ' 天前',
+    day: 2,
+    createdAt: now - days * 86400000
+  });
+  const sender = { ...today('wave', 0), ...person('星屿', 6), type: '打招呼' };
   const wave = { ...sender, sticker: moves[0], text: moves[0]!.text };
-  const response = { ...today('response', '2 小时前'), ...person('棉花糖', 10), type: '打招呼' };
-  const daily = { ...coast, ...today('comment', '8 分钟前'), type: '评论', text: '评论了你的日常' };
+  const response = { ...today('response', 120), ...person('棉花糖', 10), type: '打招呼' };
+  const daily = { ...coast, ...today('comment', 8), type: '评论', text: '评论了你的日常' };
   const liked = { ...coast, ...earlier('like', 2), type: '点赞收藏', text: '赞了你的日常' };
-  const event = { ...today('move', '26 分钟前'), type: '我的报名', name: '海钓之夜', text: '集合时间有变' };
+  const event = { ...today('move', 26), type: '我的报名', name: '海钓之夜', text: '集合时间有变' };
   const prize = { ...yesterday('prize', '21:46'), type: '抽奖', name: guest ? '星芒节抽奖' : '周年庆抽奖' };
   const draw = { ...earlier('draw', 3), type: '抽奖', name: '十二月签到礼', text: '新一期抽奖开始了' };
   const system = { ...earlier('system', 2), type: '系统', name: '系统消息', text: '你的入队申请已通过' };
