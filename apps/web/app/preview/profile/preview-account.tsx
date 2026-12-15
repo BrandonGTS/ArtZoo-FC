@@ -14,6 +14,8 @@ import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
 import { bindingFor, type Bindings } from '../account/preview-binding';
+import type { PreviewLogin } from '../contact/preview-contact';
+import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
 import { getStandalonePage, myActivitiesPath, penaltiesPath } from '../preview-pages';
@@ -72,7 +74,9 @@ function useMember(initial: typeof owner) {
     }));
   }
   function signIn(number: string) {
-    select({ key: profiles[number] ? number : 'demo', phone: number });
+    const demo = !profiles[number];
+    select({ key: demo ? 'demo' : number, phone: number });
+    return { demo, phone: number };
   }
   function registerProfile(
     number: string,
@@ -93,7 +97,7 @@ function useMember(initial: typeof owner) {
   return { person, setPerson, shown, setShown, inbox, signIn, registerProfile, settings };
 }
 function useDemoAccount() {
-  const { member, profile, logged, setLogged } = usePreviewIdentity();
+  const { member, profile, logged, setLogged, viewer: identity } = usePreviewIdentity();
   const page = usePathname() + '?' + useSearchParams();
   const [settingsAt, setSettingsAt] = useState<string>();
   if (settingsAt && settingsAt !== page) setSettingsAt(undefined);
@@ -102,7 +106,10 @@ function useDemoAccount() {
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest) };
   const { person: viewer, inbox, settings } = members[member];
+  const [login, setLogin] = useState<PreviewLogin>();
+  const contacts = usePreviewContacts(identity, login, viewer.name);
   return {
+    contacts,
     wishes,
     appeals,
     ...members[profile],
@@ -112,7 +119,10 @@ function useDemoAccount() {
       show: () => setSettingsAt(page),
       close: () => setSettingsAt(undefined)
     },
-    signIn: members[member].signIn,
+    signIn(number: string) {
+      const account = members[member].signIn(number);
+      setLogin({ member, ...account });
+    },
     registerProfile: members[member].registerProfile,
     codes,
     setCodes,
@@ -183,7 +193,7 @@ export const inboxPath = '/preview/messages';
 export function useInbox() {
   const { member } = usePreviewIdentity();
   const visitor = member === 'guest';
-  const { owner, guest, conversation, inbox, logged } = usePreviewAccount();
+  const { owner, guest, conversation, inbox, logged, contacts } = usePreviewAccount();
   const [marks, update] = inbox.marks;
   const [answer, reply] = inbox.example;
   const { undoRef } = inbox;
@@ -195,6 +205,7 @@ export function useInbox() {
   const items: Notice[] = live.greetings.map((m) => ({
     ...m,
     id: m.kind + ':' + m.day,
+    createdAt: m.createdAt,
     type: '打招呼',
     name: sender.name,
     avatar: sender.avatar,
@@ -203,8 +214,9 @@ export function useInbox() {
     respond: m.kind === 'greeting' ? live.respond : undefined,
     answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
   }));
-  const examples = samples(visitor, greetings, answer, reply);
-  const messages = visibleNotices([...items, ...examples], marks);
+  const now = useInboxClock(contacts.hasNotices);
+  const examples = samples(visitor, greetings, answer, reply, now);
+  const messages = visibleNotices([...contacts.notices(now), ...items, ...examples], marks);
   const unread = messages.filter((m) => m.fresh);
   function mark(batch: Notice[], status: Status = 'read') {
     if (status === 'read') for (const m of batch) if (m.fresh) m.markRead?.();
@@ -236,6 +248,7 @@ export function useInbox() {
     } else if (m.fresh) mark([m]);
   }
   return {
+    now,
     messages,
     unread,
     mark,
@@ -250,6 +263,15 @@ export function useInbox() {
 }
 
 export type InboxShortcut = Pick<Notice, 'name' | 'text' | 'summary' | 'icon' | 'avatar'> & { open(): void };
+
+export function ContactStatus({ processed }: Pick<Notice, 'processed'>) {
+  if (processed === undefined) return null;
+  return (
+    <span className={s.contactStatus} data-contact-status={processed ? 'processed' : 'pending'}>
+      {processed ? '已处理' : '待处理'}
+    </span>
+  );
+}
 
 export function NoticePhoto({ item }: { item: Pick<Notice, 'icon' | 'avatar'> }) {
   const { icon, avatar } = item;
@@ -363,6 +385,7 @@ function MessageList({
             {item.sticker && (
               <Image unoptimized className={s.badge} src={item.sticker.url} alt="" width={38} height={45} />
             )}
+            <ContactStatus processed={item.processed} />
             {item.fresh && <span className={s.dot} role="img" aria-label="未读" />}
           </button>
         ))}
@@ -386,7 +409,7 @@ function MessageList({
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const { logged, setLogged, viewer: person, settings } = usePreviewAccount();
-  const { home: myProfile, visiting, openLogin } = usePreviewIdentity();
+  const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
   const router = useRouter(),
@@ -394,7 +417,13 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   if (!logged)
     return (
       <>
-        <button type="button" disabled>
+        <button
+          type="button"
+          className={home.contact}
+          onClick={openContact}
+          aria-haspopup="dialog"
+          data-pause-page-wheel={dialog === 'contact' ? '' : undefined}
+        >
           联系我们
         </button>
         <button className={home.login} type="button" onClick={openLogin}>

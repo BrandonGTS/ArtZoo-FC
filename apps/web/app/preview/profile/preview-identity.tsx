@@ -8,9 +8,9 @@ export type Viewer = Member | 'anonymous';
 
 export type AccountEntry = 'login' | 'reset' | 'member' | 'friend' | 'expired';
 
-function previewEntry(account: string | null, invite: string | null): AccountEntry | null {
+function previewEntry(account: string | null, invite: string | null): AccountEntry | 'contact' | null {
   if (invite !== null) return invite === 'member' || invite === 'friend' ? invite : 'expired';
-  return account === 'login' || account === 'reset' ? account : null;
+  return account === 'login' || account === 'reset' || account === 'contact' ? account : null;
 }
 
 function useIdentity() {
@@ -27,6 +27,9 @@ function useIdentity() {
   }
   function openLogin() {
     setDialog('login');
+  }
+  function openContact() {
+    setDialog('contact');
   }
   function closeAccount() {
     setDialog(null);
@@ -47,7 +50,19 @@ function useIdentity() {
   const target = path === '/preview/members' ? params.get('view') : null;
   const profile: Member = target === 'owner' || target === 'guest' ? target : visiting ? 'owner' : member;
   const home = member === 'guest' ? '/preview/profile?member=guest' : '/preview/profile';
-  return { logged, setLogged, member, viewer, profile, home, visiting, dialog, openLogin, closeAccount };
+  return {
+    logged,
+    setLogged,
+    member,
+    viewer,
+    profile,
+    home,
+    visiting,
+    dialog,
+    openLogin,
+    openContact,
+    closeAccount
+  };
 }
 
 const Identity = createContext<ReturnType<typeof useIdentity> | null>(null);

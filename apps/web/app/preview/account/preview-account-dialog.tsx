@@ -1,6 +1,7 @@
 'use client';
 
 import { ConfigProvider } from 'antd';
+import dynamic from 'next/dynamic';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import PaperModal from '../../../components/ui/paper-modal';
@@ -10,6 +11,7 @@ import home from '../home/home-preview.module.css';
 import AccountForm, { type FormMode } from './account-form';
 import s from './account-dialog.module.css';
 
+const GuestContact = dynamic(() => import('../contact/guest-contact'), { ssr: false });
 const welcome = '/artzoo/preview/profile/welcome.webp';
 const headings = {
   login: ['Welcome', 'Back', '欢迎回来！'],
@@ -26,8 +28,11 @@ export default function PreviewAccountDialog() {
   const { dialog, logged } = usePreviewIdentity();
   return (
     <>
-      {!logged && <link rel={dialog ? 'preload' : 'prefetch'} as="image" href={welcome} />}
-      {dialog && hydrated && <AccountDialog key={dialog} entry={dialog} />}
+      {!logged && (
+        <link rel={dialog && dialog !== 'contact' ? 'preload' : 'prefetch'} as="image" href={welcome} />
+      )}
+      {!logged && hydrated && <GuestContact />}
+      {dialog && dialog !== 'contact' && hydrated && <AccountDialog key={dialog} entry={dialog} />}
     </>
   );
 }
