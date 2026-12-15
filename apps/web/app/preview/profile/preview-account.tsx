@@ -494,6 +494,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               role="menuitem"
               tabIndex={-1}
               aria-haspopup="dialog"
+              data-guide="settings"
               onClick={() => {
                 close();
                 settings.show();

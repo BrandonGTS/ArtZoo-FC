@@ -823,6 +823,7 @@ export default function CreateActivityDialog({
                         {...control}
                         value={draft.title}
                         maxLength={ACTIVITY_LIMITS.title}
+                        data-guide="title"
                         placeholder="例如 周末部队合照"
                         onChange={(event) => update('title', event.target.value)}
                       />

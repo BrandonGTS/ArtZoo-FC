@@ -57,7 +57,7 @@ export default function Profile({
                 </button>
               )}
               {!visitor && (
-                <button onClick={() => setEditor('cover')}>
+                <button data-guide="cover" onClick={() => setEditor('cover')}>
                   <Icon name="camera" />
                   更换封面
                 </button>
@@ -145,7 +145,7 @@ export default function Profile({
                   </AccountDropdown>
                 )
               ) : (
-                <button onClick={() => setEditor('profile')}>
+                <button type="button" data-guide="edit" onClick={() => setEditor('profile')}>
                   <Icon name="edit" />
                   编辑资料
                 </button>
