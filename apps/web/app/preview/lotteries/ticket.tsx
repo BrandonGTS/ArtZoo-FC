@@ -159,6 +159,7 @@ export default function Ticket(props: Props) {
         {minDays && state === 'OPEN' && <Stamps target={minDays} count={mine.count ?? 0} />}
       </TicketFace>
       <button
+        type="button"
         className={styles.open}
         aria-label={'查看详情 · ' + row.title}
         onClick={() => open(hidden || state === 'OPEN' ? 'sealed' : 'detail')}

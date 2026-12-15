@@ -1,0 +1,155 @@
+.sheet.sheet {
+  --pad: clamp(1rem, 4vw, 2rem);
+  --heading-size: clamp(1.25rem, 3vw, 1.5rem);
+  font: 400 1rem/1.55 var(--artzoo-body-font);
+}
+.book {
+  flex: none;
+  padding-top: 1.25rem;
+}
+.book button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.book button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.book .cover {
+  display: grid;
+  justify-items: start;
+  width: 100%;
+  padding: 1.2rem 1.5rem;
+  border-radius: 1rem;
+  background:
+    linear-gradient(
+      90deg,
+      var(--ink) 8%,
+      color-mix(in srgb, var(--ink) 86%, transparent) 36%,
+      transparent 88%
+    ),
+    var(--scene, url('/artzoo/preview/activities/guild-courtyard.webp')) center 52% / cover;
+  color: var(--cream);
+}
+.cover:is([data-page='activities'], [data-page='my-activities']) {
+  --scene: url('/artzoo/preview/activities/stargazing.webp');
+}
+.cover:is([data-page='profile'], [data-page='members'], [data-page='messages']) {
+  --scene: url('/artzoo/preview/profile/bay.webp');
+}
+.cover small {
+  font-weight: 600;
+  color: var(--highlight);
+}
+.cover strong {
+  font-size: clamp(1.25rem, 3vw, 1.6rem);
+}
+.cover span {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 3rem;
+  color: var(--ink);
+  background: var(--highlight);
+  padding: 0.45rem 1rem;
+  margin-top: 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+  min-width: 7rem;
+  justify-content: center;
+}
+.cover:hover span {
+  background: var(--cream);
+}
+.tools,
+.list button,
+.list small {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.tools {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 1.2rem 0 0.65rem;
+}
+.tools :global(.collection-search) {
+  flex: 0 1 13.75rem;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  column-gap: 1.75rem;
+}
+.list button {
+  border-top: 1px solid color-mix(in srgb, var(--line) 66%, transparent);
+  padding: 0.85rem 0.3rem;
+  background: transparent;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.list button:hover {
+  background: color-mix(in srgb, var(--highlight) 32%, transparent);
+}
+.list button > svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.book small,
+.book p {
+  font-size: 0.84rem;
+}
+.list small,
+.book p {
+  color: var(--artzoo-secondary);
+}
+.list small {
+  margin-left: auto;
+  flex: none;
+  font-weight: 400;
+  gap: 0.4rem;
+}
+.cover span svg,
+.list small svg:last-child {
+  rotate: -90deg;
+}
+.book .more,
+.book p button {
+  border-radius: 2rem;
+  background: transparent;
+  font-size: 0.9rem;
+  color: var(--ink);
+  font-weight: 600;
+  padding: 0.5rem 1rem;
+}
+.book .more {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.8rem auto 0;
+}
+.more[aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+.book .more:hover,
+.book p button:hover {
+  background: var(--highlight);
+}
+@media (width < 33rem) {
+  .book .cover {
+    padding: 1rem;
+    background-position:
+      center,
+      60% center;
+  }
+  .tools :global(.collection-search) {
+    flex-basis: 100%;
+  }
+}

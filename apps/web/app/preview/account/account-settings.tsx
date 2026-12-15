@@ -74,6 +74,7 @@ function Overview({ show }: { show(view: View): void }) {
         <strong>QQ 群身份</strong>
         <Button
           shape="round"
+          data-guide="groups"
           type={bound.length ? 'default' : 'primary'}
           onClick={() => show({ screen: 'groups' })}
         >
@@ -285,6 +286,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
                   <label id={label}>选择要绑定的 QQ 群</label>
                   <Select
                     aria-labelledby={label}
+                    data-guide="group"
                     value={selected}
                     onChange={select}
                     options={available.map((value) => ({ value, label: value }))}
@@ -293,7 +295,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
                   <p>密钥仅限本人使用，5 分钟内有效。重新生成后，旧密钥会失效。</p>
                   <div className={profileDialog.classNames.footer}>
                     <Button onClick={back}>返回</Button>
-                    <Button type="primary" onClick={() => issue(selected)}>
+                    <Button data-guide="issue" type="primary" onClick={() => issue(selected)}>
                       生成一次性密钥
                     </Button>
                   </div>

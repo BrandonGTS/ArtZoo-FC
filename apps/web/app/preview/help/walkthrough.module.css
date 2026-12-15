@@ -1,0 +1,130 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  overscroll-behavior: none;
+  font: 400 1rem/1.5 var(--artzoo-body-font);
+  background: var(--paper);
+  color: var(--ink);
+}
+.stage:not([open]),
+.stage iframe[data-standby] {
+  display: block;
+  visibility: hidden;
+  pointer-events: none;
+}
+.stage iframe {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+.stage button {
+  cursor: pointer;
+  box-shadow: none;
+}
+.stage .spot {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: transparent;
+  box-shadow:
+    0 0 0 3px var(--highlight),
+    0 0 0 150vmax color-mix(in srgb, var(--ink) 62%, transparent);
+}
+.tip {
+  position: absolute;
+  width: min(356px, 100% - 24px);
+  max-width: calc(100% - 24px);
+  border-radius: 1.25rem;
+  padding: 1rem 1.25rem 1.15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: var(--activities-paper);
+  box-shadow: 0 6px 30px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.stage button:is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+}
+.tip header,
+.tip footer,
+.tip footer > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tip header {
+  justify-content: space-between;
+  margin-bottom: 0.65rem;
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+.tip header button,
+.tip footer > button:first-child {
+  color: inherit;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.tip header button {
+  margin: -0.45rem -0.5rem -0.45rem 0;
+  font: 400 1.5rem/1 var(--artzoo-body-font);
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+}
+.tip header button:hover {
+  background: var(--cream);
+}
+.tip h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+.tip p {
+  margin: 0.35rem 0 1rem;
+  font-size: 0.94rem;
+}
+.tip footer > button:first-child {
+  margin-right: auto;
+  gap: 0.15rem;
+  font: inherit;
+  font-size: 0.9rem;
+}
+.tip footer svg {
+  rotate: 90deg;
+}
+.stage .tip footer :global(.ant-btn.ant-btn-round) {
+  font-size: 0.9rem;
+  padding-inline: clamp(0.5rem, 20% - 2rem, 1rem);
+}
+.tip footer :global(.ant-btn-primary:enabled) {
+  background: var(--ink);
+}
+.tip footer :global(.ant-btn-primary:enabled:hover) {
+  background: var(--artzoo-primary);
+}
+@media (width < 24rem), (height < 29rem) {
+  .tip {
+    padding: 0.8rem 1rem;
+  }
+  .tip p {
+    margin-bottom: 0.6rem;
+  }
+}
+@media (height <= 32rem) and (width >= 35rem) {
+  .stage iframe {
+    width: calc(100% - clamp(16.5rem, 39%, 22rem));
+  }
+}

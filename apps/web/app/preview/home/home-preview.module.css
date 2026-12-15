@@ -178,6 +178,8 @@
 }
 
 .help {
+  cursor: pointer;
+  position: relative;
   grid-row: 3;
   align-self: end;
   inline-size: var(--nav-help-size);
@@ -189,6 +191,17 @@
   font-size: 1.125rem;
 }
 
+.help::before {
+  content: '';
+  position: absolute;
+  inset: -0.35rem;
+}
+.help:is(:hover, :focus-visible) {
+  background: var(--highlight);
+  border-color: var(--highlight);
+  color: var(--ink);
+}
+
 /* The sidebar queries its usable height after padding. */
 @container preview-sidebar (block-size < 36rem) {
   .sidebarNav {
@@ -197,7 +210,7 @@
   }
 }
 
-@container preview-sidebar (block-size < 15rem) {
+@container preview-sidebar (block-size < 7rem) {
   .help {
     display: none;
   }

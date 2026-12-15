@@ -56,7 +56,7 @@ export default function ActivityPenaltiesPage() {
 
 function Summary({ points, restricted }: Standing) {
   return (
-    <div className={s.summary} data-restricted={restricted || undefined}>
+    <div className={s.summary} data-guide="points" data-restricted={restricted || undefined}>
       <div>
         <MenuIcon name={restricted ? 'restricted' : 'shield'} />
         当前点数 <b>{points}</b> 点
@@ -121,6 +121,7 @@ function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
           type="button"
           aria-haspopup="dialog"
           aria-describedby={titleId}
+          data-guide={item.canAppeal ? 'appeal' : undefined}
           data-status={appeal?.status}
           className={!appeal && item.canAppeal ? s.primary : s.link}
           onClick={onView}
