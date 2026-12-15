@@ -334,6 +334,23 @@
   object-fit: contain;
   margin-left: auto;
 }
+.contactStatus {
+  flex: none;
+  white-space: nowrap;
+  padding: 0.2rem 0.625rem;
+  border-radius: 2rem;
+  font: 650 0.75rem/1rem var(--artzoo-body-font);
+  color: var(--artzoo-secondary);
+  background: color-mix(in srgb, var(--line) 25%, var(--activities-paper));
+}
+.contactStatus[data-contact-status='pending'] {
+  background: color-mix(in srgb, var(--highlight) 55%, var(--activities-paper));
+  color: var(--ink);
+}
+.notice .contactStatus {
+  margin-left: auto;
+}
+.contactStatus + .dot,
 .badge + .dot {
   margin-left: 0;
 }

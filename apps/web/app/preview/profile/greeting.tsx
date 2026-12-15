@@ -21,7 +21,15 @@ export const greetings = [
 ];
 
 export type Greeting = (typeof greetings)[number];
-export type Exchange = { day?: string; sent: Greeting; read: boolean; reply?: Greeting; replyRead?: boolean };
+export type Exchange = {
+  day?: string;
+  sent: Greeting;
+  sentAt?: number;
+  read: boolean;
+  reply?: Greeting;
+  repliedAt?: number;
+  replyRead?: boolean;
+};
 
 export function useGreetingExchange() {
   const [exchanges, update] = useState<Record<string, Exchange>>({});
@@ -37,8 +45,9 @@ export function useGreetingExchange() {
       return {
         exchange: exchanges[recipient],
         setExchange(value: Exchange) {
-          const day = value.day ?? beijingDateKey(Date.now());
-          update((all) => ({ ...all, [recipient]: { ...value, day } }));
+          const sentAt = value.sentAt ?? Date.now();
+          const day = value.day ?? beijingDateKey(sentAt);
+          update((all) => ({ ...all, [recipient]: { ...value, day, sentAt } }));
         }
       };
     }

@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
 import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
+import ContactDetail from '../contact/contact-detail';
 import DailyPreviewFeed from '../daily/daily-preview-feed';
 import LotteryDialog from '../lotteries/lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
@@ -40,7 +41,7 @@ function DrawNotice({ close }: { close(): void }) {
 }
 
 export default function MessageDialog() {
-  const { active } = useInbox();
+  const { active, now } = useInbox();
   const { activities } = usePreviewActivityPlanning();
   const mounted = useRef(false);
   useLayoutEffect(() => {
@@ -57,6 +58,7 @@ export default function MessageDialog() {
   const close = () => {
     if (mounted.current) closeNotice(active.id);
   };
+  if (source === 'contact') return <ContactDetail id={active.id} now={now} close={close} />;
   if (source === 'comment' || source === 'like') return <DailyPreviewFeed notice={{ source, close }} />;
   if (source === 'prize' || source === 'coins')
     return (

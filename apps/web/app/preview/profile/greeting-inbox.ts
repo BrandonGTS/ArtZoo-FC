@@ -4,6 +4,7 @@ type Conversation = { exchange?: Exchange; setExchange(value: Exchange): void };
 type Notice = {
   kind: 'greeting' | 'reply';
   day?: string;
+  createdAt?: number;
   sticker: Greeting;
   text: string;
   detail: string;
@@ -20,6 +21,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
     greetings.push({
       kind: 'greeting',
       day: received.day,
+      createdAt: received.sentAt,
       sticker: received.sent,
       text: received.sent.text,
       detail: received.reply ? '已回应 · ' + received.reply.label : '回个招呼',
@@ -31,6 +33,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
     greetings.push({
       kind: 'reply',
       day: sent.day,
+      createdAt: sent.repliedAt,
       sticker: sent.reply,
       text: '回应了你 · ' + sent.reply.label,
       detail: '刚刚',
@@ -40,7 +43,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
   }
   const respond =
     received && !received.reply
-      ? (reply: Greeting) => incoming.setExchange({ ...received, read: true, reply })
+      ? (reply: Greeting) => incoming.setExchange({ ...received, read: true, reply, repliedAt: Date.now() })
       : undefined;
   return { greetings, respond };
 }

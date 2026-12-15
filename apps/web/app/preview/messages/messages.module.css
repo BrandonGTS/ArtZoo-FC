@@ -219,6 +219,10 @@
     text-align: left;
     font-size: 0.75rem;
   }
+  .open [data-contact-status] {
+    grid-area: 1 / 3 / 3;
+    align-self: center;
+  }
   .copy img {
     height: 2rem;
     width: 1.8rem;

@@ -10,7 +10,7 @@ import PreviewHeader from '../preview-header';
 import { formatPreviewDateTime } from '../preview-format';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { GreetingPicker } from '../profile/greeting';
-import { Icon, NoticePhoto, useInbox, usePreviewAccount } from '../profile/preview-account';
+import { ContactStatus, Icon, NoticePhoto, useInbox, usePreviewAccount } from '../profile/preview-account';
 import { belongs, categories, inboxPage, initialView, types, type Notice } from './inbox';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
@@ -31,7 +31,7 @@ export default function MessagesPage() {
 }
 
 function Inbox() {
-  const { messages, unread, open, mark, readAll, feedback, view: selection, pinned } = useInbox();
+  const { now, messages, unread, open, mark, readAll, feedback, view: selection, pinned } = useInbox();
   const { notify, contextHolder } = feedback;
   const [view, select] = selection;
   const { category, type, only } = view,
@@ -41,7 +41,6 @@ function Inbox() {
   const [replyId, pick] = useState<string>();
   const greeting = messages.find((m) => m.id === replyId);
   const { rows, page, totalPages, unread: batch } = inboxPage(messages, view, pinned ?? replyId);
-  const [today] = useState(Date.now);
   const count = unread.length ? unread.length + ' 条未读' : '共 ' + messages.length + ' 条';
 
   function row(m: Notice) {
@@ -63,6 +62,7 @@ function Inbox() {
             {m.summary && <span>{m.summary}</span>}
           </span>
           {m.picture && <Image unoptimized className={thumb} width={86} height={54} src={m.picture} alt="" />}
+          <ContactStatus processed={m.processed} />
           <small>{m.time}</small>
         </button>
         {m.respond ? (
@@ -153,7 +153,7 @@ function Inbox() {
           <section key={title} className={s.group}>
             <h2>
               {title}
-              {i < 2 && <small>{formatPreviewDateTime(today - i * 86400000).date}</small>}
+              {i < 2 && <small>{formatPreviewDateTime(now - i * 86400000).date}</small>}
             </h2>
             <div className={s.sheet}>{items.map(row)}</div>
           </section>

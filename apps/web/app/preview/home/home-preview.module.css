@@ -460,6 +460,14 @@
   font-weight: inherit;
 }
 
+.topActions .contact {
+  cursor: pointer;
+}
+
+.topActions .contact:hover {
+  color: var(--artzoo-primary);
+}
+
 .topActions .login {
   cursor: pointer;
   min-inline-size: clamp(3.5rem, 6.4vw, 5.75rem);
