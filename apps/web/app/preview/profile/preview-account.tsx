@@ -56,7 +56,7 @@ const owner = {
   cover: art + 'bay.webp',
   avatar: art + 'avatar.webp'
 };
-function useMember(initial: typeof owner) {
+function useMember(initial: typeof owner & { accountId?: string }) {
   // Only the current preview remembers invited profiles. Other numbers keep using the demo member.
   const suffix = initial === owner ? '0612' : initial === friend ? '0316' : '0816';
   const [profiles, setProfiles] = useState<Record<string, typeof initial>>({ demo: initial });
@@ -78,8 +78,10 @@ function useMember(initial: typeof owner) {
       [key]: typeof update === 'function' ? update(all[key] ?? initial) : update
     }));
   }
+  const hasProfile = (number: string) => !!profiles[number];
+  const reset = () => select(demoProfile);
   function signIn(number: string) {
-    const demo = !profiles[number];
+    const demo = !hasProfile(number);
     select({ key: demo ? 'demo' : number, phone: number });
     return { demo, phone: number };
   }
@@ -87,8 +89,9 @@ function useMember(initial: typeof owner) {
     number: string,
     details: Pick<typeof initial, 'name' | 'location' | 'membership'>
   ) {
-    if (profiles[number]) return false;
-    setProfiles((all) => ({ ...all, [number]: { ...initial, ...details } }));
+    if (hasProfile(number)) return false;
+    const accountId = crypto.randomUUID();
+    setProfiles((all) => ({ ...all, [number]: { ...initial, ...details, accountId } }));
     return true;
   }
   const [shown, setShown] = useState<string[]>();
@@ -99,18 +102,7 @@ function useMember(initial: typeof owner) {
     pinned: useState<string>(),
     view: useState(initialView)
   };
-  return {
-    selectDemo: () => select(demoProfile),
-    person,
-    setPerson,
-    shown,
-    setShown,
-    inbox,
-    signIn,
-    registerProfile,
-    settings,
-    registered: (number: string) => !!profiles[number]
-  };
+  return { person, setPerson, shown, setShown, inbox, signIn, registerProfile, settings, reset, hasProfile };
 }
 function useDemoAccount() {
   const identity = usePreviewIdentity();
@@ -123,7 +115,7 @@ function useDemoAccount() {
   const [wishes] = useState(() => createWishSession(sampleWishes));
   const members = { owner: useMember(owner), guest: useMember(guest), friend: useMember(friend) };
   const { person: viewer, inbox, settings } = members[member];
-  const registered = (phone: string) => memberIds.find((id) => members[id].registered(phone));
+  const registered = (phone: string) => memberIds.find((id) => members[id].hasProfile(phone));
   const [login, setLogin] = useState<PreviewLogin>();
   const [duty, setDuty] = useState<AdminRole>();
   const role = !logged ? 'NONE' : (duty ?? (canManageContacts(active, login) ? 'ADMIN' : 'NONE'));
@@ -140,7 +132,7 @@ function useDemoAccount() {
       setLogin(undefined);
       setDuty(next ? role : undefined);
       if (next !== access.membership) {
-        members[target].selectDemo();
+        members[target].reset();
         identity.setActive(target);
         setLogged(!!next);
       }

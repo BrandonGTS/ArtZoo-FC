@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  ownsActivity,
+  previewActivities
+} from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+import { personalActivityPage } from '../../apps/web/app/preview/my-activities/activity-list.ts';
 import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 import {
   albumForViewer,
@@ -36,6 +41,27 @@ test('management and participation are independent even for invited friends on t
   assert.ok(member.canHost && member.canPublishWish && member.canCreateLottery);
   assert.ok(member.canEnterLottery('MEMBER'));
   assert.equal(member.admin, false);
+});
+
+test('formal members only manage their own activities, even after changing viewers', () => {
+  const second = previewAccess('guest', '正式成员', 'ADMIN');
+  assert.ok(member.canHost && second.canHost);
+  const sample = previewActivities.find((item) => item.id === 'treasure-maps');
+  assert.ok(ownsActivity(sample, member.viewer));
+  assert.equal(ownsActivity(sample, second.viewer), false);
+  const created = { ...sample, id: 'new', creatorId: second.viewer, owned: true };
+  assert.equal(ownsActivity(created, member.viewer), false);
+  assert.equal(ownsActivity(created, null), false);
+  assert.equal(ownsActivity(created, second.viewer), true);
+  const invited = { ...created, creatorId: 'invited-member' };
+  assert.equal(ownsActivity(invited, member.viewer), false);
+  assert.ok(ownsActivity(invited, 'invited-member'));
+  const activity = { ...created, owned: ownsActivity(created, member.viewer) };
+  const list = (category, registration) =>
+    personalActivityPage([{ activity, registration, status: 'OPEN' }], category, false, 1).total;
+  assert.equal(list('全部'), 0);
+  assert.equal(list('我发起的', { seatNumber: 1 }), 0);
+  assert.equal(list('我报名的', { seatNumber: 1 }), 1);
 });
 
 test('public albums are explicitly visible and have no guest upload or photo controls', () => {

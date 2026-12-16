@@ -11,6 +11,7 @@ type PreviewActivityDetails = {
   agenda: readonly { minutesAfterStart: number; description: string }[];
   requirements: string;
   owned?: boolean;
+  creatorId?: string;
   canceled?: boolean;
   registrationPreviewTime?: string;
 };
@@ -72,6 +73,9 @@ export type PreviewSingleGameActivity = Extract<PreviewGameActivity, { mode: 'SI
 
 export const previewToday = '2026-11-21T18:00:00+08:00';
 export const previewWeekdays = ['一', '二', '三', '四', '五', '六', '日'];
+
+export const ownsActivity = (item: PreviewActivity, viewer: string | null) =>
+  item.creatorId ? item.creatorId === viewer : viewer === 'owner' && !!item.owned;
 
 export function selectNextPreviewActivity(activities: readonly PreviewActivity[]) {
   const chronological = [...activities].sort(

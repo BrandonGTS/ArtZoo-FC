@@ -2,44 +2,49 @@
 
 import { usePreviewAccount } from '../profile/preview-account';
 import { useViewerState } from '../profile/preview-identity';
-import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import {
   activityLifecycleExamples,
+  ownsActivity,
   previewActivities,
   type PreviewActivity
 } from './activities-preview-data';
 import type { PreviewActivityTemplate } from './preview-activity-draft';
 
-const examples = [...previewActivities, ...activityLifecycleExamples];
-
 const ActivityPlanning = createContext<{
   activities: readonly PreviewActivity[];
-  saveActivities(items: readonly PreviewActivity[]): void;
+  saveActivities(items: readonly PreviewActivity[], correction?: boolean): void;
   template: PreviewActivityTemplate | undefined;
   saveTemplate(template: PreviewActivityTemplate): void;
 } | null>(null);
 
 export function PreviewActivityPlanningProvider({ children }: { children: ReactNode }) {
-  const { access } = usePreviewAccount();
-  const [all, setActivities] = useState<readonly PreviewActivity[]>(examples);
-  const activities = useMemo(
-    () => (access.canHost ? all : all.map((activity) => ({ ...activity, owned: false }))),
-    [all, access.canHost]
-  );
+  const { access, viewer } = usePreviewAccount();
+  const host = access.canHost ? (viewer.accountId ?? access.viewer) : null;
+  const [all, setActivities] = useState<readonly PreviewActivity[]>(() => [
+    ...previewActivities,
+    ...activityLifecycleExamples
+  ]);
+  const activities = all.map((item) => ({ ...item, owned: ownsActivity(item, host) }));
   const [template, saveTemplate] = useViewerState<PreviewActivityTemplate | undefined>(() => undefined);
   return (
     <ActivityPlanning.Provider
       value={{
         activities,
-        template: access.canHost ? template : undefined,
-        saveTemplate: (value) => {
-          if (access.canHost) saveTemplate(value);
-        },
-        saveActivities: (items) =>
-          access.canHost &&
+        template: host ? template : undefined,
+        saveTemplate: (value) => host && saveTemplate(value),
+        saveActivities: (items, correction) =>
+          host &&
           setActivities((current) => {
             const byId = new Map(current.map((activity) => [activity.id, activity]));
-            for (const activity of items) byId.set(activity.id, activity);
+            for (const item of items) {
+              const prior = byId.get(item.id);
+              if (!prior || ownsActivity(prior, host)) byId.set(item.id, { ...item, creatorId: host });
+              else if (correction && 'attendance' in item) {
+                if (prior.scene === 'GAME' && prior.mode === 'SINGLE')
+                  byId.set(item.id, { ...prior, attendance: item.attendance });
+              }
+            }
             return Array.from(byId.values());
           })
       }}
