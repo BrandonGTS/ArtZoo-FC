@@ -3,7 +3,6 @@
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionFilters, ListPagination } from '../../../components/collection-controls';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
@@ -88,15 +87,19 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
 }
 
 export default function MembersPage() {
-  const { owner, guest, logged } = usePreviewAccount();
-  const { member } = usePreviewIdentity();
+  const { owner, guest, friend, logged } = usePreviewAccount();
+  const { member, directoryView: id } = usePreviewIdentity();
   const [category, select] = useState('全部成员');
   const [query, search] = useState('');
   const [page, go] = useState(1);
   const root = useRef<HTMLDivElement>(null);
   const previous = useRef<{ id: string; scroll: number }>(null);
-  const id = useSearchParams().get('view');
-  const members = [{ id: 'owner', ...owner }, { id: 'guest', ...guest }, ...directorySamples];
+  const members = [
+    { id: 'owner', ...owner },
+    { id: 'guest', ...guest },
+    { ...friend, id: 'friend' },
+    ...directorySamples.slice(1)
+  ];
   const selected = members.find((item) => item.id === id);
   const { people, current, totalPages, total } = directoryPage(members, category, query, page);
 

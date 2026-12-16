@@ -115,7 +115,11 @@ const archive: Keepsake[] = [
   }
 ];
 // These samples were already published by the demo owner. New wins are never auto-selected.
-const featured = { owner: ['anniversary', 'coast', 'flowers'], guest: ['starlight', 'moonlight', 'race'] };
+const featured = {
+  owner: ['anniversary', 'coast', 'flowers'],
+  guest: ['starlight', 'moonlight', 'race'],
+  friend: ['coast']
+};
 
 const theme = home.previewDialog + ' ' + ticket.palette;
 

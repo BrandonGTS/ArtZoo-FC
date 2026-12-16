@@ -1,5 +1,7 @@
 'use client';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Input } from 'antd';
+import { useState } from 'react';
+import { usePreviewAccount } from './profile/preview-account';
 import OperationMenu from '../../components/operation-menu';
 import PaperModal from '../../components/ui/paper-modal';
 import { artzooTheme } from '../../components/providers';
@@ -15,16 +17,20 @@ export function PreviewManagementMenu({
   label,
   onRequestDelete,
   menuDisabled,
-  canDelete = true,
-  canModerate = true
+  canDelete,
+  canModerate
 }: {
   label: string;
   onRequestDelete(): void;
   menuDisabled: boolean;
-  canDelete?: boolean;
+  canDelete: boolean;
   canModerate?: boolean;
 }) {
-  if (!canDelete && !canModerate) return null;
+  const { access, viewer } = usePreviewAccount();
+  const [moderating, setModerating] = useState<typeof viewer>();
+  const moderate = access.admin && (canModerate ?? true);
+  if (moderating && (!moderate || moderating !== viewer)) setModerating(undefined);
+  if (!access.signed || (!canDelete && !moderate)) return null;
   return (
     <ConfigProvider
       theme={artzooTheme}
@@ -33,13 +39,57 @@ export function PreviewManagementMenu({
     >
       <OperationMenu
         label={label}
-        items={previewMenuItems.filter((item) => (item.key === 'delete' ? canDelete : canModerate))}
+        items={previewMenuItems.filter((item) => (item.key === 'delete' ? canDelete : moderate))}
         icon={<PreviewOperationIcon />}
         compositeKeyboard
-        onAction={() => onRequestDelete()}
+        onAction={(key) => (key === 'moderate' ? setModerating(viewer) : onRequestDelete())}
         disabled={menuDisabled}
       />
+      {moderate && moderating && (
+        <PreviewModerationReason onClose={() => setModerating(undefined)} onNext={onRequestDelete} />
+      )}
     </ConfigProvider>
+  );
+}
+
+export function PreviewModerationReason({
+  onClose,
+  onNext,
+  limit = 1000
+}: {
+  onClose(): void;
+  onNext(): void;
+  limit?: number;
+}) {
+  const [reason, setReason] = useState('');
+  return (
+    <PaperModal
+      title="违规删除"
+      open
+      width={440}
+      zIndex={1100}
+      onCancel={onClose}
+      className={homeStyles.previewDialog}
+      styles={{ container: { background: 'var(--cream)' } }}
+      okButtonProps={{ disabled: !reason.trim() }}
+      okText="下一步"
+      cancelText="取消"
+      onOk={() => {
+        if (!reason.trim()) return;
+        onClose();
+        onNext();
+      }}
+    >
+      <Input.TextArea
+        autoFocus
+        rows={3}
+        aria-label="处理原因"
+        placeholder="请填写处理原因"
+        maxLength={limit}
+        value={reason}
+        onChange={(event) => setReason(event.target.value)}
+      />
+    </PaperModal>
   );
 }
 

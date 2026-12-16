@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { usePreviewIdentity } from '../profile/preview-identity';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
 
@@ -13,6 +14,7 @@ export default function DailyPreviewComposer({
   onPublish(submission: DailyPreviewSubmission): void;
   variant?: 'share' | 'reply';
 }) {
+  const { logged, viewer, loginFor } = usePreviewIdentity();
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
   const nextDraft = useRef(0);
@@ -24,6 +26,10 @@ export default function DailyPreviewComposer({
   const editorPress = useRef<PointerEvent | null>(null);
   const editorId = useId();
   const isReply = variant === 'reply';
+  if (!logged && expanded) {
+    setDraft(null);
+    setExpanded(false);
+  }
 
   function open() {
     if (expanded) return;
@@ -114,10 +120,10 @@ export default function DailyPreviewComposer({
             type="button"
             aria-controls={editorId}
             aria-expanded={expanded}
-            onClick={open}
+            onClick={logged ? open : () => loginFor('这条日常', open)}
             ref={promptRef}
           >
-            {isReply ? '写下回复…' : '说点什么…'}
+            {!logged ? '登录后回复' : isReply ? '写下回复…' : '说点什么…'}
           </button>
         </div>
       </div>
@@ -130,9 +136,9 @@ export default function DailyPreviewComposer({
         ref={editorPanelRef}
       >
         <div className={styles.publisherPanelContent}>
-          {draft !== null && (
+          {logged && draft !== null && (
             <DailyPreviewEditor
-              key={draft}
+              key={viewer + draft}
               active={active && expanded}
               variant={variant}
               onCancel={discardAndClose}

@@ -15,7 +15,7 @@ import { PrizeNotice } from '../profile/ticket-book';
 import { closeNotice } from './inbox';
 
 function DrawNotice({ close }: { close(): void }) {
-  const { examples, change, setExamples } = usePreviewTickets(null, false);
+  const { examples, change, remove } = usePreviewTickets(null, false);
   const example = examples.find((row) => row.id === 'coins');
   if (!example)
     return (
@@ -34,7 +34,7 @@ function DrawNotice({ close }: { close(): void }) {
       scratch={close}
       removed={() => {
         close();
-        setExamples((items) => items.filter((row) => row.id !== example.id));
+        remove(example.id);
       }}
     />
   );

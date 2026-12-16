@@ -1,13 +1,16 @@
 'use client';
 
+import { usePreviewAccount } from '../profile/preview-account';
 import { useViewerState } from '../profile/preview-identity';
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
 import {
   activityLifecycleExamples,
   previewActivities,
   type PreviewActivity
 } from './activities-preview-data';
 import type { PreviewActivityTemplate } from './preview-activity-draft';
+
+const examples = [...previewActivities, ...activityLifecycleExamples];
 
 const ActivityPlanning = createContext<{
   activities: readonly PreviewActivity[];
@@ -17,18 +20,23 @@ const ActivityPlanning = createContext<{
 } | null>(null);
 
 export function PreviewActivityPlanningProvider({ children }: { children: ReactNode }) {
-  const [activities, setActivities] = useViewerState<readonly PreviewActivity[]>(() => [
-    ...previewActivities,
-    ...activityLifecycleExamples
-  ]);
+  const { access } = usePreviewAccount();
+  const [all, setActivities] = useState<readonly PreviewActivity[]>(examples);
+  const activities = useMemo(
+    () => (access.canHost ? all : all.map((activity) => ({ ...activity, owned: false }))),
+    [all, access.canHost]
+  );
   const [template, saveTemplate] = useViewerState<PreviewActivityTemplate | undefined>(() => undefined);
   return (
     <ActivityPlanning.Provider
       value={{
         activities,
-        template,
-        saveTemplate,
+        template: access.canHost ? template : undefined,
+        saveTemplate: (value) => {
+          if (access.canHost) saveTemplate(value);
+        },
         saveActivities: (items) =>
+          access.canHost &&
           setActivities((current) => {
             const byId = new Map(current.map((activity) => [activity.id, activity]));
             for (const activity of items) byId.set(activity.id, activity);

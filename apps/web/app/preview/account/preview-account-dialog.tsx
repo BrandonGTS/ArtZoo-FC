@@ -38,7 +38,10 @@ export default function PreviewAccountDialog() {
 }
 
 function AccountDialog({ entry }: { entry: AccountEntry }) {
-  const { setLogged, closeAccount } = usePreviewIdentity();
+  const { finishLogin, closeAccount, origin } = usePreviewIdentity();
+  // A native activity dialog makes body portals inert. Keep the same login sheet above it.
+  const [native] = useState(() => !!document.querySelector('dialog:modal'));
+  const host = useRef<HTMLDialogElement>(null);
   const invitation = entry === 'member' || entry === 'friend';
   const membership = entry === 'friend' ? '其他亲友' : '正式成员';
   const [screen, setScreen] = useState<Screen>(invitation ? 'register' : entry);
@@ -54,15 +57,23 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
     el.querySelector('h2')?.focus({ preventScroll: true });
   }, [screen]);
 
+  useLayoutEffect(() => {
+    const el = host.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
+
   function complete(mode: FormMode) {
     if (mode === 'login') setClosed('login');
     else setScreen(mode === 'register' ? 'registered' : 'changed');
   }
 
-  return (
+  const sheet = (
     <ConfigProvider theme={lotteryTheme}>
       <PaperModal
         open={!closed}
+        getContainer={native ? false : undefined}
+        zIndex={origin ? 1200 : undefined}
         width={invitation ? 966 : 916}
         className={[home.previewDialog, s.dialog, invitation ? s.invitation : ''].join(' ')}
         classNames={{
@@ -79,7 +90,7 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
         footer={null}
         onCancel={() => setClosed('cancel')}
         afterClose={() => {
-          if (closed === 'login') setLogged(true);
+          if (closed === 'login') finishLogin();
           closeAccount();
         }}
       >
@@ -99,6 +110,7 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
               {label}
               {screen === 'register' && <span className={s.badge}>{membership}</span>}
             </h2>
+            {screen === 'login' && origin && <p className={s.returnTo}>登录后回到{origin}。</p>}
             {screen === 'login' || screen === 'reset' || screen === 'register' ? (
               <AccountForm
                 key={screen}
@@ -131,5 +143,20 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
         </div>
       </PaperModal>
     </ConfigProvider>
+  );
+  return native ? (
+    <dialog
+      ref={host}
+      className={s.host}
+      aria-label={label}
+      onCancel={(event) => {
+        event.preventDefault();
+        setClosed('cancel');
+      }}
+    >
+      {sheet}
+    </dialog>
+  ) : (
+    sheet
   );
 }

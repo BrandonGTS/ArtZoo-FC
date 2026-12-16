@@ -1,10 +1,11 @@
 'use client';
 
+import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { accountRequest, errorDetail } from '../../../components/account/api';
 import { useAuthSession } from '../../../components/auth-session';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { enterSample, samples } from './sample-tickets';
+import { enterSample, samples, ticketForViewer } from './sample-tickets';
 import { readReveals, saveReveal, nextAttempt, type Attempt, type LotteryAction } from './ticket-state';
 import { createContext, useContext, type ReactNode, useState, useRef, useEffect } from 'react';
 import { useLotteryList } from '../../../components/lottery/lottery-browser';
@@ -21,13 +22,18 @@ function useGuestTickets() {
 }
 
 type Tickets = ReturnType<typeof useGuestTickets>;
-const GuestTickets = createContext<{ own: Tickets; display: Tickets } | null>(null);
+const GuestTickets = createContext<{ own: Tickets; display: Tickets; all: Tickets[] } | null>(null);
 
 export function GuestTicketProvider({ children }: { children: ReactNode }) {
   const { viewer, profile } = usePreviewIdentity();
-  const sets = { owner: useGuestTickets(), guest: useGuestTickets(), anonymous: useGuestTickets() };
+  const sets = {
+    owner: useGuestTickets(),
+    guest: useGuestTickets(),
+    friend: useGuestTickets(),
+    anonymous: useGuestTickets()
+  };
   return (
-    <GuestTickets.Provider value={{ own: sets[viewer], display: sets[profile] }}>
+    <GuestTickets.Provider value={{ own: sets[viewer], display: sets[profile], all: Object.values(sets) }}>
       {children}
     </GuestTickets.Provider>
   );
@@ -60,10 +66,23 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
   }, [data, ongoing, revision, reload]);
   const { session } = useAuthSession();
   const actor = session?.user;
-  const { examples, setExamples, reveals } = useContext(GuestTickets)!.own;
+  const { access, viewer } = usePreviewAccount();
+  const { own, all } = useContext(GuestTickets)!;
+  const { examples: raw, setExamples, reveals } = own;
+  function publish(row: (typeof samples)[number]) {
+    if (!access.canCreateLottery) return;
+    const creator = { ...row.creator, displayName: viewer.name };
+    for (const set of all) set.setExamples((rows) => [{ ...row, creator, isCreator: set === own }, ...rows]);
+  }
+  function remove(id: string) {
+    if (access.superAdmin)
+      for (const set of all) set.setExamples((rows) => rows.filter((item) => item.id !== id));
+  }
+  const examples = raw.map((row) => ticketForViewer(row, access));
   const memberReveals = useState(() => readReveals(actor?.id));
   const [seen, setSeen] = actor ? memberReveals : reveals;
   function reveal(id: string, time: number) {
+    if (!actor && !access.signed) return;
     setSeen((previous) => new Map(previous).set(id, time));
     saveReveal(actor?.id, id, time);
   }
@@ -73,6 +92,17 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
 
   async function change(id: string, action: LotteryAction) {
     if (!actor) {
+      const ticket = examples.find((item) => item.id === id);
+      if (!ticket || ticket.state !== 'OPEN') return false;
+      if (action === 'cancel') {
+        if (!ticket.isCreator) return false;
+        for (const set of all)
+          set.setExamples((rows) =>
+            rows.map((row) => (row.id === id ? { ...row, state: 'CANCELLED' } : row))
+          );
+        return true;
+      }
+      if (!access.canEnterLottery(ticket.audience)) return false;
       setExamples((items) =>
         items.map((row) => {
           if (row.id !== id) return row;
@@ -104,5 +134,6 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
     }
   }
 
-  return { ...list, ...feedback, examples, setExamples, revision, reload, busy, change, seen, reveal };
+  const catalog = { examples, setExamples, publish, remove };
+  return { ...list, ...feedback, ...catalog, revision, reload, busy, change, seen, reveal };
 }

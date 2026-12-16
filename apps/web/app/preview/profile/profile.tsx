@@ -35,7 +35,7 @@ export default function Profile({
   const { profile, member } = usePreviewIdentity();
   const { logged, person: current, conversation } = usePreviewAccount();
   const person = sample ?? current;
-  const { exchange, setExchange } = conversation(sample ? member + '/' + sample.id : profile);
+  const { exchange, setExchange } = conversation(member + '/' + (sample?.id ?? profile));
   const [floating, setFloating] = useState<Greeting>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();

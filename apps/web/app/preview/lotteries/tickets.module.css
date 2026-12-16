@@ -25,17 +25,10 @@
   padding: 0.65rem 1.25rem;
   font-weight: 650;
 }
-.demo {
-  margin: 1.5rem 0;
-  color: var(--artzoo-secondary);
-  font-size: 0.875rem;
-  text-align: center;
-}
 .summary button,
 .actions button,
 .ticket button,
-.back,
-.demo button {
+.back {
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -43,7 +36,6 @@
   padding: 0;
   background: transparent;
 }
-.demo button,
 .end button:not(.foil, .tear, .roster) {
   text-decoration: underline;
   text-underline-offset: 0.25em;
@@ -826,14 +818,20 @@
     letter-spacing: 0;
     gap: 0.25em;
   }
-  .details {
-    grid-template-columns: 1fr;
+  .ticket .face .details {
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.25rem;
     text-align: center;
+  }
+  .details .prize[data-placeholder] {
+    display: none;
   }
   .details .prize {
     width: 5rem;
     margin: auto;
+  }
+  .ticket .end .tear {
+    font-size: 0.8rem;
   }
   .end {
     padding-inline: 0.75rem;

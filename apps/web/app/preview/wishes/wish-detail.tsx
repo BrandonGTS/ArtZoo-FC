@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import type { Viewer } from '../profile/preview-identity';
+import { usePreviewIdentity, type Viewer } from '../profile/preview-identity';
 import Image from 'next/image';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import StickerText from '../../../components/stickers/sticker-text';
@@ -71,6 +71,7 @@ export default function WishDetail({
   onDelete(): void;
   canModerate: boolean;
 }) {
+  const { logged, loginFor } = usePreviewIdentity();
   const id = useId(),
     [replyTo, setReplyTo] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ reply?: string } | null>(null);
@@ -100,7 +101,7 @@ export default function WishDetail({
       label={label}
       menuDisabled={!!deleting}
       canDelete={mine}
-      canModerate={canModerate}
+      canModerate={canModerate && !reply}
       onRequestDelete={() => requestDelete(reply)}
     />
   );
@@ -161,11 +162,12 @@ export default function WishDetail({
           disabled={wish.mine}
           aria-pressed={interested}
           onClick={() => {
+            if (!logged) return loginFor('这张心愿单');
             setStampTouched(true);
             onChange({ ...discussion, interested: !interested });
           }}
         >
-          {wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
+          {!logged ? '登录后参与' : wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
         </button>
         <span className="wb-count" aria-live="polite">
           {wish.count + Number(interested)} 人感兴趣
@@ -175,7 +177,7 @@ export default function WishDetail({
         <h3 id={id}>
           回复<span className="wb-discussion-count">{replies.length}</span>
         </h3>
-        <DailyPreviewComposer variant="reply" onPublish={(submission) => publish(submission)} />
+        {logged && <DailyPreviewComposer variant="reply" onPublish={(submission) => publish(submission)} />}
         <ul className="wb-reply-list" aria-label="回复列表">
           {replies.map((reply) => {
             const parent = replies.find((other) => other.id === reply.parentId);
@@ -203,6 +205,8 @@ export default function WishDetail({
                   ))}
                   <button
                     type="button"
+                    hidden={!logged}
+                    disabled={!logged}
                     className={daily.cardAction}
                     aria-label={'回复 ' + reply.author}
                     aria-expanded={replyTo === reply.id}
@@ -210,7 +214,7 @@ export default function WishDetail({
                   >
                     <DailyActionIcon kind="reply" active={replyTo === reply.id} />
                   </button>
-                  {replyTo === reply.id && (
+                  {logged && replyTo === reply.id && (
                     <DailyPreviewEditor
                       active
                       variant="reply"

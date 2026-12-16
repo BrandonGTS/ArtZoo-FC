@@ -1,9 +1,11 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { directorySamples } from '../members/directory';
+import { PreviewComparison } from './preview-comparison';
 
-export type Member = 'owner' | 'guest';
+export type Member = 'owner' | 'guest' | 'friend';
 export type Viewer = Member | 'anonymous';
 
 export type AccountEntry = 'login' | 'reset' | 'member' | 'friend' | 'expired';
@@ -17,7 +19,8 @@ function useIdentity() {
   const path = usePathname();
   const params = useSearchParams();
   const entry = path === '/preview/home' ? previewEntry(params.get('account'), params.get('invite')) : null;
-  const [logged, setLogged] = useState(!entry);
+  const [as] = useState(() => params.get('as'));
+  const [logged, setLogged] = useState(!entry && as !== 'visitor');
   const [dialog, setDialog] = useState(entry);
   const [previous, setPrevious] = useState(entry);
   if (entry !== previous) {
@@ -25,41 +28,59 @@ function useIdentity() {
     setDialog(entry);
     if (entry) setLogged(false);
   }
-  function openLogin() {
+  const [origin, setOrigin] = useState('');
+  const resume = useRef<(() => void) | undefined>(undefined);
+  function loginFor(content: string, onLogin?: () => void) {
+    resume.current = onLogin;
+    setOrigin(content);
     setDialog('login');
   }
   function openContact() {
     setDialog('contact');
   }
   function closeAccount() {
+    resume.current = undefined;
     setDialog(null);
+    setOrigin('');
     if (!entry) return;
     const url = new URL(window.location.href);
     url.searchParams.delete('invite');
     url.searchParams.delete('account');
     window.history.replaceState(null, '', url);
   }
-  const [active, setActive] = useState<Member>('owner');
+  const [active, setActive] = useState<Member>(as === 'friend' ? 'friend' : 'owner');
   // Only a profile URL selects a demo identity. Keep it when following ordinary links.
   const visiting = path === '/preview/profile' && params.get('visitor') === '1';
+  const id = visiting ? 'guest' : params.get('member');
+  const selected = id === 'guest' || id === 'friend' ? id : 'owner';
   const member =
-    path !== '/preview/profile' ? active : visiting || params.get('member') === 'guest' ? 'guest' : 'owner';
+    path === '/preview/profile' && logged && as !== 'visitor' && as !== 'friend' ? selected : active;
   if (member !== active) setActive(member);
   const viewer: Viewer = logged ? member : 'anonymous';
   // A directory visit changes the displayed profile, never the viewer's identity.
-  const target = path === '/preview/members' ? params.get('view') : null;
-  const profile: Member = target === 'owner' || target === 'guest' ? target : visiting ? 'owner' : member;
-  const home = member === 'guest' ? '/preview/profile?member=guest' : '/preview/profile';
+  const view = path === '/preview/members' ? params.get('view') : null;
+  const target = view === directorySamples[0]?.id ? 'friend' : view;
+  const profile: Member =
+    target === 'owner' || target === 'guest' || target === 'friend' ? target : visiting ? 'owner' : member;
+  const home = member === 'owner' ? '/preview/profile' : '/preview/profile?member=' + member;
   return {
     logged,
     setLogged,
     member,
     viewer,
     profile,
+    directoryView: target,
     home,
     visiting,
     dialog,
-    openLogin,
+    origin,
+    openLogin: () => loginFor(''),
+    loginFor,
+    finishLogin() {
+      setLogged(true);
+      resume.current?.();
+    },
+    setActive,
     openContact,
     closeAccount
   };
@@ -67,7 +88,8 @@ function useIdentity() {
 
 const Identity = createContext<ReturnType<typeof useIdentity> | null>(null);
 export function PreviewIdentityProvider({ children }: { children: ReactNode }) {
-  return <Identity.Provider value={useIdentity()}>{children}</Identity.Provider>;
+  const content = <PreviewComparison>{children}</PreviewComparison>;
+  return <Identity.Provider value={useIdentity()}>{content}</Identity.Provider>;
 }
 export function usePreviewIdentity() {
   return useContext(Identity)!;
@@ -76,6 +98,14 @@ export function usePreviewIdentity() {
 // Preserve each demo member's edits across changes of perspective, only within this preview.
 export function useViewerState<T>(initial: () => T) {
   const { viewer } = usePreviewIdentity();
-  const states = { owner: useState(initial), guest: useState(initial), anonymous: useState(initial) };
-  return states[viewer];
+  return useViewerStates(initial)[viewer];
+}
+
+export function useViewerStates<T>(initial: () => T) {
+  return {
+    owner: useState(initial),
+    guest: useState(initial),
+    friend: useState(initial),
+    anonymous: useState(initial)
+  };
 }

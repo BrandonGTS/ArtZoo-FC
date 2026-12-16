@@ -21,6 +21,7 @@ import {
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 import PreviewOtherLanding from '../other/preview-other-landing';
+import { usePreviewAccount } from '../profile/preview-account';
 
 const MessageDialog = dynamic(() => import('../messages/message-dialog'), { ssr: false });
 const wheelThreshold = 576;
@@ -53,6 +54,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
+  const { viewer, admin } = usePreviewAccount().access;
   const detail = Boolean(standalone) || (isPreviewOtherPage(page) && pathname !== page.href);
   const active = standalone?.id ?? page.id;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -337,7 +339,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           </div>
         </div>
         <div
-          key={pathname}
+          key={standalone ? pathname + viewer + admin : pathname}
           ref={screenRef}
           className={standalone ? scrollableScreenClassName : screenClassName(page)}
           data-preview-page={active}
@@ -359,7 +361,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           }}
         >
           {children}
-          {notice && <MessageDialog key={notice} />}
+          {notice && <MessageDialog key={viewer + notice} />}
         </div>
         {next && (
           <div className={screenClassName(next)} data-incoming={next.id} ref={incomingRef} inert>

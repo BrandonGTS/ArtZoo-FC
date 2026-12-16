@@ -10,6 +10,7 @@ import home from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import AlbumPhotos from './album-photos';
+import { PreviewModerationReason } from '../preview-management';
 import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
 import styles from './album-preview.module.css';
 
@@ -48,6 +49,11 @@ export default function AlbumPreviewDetail({
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [removal, setRemoval] = useState<Removal | null>(null);
+  const [pending, setPending] = useState<Removal | null>(null);
+  function requestRemoval(target: Removal) {
+    if (target.target === 'photos' ? moderationCount > 0 : target.moderate) setPending(target);
+    else setRemoval(target);
+  }
   const photoIndex =
     removal?.target === 'photo' ? album.photos.findIndex((photo) => photo.id === removal.id) : -1;
   const photoToRemove = album.photos[photoIndex];
@@ -110,7 +116,7 @@ export default function AlbumPreviewDetail({
                 compositeKeyboard
                 onAction={(action) => {
                   if (action === 'bulk') setBulk(true);
-                  else setRemoval({ target: 'album', moderate: action === 'moderate' });
+                  else requestRemoval({ target: 'album', moderate: action === 'moderate' });
                 }}
               />
             </div>
@@ -135,7 +141,7 @@ export default function AlbumPreviewDetail({
       {bulk ? (
         <div className={styles.bulkActions} role="group" aria-label="照片批量操作">
           <span role="status">已选 {selectedPhotos.length} 张</span>
-          <Button danger disabled={!canDeleteSelection} onClick={() => setRemoval({ target: 'photos' })}>
+          <Button danger disabled={!canDeleteSelection} onClick={() => requestRemoval({ target: 'photos' })}>
             批量删除
           </Button>
           <Button
@@ -157,14 +163,8 @@ export default function AlbumPreviewDetail({
           onSetCover(id);
           notify('success', '相册封面已更新');
         }}
-        onRemovePhoto={(id, moderate) => setRemoval({ target: 'photo', id, moderate })}
-        onUpload={() => {
-          if (!album.canUpload) {
-            notify('warning', `你没有这本相册的上传权限。${album.uploadPermission}。`);
-            return;
-          }
-          setUploadOpen(true);
-        }}
+        onRemovePhoto={(id, moderate) => requestRemoval({ target: 'photo', id, moderate })}
+        onUpload={() => setUploadOpen(true)}
       />
       <PaperModal
         title="上传照片"
@@ -187,6 +187,13 @@ export default function AlbumPreviewDetail({
           }}
         />
       </PaperModal>
+      {pending && album.canModerate && (
+        <PreviewModerationReason
+          limit={500}
+          onClose={() => setPending(null)}
+          onNext={() => setRemoval(pending)}
+        />
+      )}
       <PaperModal
         title={removal?.target === 'photos' ? '批量删除' : removal?.moderate ? '违规删除' : '删除'}
         open={removal !== null}

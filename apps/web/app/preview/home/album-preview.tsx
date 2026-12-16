@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { featuredAlbums as slides } from '../album/album-preview-data';
+import { usePreviewAlbums } from '../album/preview-albums';
 import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
 import styles from './home-preview.module.css';
 
@@ -15,6 +15,17 @@ function subscribeToReducedMotion(listener: () => void) {
 }
 
 export default function AlbumPreview() {
+  const { albums } = usePreviewAlbums();
+  const featured = albums.filter((item) => item.artwork && item.visibility === 'MEMBERS');
+  const slides = (featured.length ? featured : albums).flatMap(({ name, photos, artwork }) =>
+    artwork && photos.some((photo) => 'url' in photo && photo.url === artwork)
+      ? [{ name, artwork, count: photos.length }]
+      : []
+  );
+  return <AlbumSlides key={slides.map((item) => item.name).join('/')} slides={slides} />;
+}
+
+function AlbumSlides({ slides }: { slides: { artwork: string; name: string; count: number }[] }) {
   const [{ activeSlide, previousSlide }, setSlides] = useState<{
     activeSlide: number;
     previousSlide: number | null;
@@ -27,7 +38,7 @@ export default function AlbumPreview() {
     () => window.matchMedia(reducedMotionQuery).matches,
     () => true
   );
-  const canRotate = !reduceMotion && !manuallyPaused && !pointerPaused && !focusPaused;
+  const canRotate = slides.length > 1 && !reduceMotion && !manuallyPaused && !pointerPaused && !focusPaused;
 
   useEffect(() => {
     if (!canRotate) return;
@@ -47,7 +58,7 @@ export default function AlbumPreview() {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', scheduleRotation);
     };
-  }, [activeSlide, canRotate]);
+  }, [activeSlide, canRotate, slides.length]);
 
   const currentAlbum = slides[activeSlide];
   if (!currentAlbum) return null;

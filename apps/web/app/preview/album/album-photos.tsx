@@ -30,8 +30,8 @@ export default function AlbumPhotos({
   return (
     <>
       <ul className={styles.photos} aria-label="照片缩略图" ref={grid}>
-        <li>
-          <button className={styles.uploadTile} type="button" onClick={onUpload}>
+        <li hidden={!album.canUpload}>
+          <button className={styles.uploadTile} type="button" disabled={!album.canUpload} onClick={onUpload}>
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"

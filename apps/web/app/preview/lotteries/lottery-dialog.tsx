@@ -1,3 +1,5 @@
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { useState } from 'react';
 import Image from 'next/image';
 import { Button, ConfigProvider, Input } from 'antd';
@@ -165,6 +167,21 @@ type EntryProps = {
 
 function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
   const { mine, minDays } = row;
+  const { access } = usePreviewAccount();
+  const { loginFor } = usePreviewIdentity();
+  if (example && !access.canEnterLottery(row.audience)) {
+    const limited = row.audience === 'MEMBER';
+    return (
+      <>
+        {limited && <p className={activity.registrationStatus}>仅正式成员可参加</p>}
+        {!access.signed && (
+          <button className={activity.register} onClick={() => loginFor('「' + row.title + '」')}>
+            {limited ? '登录' : minDays ? '登录后签到' : '登录后参加'}
+          </button>
+        )}
+      </>
+    );
+  }
   const controls = lotteryControls(row, now);
   const canJoin = controls.some((control) => control.action === 'join');
   const leave = controls.find((control) => control.action === 'leave');
@@ -204,6 +221,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
   const { row, now, example } = entry;
   const [roster, showRoster] = useState(view === 'winners');
   const { result, mine } = row;
+  const { logged } = usePreviewIdentity();
   const winners = roster && result;
   const creator = row.creator.displayName || '发起人';
   const stamp = result?.processedAt ?? row.drawAt;
@@ -257,7 +275,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
           <div className={styles.entry}>
             {result ? (
               <>
-                <h3>我的结果</h3>
+                {(!example || logged) && <h3>我的结果</h3>}
                 {view === 'sealed' && (mine.state === 'ACTIVE' || !!mine.prize) ? (
                   <>
                     <p>刮开副券即可揭晓结果。</p>
@@ -267,9 +285,11 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
                   </>
                 ) : (
                   <>
-                    <p className={styles.result}>
-                      {mine.prize ? '恭喜中奖' : mine.state === 'ACTIVE' ? '本场未中奖' : '本场未参加'}
-                    </p>
+                    {(!example || logged) && (
+                      <p className={styles.result}>
+                        {mine.prize ? '恭喜中奖' : mine.state === 'ACTIVE' ? '本场未中奖' : '本场未参加'}
+                      </p>
+                    )}
                     {mine.prize && <strong>{mine.prize} × 1</strong>}
                     <button className={activity.register} onClick={() => showRoster(!roster)}>
                       {winners ? '查看抽奖详情' : '查看名单'}
@@ -288,7 +308,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
     </div>
   );
 }
-type Confirmation = 'leave' | 'cancel' | 'delete' | 'moderate';
+type Confirmation = 'leave' | 'cancel' | 'moderate';
 
 export default function LotteryDialog(props: Props) {
   if (props.example)
@@ -317,7 +337,11 @@ function MemberDialog(props: Props) {
 function Dialog(props: Props & { row: LotteryView; now: number }) {
   const { id, example, view, row, now, busy, change, close, removed } = props;
   const { session } = useAuthSession();
-  const [confirm, setConfirm] = useState<Confirmation>();
+  const { access } = usePreviewAccount();
+  const { dialog } = usePreviewIdentity();
+  const [request, ask] = useState<{ by: typeof access.viewer; action: Confirmation }>();
+  const confirm = request?.action;
+  const setConfirm = (action?: Confirmation) => ask(action && { by: access.viewer, action });
   const [target, setTarget] = useState<number>();
   const [locked, setLocked] = useState(false);
   const [reason, setReason] = useState('');
@@ -325,22 +349,22 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
   const canModerate =
     session?.user?.adminRole === 'SUPER_ADMIN' && row.canModerate && row.revision !== undefined;
   const items = [
-    ...(example
-      ? [{ key: 'delete', label: '删除', danger: true }]
-      : canCancel
-        ? [{ key: 'cancel', label: '取消抽奖', danger: true }]
-        : []),
-    ...(example || canModerate ? [{ key: 'moderate', label: '违规删除', danger: true }] : [])
+    ...(canCancel ? [{ key: 'cancel', label: '取消抽奖', danger: true }] : []),
+    ...((example ? access.superAdmin : canModerate)
+      ? [{ key: 'moderate', label: '违规删除', danger: true }]
+      : [])
   ];
-  const secondary = !!confirm || target !== undefined;
+  const allowed =
+    confirm === 'leave' ? row.mine.state === 'ACTIVE' : items.some((item) => item.key === confirm);
+  if (request && example && (request.by !== access.viewer || !allowed)) back();
+  const secondary = !!confirm || target !== undefined || !!dialog;
   const disabled = busy || locked;
   const leaving = confirm === 'leave';
   const moderate = confirm === 'moderate';
   const titles = {
     leave: row.mode === 'AUTO' ? '退出抽奖' : '取消报名',
     cancel: '取消本场抽奖',
-    moderate: '违规删除示例抽奖',
-    delete: '删除示例抽奖'
+    moderate: '违规删除示例抽奖'
   };
   async function act(action: LotteryAction) {
     if (disabled) return;
@@ -430,12 +454,12 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
             disabled:
               disabled ||
               (confirm === 'cancel' && !canCancel) ||
-              (moderate && !reason.trim()) ||
+              (moderate && (!access.superAdmin || !reason.trim())) ||
               (leaving && !lotteryControls(row, now).some((c) => c.action === 'leave'))
           }}
           onOk={() => {
             if (leaving || confirm === 'cancel') void act(confirm);
-            else if (example && (!moderate || reason.trim())) removed();
+            else if (example && moderate && access.superAdmin && reason.trim()) removed();
           }}
         >
           {leaving ? (
