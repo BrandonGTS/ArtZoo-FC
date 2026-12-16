@@ -1,7 +1,8 @@
 'use client';
 
 import { ACTIVITY_JOBS, activityStatus, activityWithdrawalPenalty, jobMeetsSeat } from '@artzoo/domain';
-import { useViewerState } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity, useViewerStates } from '../profile/preview-identity';
 import { createContext, type ReactNode, useContext } from 'react';
 import { previewToday } from './activities-preview-data';
 import type {
@@ -16,6 +17,7 @@ type RegistrationRecord = { selection: PreviewRegistration; withdrawn?: true; fr
 type RegistrationRecords = Readonly<Record<string, RegistrationRecord | undefined>>;
 type RegistrationStore = {
   records: RegistrationRecords;
+  roster(activity: PreviewActivity): PreviewActivity;
   register(activity: PreviewActivity, registration: PreviewRegistration): void;
   move(activity: PreviewGameActivity, from: PreviewRegistration, to: PreviewRegistration): void;
   withdraw(activity: PreviewActivity, registration: PreviewRegistration): void;
@@ -144,9 +146,41 @@ export function isPreviewRegistrationValid(activity: PreviewActivity, registrati
 }
 
 export function PreviewActivityRegistrationProvider({ children }: { children: ReactNode }) {
-  const [records, setRecords] = useViewerState<RegistrationRecords>(() => ({}));
+  const { logged, viewer } = usePreviewIdentity();
+  const people = usePreviewAccount();
+  const states = useViewerStates<RegistrationRecords>(() => ({}));
+  const [records, setRecords] = states[viewer];
+
+  // Other accounts occupy shared seats, but never supply my registration or withdrawal.
+  function roster(activity: PreviewActivity): PreviewActivity {
+    if (activity.mode === 'SERIES' && activity.period.number > 1 && !activity.confirmed) return activity;
+    const key = registrationKey(activity);
+    const seats = activity.scene === 'GAME' ? [...previewActivitySeats(activity)] : [];
+    let registeredCount = activity.registeredCount;
+    for (const id of ['owner', 'guest', 'friend'] as const) {
+      if (id === viewer) continue;
+      const record = states[id][0][key];
+      if (!record && id !== 'owner') continue;
+      const entry = activeRegistration(activity, record);
+      if (!entry) continue;
+      registeredCount++;
+      if (entry.scene === 'GAME') {
+        const member = logged ? { name: people[id].name, job: entry.job } : undefined;
+        seats[entry.seatNumber - 1] = { ...seats[entry.seatNumber - 1]!, occupied: true, member };
+      }
+    }
+    const base =
+      viewer === 'owner'
+        ? activity
+        : { ...activity, initialRegistration: undefined, initiallyWithdrawn: undefined };
+    if (registeredCount === activity.registeredCount) return base;
+    return base.scene === 'GAME'
+      ? { ...base, registeredCount, registrationSeats: seats }
+      : { ...base, registeredCount };
+  }
 
   function register(activity: PreviewActivity, registration: PreviewRegistration) {
+    if (!logged) return;
     const key = registrationKey(activity);
     setRecords((current) => {
       if (previewRegistrationStatus(activity, activeRegistration(activity, current[key])) !== 'open')
@@ -157,6 +191,7 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
   }
 
   function move(activity: PreviewGameActivity, from: PreviewRegistration, to: PreviewRegistration) {
+    if (!logged) return;
     const key = registrationKey(activity);
     setRecords((current) => {
       if (
@@ -173,6 +208,7 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
   }
 
   function withdraw(activity: PreviewActivity, registration: PreviewRegistration) {
+    if (!logged) return;
     const key = registrationKey(activity);
     setRecords((current) => {
       if (!previewWithdrawal(activity, current[key]?.freeWithdrawal).allowed) return current;
@@ -183,6 +219,7 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
 
   function allowFreeWithdrawal(activity: PreviewActivity) {
     if (activity.mode !== 'SINGLE' || activity.scene !== 'GAME') return;
+    if (!logged) return;
     const key = registrationKey(activity);
     setRecords((current) => {
       const registration = activeRegistration(activity, current[key]);
@@ -193,7 +230,9 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
   }
 
   return (
-    <PreviewActivityRegistrations.Provider value={{ records, register, move, withdraw, allowFreeWithdrawal }}>
+    <PreviewActivityRegistrations.Provider
+      value={{ records, roster, register, move, withdraw, allowFreeWithdrawal }}
+    >
       {children}
     </PreviewActivityRegistrations.Provider>
   );
@@ -210,8 +249,7 @@ export function useOpenActivities(openId?: string) {
       return [];
     if (Date.parse(startsAt) <= now || !registrationClosesAt || Date.parse(registrationClosesAt) <= now)
       return [];
-    const mine = activeRegistration(activity, store.records[registrationKey(activity)]);
-    const registeredCount = activity.registeredCount + Number(Boolean(mine));
+    const { registeredCount } = registrationFor(activity, activities, store);
     if (id !== openId && capacity !== null && registeredCount >= capacity) return [];
     return [{ activity, registeredCount }];
   });
@@ -259,7 +297,7 @@ function registrationFor(
   activities: readonly PreviewActivity[],
   store: RegistrationStore
 ) {
-  const roster =
+  const roster = store.roster(
     activity.mode === 'SERIES' && activity.confirmed && activity.period.number > 1
       ? (activities.find(
           (item) =>
@@ -267,7 +305,8 @@ function registrationFor(
             item.period.seriesId === activity.period.seriesId &&
             item.period.number === 1
         ) ?? activity)
-      : activity;
+      : activity
+  );
   const record =
     activity.mode === 'SINGLE' || activity.period.number === 1 || activity.confirmed
       ? store.records[registrationKey(activity)]
@@ -277,7 +316,7 @@ function registrationFor(
   const registration = activity.canceled ? undefined : selection;
   const withdrawn = record
     ? record.withdrawn === true
-    : activity.mode === 'SINGLE' && activity.scene === 'GAME' && !!activity.initiallyWithdrawn;
+    : roster.mode === 'SINGLE' && roster.scene === 'GAME' && !!roster.initiallyWithdrawn;
   return {
     roster,
     registration,

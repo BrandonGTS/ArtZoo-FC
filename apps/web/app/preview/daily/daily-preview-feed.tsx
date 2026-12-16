@@ -1,7 +1,7 @@
 'use client';
 
 import { usePreviewAccount } from '../profile/preview-account';
-import { useViewerState } from '../profile/preview-identity';
+import { usePreviewIdentity, type Viewer } from '../profile/preview-identity';
 import { comment, sunset } from '../messages/inbox';
 import { ConfigProvider } from 'antd';
 import {
@@ -32,16 +32,16 @@ import DailyPreviewComposer from './daily-preview-composer';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
 
-type PreviewReply = {
+type Contribution = { authorId?: Viewer; likedBy?: Viewer[]; liked?: boolean; mine?: boolean };
+type PreviewReply = Contribution & {
   id: string;
   author: string;
   createdAt: string;
   body: string;
   photos?: number;
   parentId?: string;
-  liked?: boolean;
 };
-type PreviewPost = {
+type PreviewPost = Contribution & {
   id: string;
   author: string;
   createdAt: string;
@@ -50,7 +50,6 @@ type PreviewPost = {
   photos?: number;
   replies: readonly PreviewReply[];
   likes: number;
-  liked?: boolean;
 };
 
 type DeleteTarget = { postId: string; replyId?: string };
@@ -134,7 +133,8 @@ const samplePosts: readonly PreviewPost[] = [
   },
   {
     id: 'coast',
-    author: '我',
+    authorId: 'owner',
+    author: '白桃乌龙',
     createdAt: '2026-11-20T18:55:00+08:00',
     body: sunset,
     photos: 2,
@@ -290,6 +290,7 @@ function LikeButton({
   label?: string;
   onLike(): void;
 }) {
+  const { logged, loginFor } = usePreviewIdentity();
   const countId = useId();
 
   return (
@@ -299,7 +300,7 @@ function LikeButton({
       aria-label={label}
       aria-pressed={liked}
       aria-describedby={countId}
-      onClick={onLike}
+      onClick={logged ? onLike : () => loginFor('这条日常')}
     >
       <DailyActionIcon kind="like" active={liked} />
       <span id={countId}>{count}</span>
@@ -323,7 +324,7 @@ function PostActions({ post, panel, onLike }: { post: PreviewPost; panel: ReplyP
         <DailyActionIcon kind="reply" active={panel.open} />
         {post.replies.length}
       </button>
-      <LikeButton count={post.likes + Number(liked)} liked={liked} onLike={onLike} />
+      <LikeButton count={post.likes + (post.likedBy?.length ?? 0)} liked={liked} onLike={onLike} />
     </footer>
   );
 }
@@ -349,11 +350,12 @@ function ReplyItem({
   onRequestDelete(): void;
   menuDisabled: boolean;
 }) {
+  const { logged, loginFor, viewer } = usePreviewIdentity();
   const [editor, setEditor] = useState<'open' | 'collapsed' | null>(null);
   const editorId = useId();
   const replyButton = useRef<HTMLButtonElement>(null);
   const { author, createdAt, body, photos = 0, liked = false } = reply;
-  const open = editor === 'open';
+  const open = logged && editor === 'open';
 
   function closeEditor() {
     setEditor(null);
@@ -371,6 +373,7 @@ function ReplyItem({
         <div className={`${styles.replyMenu} ${controlStyles.menu}`}>
           <PreviewManagementMenu
             label={author + '的回复管理操作'}
+            canDelete={!!reply.mine}
             onRequestDelete={onRequestDelete}
             menuDisabled={menuDisabled}
           />
@@ -391,14 +394,16 @@ function ReplyItem({
             aria-label={'回复 ' + author + '，' + replyCount + ' 条回复'}
             aria-expanded={open}
             aria-controls={editorId}
-            onClick={() => setEditor(open ? 'collapsed' : 'open')}
+            onClick={() =>
+              logged ? setEditor(open ? 'collapsed' : 'open') : loginFor('这条日常', () => setEditor('open'))
+            }
           >
             <DailyActionIcon kind="reply" active={open} />
             {replyCount}
           </button>
           <LikeButton
             label={'给 ' + author + ' 的回复点赞'}
-            count={Number(liked)}
+            count={reply.likedBy?.length ?? 0}
             liked={liked}
             onLike={onLike}
           />
@@ -411,10 +416,11 @@ function ReplyItem({
         aria-label={'回复 ' + author}
         hidden={!open}
       >
-        {editor !== null && (
+        {logged && editor !== null && (
           <>
             <p className={styles.replyTarget}>回复 {author}</p>
             <DailyPreviewEditor
+              key={viewer}
               variant="reply"
               active={active && open}
               onCancel={closeEditor}
@@ -514,6 +520,7 @@ function DailyPreviewCard({
       <div className={`${styles.cardMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
           label={post.author + '的管理操作'}
+          canDelete={!!post.mine}
           onRequestDelete={onRequestDelete}
           menuDisabled={menuDisabled}
         />
@@ -636,6 +643,7 @@ function DailyPreviewDetail({
       <div className={`${styles.detailMenu} ${controlStyles.menu}`}>
         <PreviewManagementMenu
           label={post.author + '的管理操作'}
+          canDelete={!!post.mine}
           onRequestDelete={onRequestDelete}
           menuDisabled={menuDisabled}
         />
@@ -664,7 +672,7 @@ function DailyPreviewDetail({
 }
 
 function usePostSession() {
-  const posts = useViewerState(() => samplePosts);
+  const posts = useState(() => samplePosts);
   return { posts, sequenceRef: useRef(0) };
 }
 const Session = createContext<ReturnType<typeof usePostSession> | null>(null);
@@ -678,8 +686,19 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
   const { notify, contextHolder } = useFeedbackMessage();
   const { posts: sessionPosts, sequenceRef } = useContext(Session)!;
   const [saved, setPosts] = sessionPosts;
-  const { viewer } = usePreviewAccount();
-  const posts = saved.map((post) => (post.id === 'coast' ? { ...post, author: viewer.name } : post));
+  const { viewer, access, owner } = usePreviewAccount();
+  const { viewer: identity, dialog } = usePreviewIdentity();
+  const byline = { author: viewer.name, authorId: identity };
+  function byViewer<T extends Contribution & { author: string; id: string }>(entry: T) {
+    const mine = access.signed && entry.authorId === identity;
+    const author = entry.id === 'coast' ? owner.name : mine ? '我' : entry.author;
+    const liked = entry.likedBy?.includes(identity) ?? false;
+    return { ...entry, author, mine, liked };
+  }
+  const posts = saved.map((post) => ({
+    ...byViewer(post),
+    replies: post.replies.map(byViewer)
+  }));
   const [requestedPage, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -691,6 +710,12 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
 
   const postsListRef = useRef<HTMLUListElement>(null);
   const deleteReturnFocus = useRef<HTMLElement | null>(null);
+  const [previous, remember] = useState(identity + access.admin);
+  if (previous !== identity + access.admin) {
+    remember(identity + access.admin);
+    setDeleteOpen(false);
+    setPublishedCount(0);
+  }
   const searchPattern = keyword
     ? new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
     : undefined;
@@ -714,10 +739,11 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
   }
 
   function publish({ body, photos }: DailyPreviewSubmission) {
+    if (!access.signed) return;
     const createdAt = new Date().toISOString();
     const sequence = ++sequenceRef.current;
     setPosts((current) => [
-      { id: 'local-' + sequence, author: '我', createdAt, body, photos, replies: [], likes: 0 },
+      { id: 'local-' + sequence, ...byline, createdAt, body, photos, replies: [], likes: 0 },
       ...current
     ]);
     clearSearch();
@@ -778,6 +804,9 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
     if (!deleteOpen || !deleteTarget) return;
 
     const { postId, replyId } = deleteTarget;
+    const post = posts.find((item) => item.id === postId);
+    const target = replyId ? post?.replies.find((item) => item.id === replyId) : post;
+    if (!target || !(target.mine || access.admin)) return;
     if (replyId) removeReply(postId, replyId);
     else removePost(postId);
     setDeleteOpen(false);
@@ -791,24 +820,30 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
   }
 
   function updatePost(id: string, update: (post: PreviewPost) => PreviewPost) {
+    if (!access.signed) return;
     setPosts((current) => current.map((post) => (post.id === id ? update(post) : post)));
   }
 
+  function toggleLikeByViewer({ likedBy = [] }: Contribution) {
+    return likedBy.includes(identity) ? likedBy.filter((id) => id !== identity) : [...likedBy, identity];
+  }
   function toggleLike(id: string) {
-    updatePost(id, (post) => ({ ...post, liked: !post.liked }));
+    updatePost(id, (post) => ({ ...post, likedBy: toggleLikeByViewer(post) }));
   }
 
   function toggleReplyLike(postId: string, replyId: string) {
     updatePost(postId, (post) => ({
       ...post,
-      replies: post.replies.map((reply) => (reply.id === replyId ? { ...reply, liked: !reply.liked } : reply))
+      replies: post.replies.map((reply) =>
+        reply.id === replyId ? { ...reply, likedBy: toggleLikeByViewer(reply) } : reply
+      )
     }));
   }
 
   function addReply(id: string, { body, photos }: DailyPreviewSubmission, parentId?: string) {
     const reply: PreviewReply = {
       id: 'local-' + ++sequenceRef.current,
-      author: '我',
+      ...byline,
       createdAt: new Date().toISOString(),
       body,
       photos,
@@ -865,7 +900,7 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
           </search>
         </div>
       </PreviewHeader>
-      <DailyPreviewComposer onPublish={publish} />
+      {access.signed && <DailyPreviewComposer key={identity} onPublish={publish} />}
       <span className={styles.visuallyHidden} role="status">
         {publishedCount > 0 ? `已发布到列表顶部，本次共发布 ${publishedCount} 条分享。` : ''}
       </span>
@@ -934,7 +969,7 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
           onReply={(submission, parentId) => addReply(detailPost.id, submission, parentId)}
           onReplyLike={(replyId) => toggleReplyLike(detailPost.id, replyId)}
           onRequestDelete={(replyId) => requestDelete(detailPost.id, replyId)}
-          menuDisabled={deleteOpen}
+          menuDisabled={deleteOpen || !!dialog}
         />
       )}
     </>

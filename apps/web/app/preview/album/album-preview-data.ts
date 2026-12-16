@@ -1,4 +1,6 @@
 import { ALBUM_VISIBILITY_LABELS, type AlbumVisibility } from '../../../content/album-publicity';
+import type { PreviewAccess } from '../profile/preview-access';
+import type { Viewer } from '../profile/preview-identity';
 import { formatPreviewMonthDay } from '../preview-format';
 
 const albumCategories = ['活动', '摄影', '日常', '线下'] as const;
@@ -21,8 +23,22 @@ type AlbumSample = {
   creator: string;
   visibility?: AlbumVisibility;
   uploadMode?: keyof typeof uploadPermissions;
-  viewer?: 'creator' | 'admin';
+  creatorId?: Viewer;
+  activityId?: string;
 };
+
+function publicAlbum(name: string, creator: string, day: number, cover: string): AlbumSample {
+  return {
+    name,
+    creator,
+    category: '活动',
+    date: { month: 11, day },
+    count: 3,
+    artwork: `/artzoo/preview/activities/${cover}.webp`,
+    color: 'var(--photo)',
+    visibility: 'PUBLIC'
+  };
+}
 
 const samples: AlbumSample[] = [
   {
@@ -31,8 +47,7 @@ const samples: AlbumSample[] = [
     date: { month: 11, day: 14 },
     count: 18,
     color: 'var(--cover)',
-    creator: '白榆',
-    viewer: 'admin'
+    creator: '白榆'
   },
   {
     name: '海边散步',
@@ -40,10 +55,11 @@ const samples: AlbumSample[] = [
     date: { month: 10, day: 28 },
     count: 12,
     color: 'var(--photo)',
-    creator: '青柠',
+    creator: '白桃乌龙',
+    creatorId: 'owner',
+    artwork: '/artzoo/preview/profile/sunset.webp',
     visibility: 'PUBLIC',
-    uploadMode: 'creator',
-    viewer: 'creator'
+    uploadMode: 'creator'
   },
   {
     name: '零式首通',
@@ -52,7 +68,8 @@ const samples: AlbumSample[] = [
     count: 24,
     color: 'var(--line)',
     creator: '雾灯',
-    uploadMode: 'activity'
+    uploadMode: 'activity',
+    activityId: 'raid-workshop'
   },
   {
     name: '部队小屋',
@@ -137,14 +154,13 @@ const samples: AlbumSample[] = [
     count: 12,
     color: 'var(--cover)',
     creator: '南枝'
-  }
+  },
+  { ...publicAlbum('庭院里的午后', '椿', 12, 'guild-courtyard'), category: '日常', count: 6 },
+  publicAlbum('星空下的约定', '松枝', 6, 'stargazing'),
+  { ...publicAlbum('海钓之夜', '浅湾', 28, 'night-fishing'), uploadMode: 'activity', activityId: 'fishing' }
 ];
 
-export const featuredAlbums = samples.flatMap(({ artwork, name, count }) =>
-  artwork ? [{ artwork, name, count }] : []
-);
-
-export type PreviewPhoto = { id: string; canDelete: boolean } & (
+export type PreviewPhoto = { id: string; uploader?: Viewer } & (
   { color: string; ratio: number } | { url: string; name: string }
 );
 
@@ -152,34 +168,55 @@ export function previewPhotoName(photo: PreviewPhoto, index: number) {
   return 'url' in photo ? photo.name : `第 ${index + 1} 张照片`;
 }
 
+const scenery = ['pier', 'bay', 'flowers', 'wave', 'welcome'];
+
 export function createPreviewAlbums() {
-  return samples.map(({ count, visibility = 'MEMBERS', uploadMode = 'community', viewer, ...sample }) => {
-    const canDelete = viewer === 'creator';
-    const canModerate = viewer === 'admin';
-    const photos: PreviewPhoto[] = Array.from({ length: count }, (_, index) => ({
-      id: String(index + 1),
-      canDelete: canDelete || (canModerate && index % 3 === 0),
-      color: index === 0 ? sample.color : (colors[index % colors.length] ?? sample.color),
-      ratio: ratios[index % ratios.length] ?? 1
-    }));
-
-    if (sample.artwork) {
-      photos[0] = { id: '1', name: sample.name, url: sample.artwork, canDelete: canDelete || canModerate };
-    }
-
+  return samples.map(({ count, visibility = 'MEMBERS', uploadMode = 'community', ...sample }) => {
+    const photos: PreviewPhoto[] = Array.from({ length: count }, (_, index) => {
+      const id = String(index + 1);
+      if (index === 0 && sample.artwork) return { id, name: sample.name, url: sample.artwork };
+      const picture = visibility === 'PUBLIC' && scenery[index - 1];
+      if (picture) return { id, name: `第 ${id} 张照片`, url: `/artzoo/preview/profile/${picture}.webp` };
+      return {
+        id,
+        color: index === 0 ? sample.color : (colors[index % colors.length] ?? sample.color),
+        ratio: ratios[index % ratios.length] ?? 1
+      };
+    });
     return {
       ...sample,
       date: formatPreviewMonthDay(sample.date),
-      visibility: ALBUM_VISIBILITY_LABELS[visibility],
-      uploadPermission: uploadPermissions[uploadMode],
-      canUpload: canDelete || uploadMode === 'community',
-      canSetCover: viewer === 'creator',
+      visibility,
+      uploadMode,
       coverPhotoId: photos[0]?.id ?? null,
-      canDelete,
-      canModerate,
       photos
     };
   });
 }
 
-export type PreviewAlbum = ReturnType<typeof createPreviewAlbums>[number];
+type Album = ReturnType<typeof createPreviewAlbums>[number];
+
+export function visibleAlbums(all: Album[], signed: boolean) {
+  return signed ? all : all.filter((album) => album.visibility === 'PUBLIC');
+}
+
+export function albumForViewer(album: Album, viewer: Viewer, access: PreviewAccess, registered: boolean) {
+  const creator = access.signed && album.creatorId === viewer;
+  return {
+    ...album,
+    visibility: ALBUM_VISIBILITY_LABELS[album.visibility],
+    uploadPermission: uploadPermissions[album.uploadMode],
+    canUpload:
+      access.signed &&
+      (album.uploadMode === 'activity' ? registered : creator || album.uploadMode === 'community'),
+    canSetCover: creator,
+    canDelete: creator,
+    canModerate: access.admin,
+    photos: album.photos.map((photo) => ({
+      ...photo,
+      canDelete: creator || (access.signed && photo.uploader === viewer)
+    }))
+  };
+}
+
+export type PreviewAlbum = ReturnType<typeof albumForViewer>;

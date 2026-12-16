@@ -8,7 +8,7 @@ export default async function ProfilePage({
   const { empty, visitor, member } = await searchParams;
   return (
     <Profile
-      key={visitor === '1' ? 'visit' : member === 'guest' ? 'guest' : 'owner'}
+      key={visitor === '1' ? 'visit' : member === 'guest' || member === 'friend' ? member : 'owner'}
       empty={empty}
       visitor={visitor === '1'}
     />

@@ -4,13 +4,22 @@ import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { ConfigProvider } from 'antd';
 import { createPortal, flushSync } from 'react-dom';
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactElement } from 'react';
+import {
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement
+} from 'react';
 import { artzooTheme } from '../../../components/providers';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
 import { mountWishBoard } from './wish-board-controller';
 import WishComposer from './wish-composer';
-import WishDetail, { type Wish, type WishDiscussion } from './wish-detail';
+import WishDetail, { type Wish } from './wish-detail';
 import styles from './wish-board.module.css';
 
 function Planks() {
@@ -33,37 +42,45 @@ type PaperView = { page: BoardPage; cardTemplate?: never } | { page?: never; car
 
 export function WishPapers(props: PaperView) {
   const { viewer, profile } = usePreviewIdentity();
-  return <Papers key={viewer + profile} {...props} />;
+  return <Papers key={props.page ? 'board' : viewer + profile} {...props} />;
 }
 function Papers({ page, cardTemplate }: PaperView) {
   const { viewer, profile } = usePreviewIdentity();
-  const { wishes, owner, guest } = usePreviewAccount();
+  const { wishes, owner, guest, friend, access } = usePreviewAccount();
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const controller = useRef<ReturnType<typeof mountWishBoard> | null>(null);
-  const [wish, setWish] = useState<Wish | null>(null);
-  const [discussion, setDiscussion] = useState<WishDiscussion>();
+  const [selected, select] = useState<string>();
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const editorId = useId();
+  const names = { owner: owner.name, guest: guest.name, friend: friend.name };
+  const list = () => wishes.list(viewer, names, page ? undefined : profile);
+  const wish = selected ? list().find((item) => item.id === selected) : undefined;
+  const discussion = wish && wishes.discussion(wish.id, viewer, names);
+  const cards = useEffectEvent(list);
+  const publish = useEffectEvent((item: Wish) => {
+    if (access.canPublishWish) wishes.publish(item, viewer);
+  });
+  const remove = useEffectEvent((id: string) => wishes.remove(id, viewer, access.superAdmin));
   useLayoutEffect(() => {
     if (!root) return;
-    const names = { owner: owner.name, guest: guest.name };
     const board = mountWishBoard(root, {
       overlay: overlay.current,
-      wishes: wishes.list(viewer, names, page ? undefined : profile),
-      onPublish: (item: Wish) => wishes.publish(item, viewer),
-      onRemove: (id: string) => wishes.remove(id, viewer),
-      showDetail: (next: Wish | null) =>
-        flushSync(() => {
-          setWish(next);
-          setDiscussion(next ? wishes.discussion(next.id, viewer, names) : undefined);
-        })
+      wishes: cards(),
+      onPublish: (item: Wish) => publish(item),
+      onRemove: (id: string) => remove(id),
+      showDetail: (next: Wish | null) => flushSync(() => select(next?.id))
     });
     controller.current = board;
     return () => {
       controller.current = null;
       board.dispose();
     };
-  }, [root, viewer, profile, wishes, page, owner.name, guest.name]);
+  }, [root]);
+  // Keep the open paper and its scroll position when login changes who is reading it.
+  useLayoutEffect(() => {
+    controller.current?.changeViewer(cards());
+  }, [viewer, profile, owner.name, guest.name, friend.name]);
   const ink = { '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties;
   const papers = <div className={page ? 'wb-papers' : styles.cards} data-papers />;
   const detail = (
@@ -80,15 +97,16 @@ function Papers({ page, cardTemplate }: PaperView) {
             <div data-detail-content>
               {wish && discussion && (
                 <WishDetail
-                  key={wish.id}
+                  key={viewer + wish.id + access.superAdmin}
                   wish={wish}
                   backLabel={page ? '返回心愿板' : '返回个人主页'}
-                  canModerate={false}
+                  canModerate={access.superAdmin}
                   discussion={discussion}
                   onChange={(discussion) => {
+                    if (!access.signed) return;
                     controller.current?.setInterested(discussion.interested);
                     wishes.update(wish.id, viewer, discussion);
-                    setDiscussion(discussion);
+                    refresh();
                   }}
                   onClose={() => void controller.current?.closeDetail()}
                   onDelete={() => {
@@ -137,6 +155,8 @@ function Papers({ page, cardTemplate }: PaperView) {
                     type="button"
                     className={styles.boardAction}
                     data-compose
+                    hidden={!access.canPublishWish}
+                    disabled={!access.canPublishWish}
                     aria-haspopup="dialog"
                     aria-controls={editorId}
                     aria-expanded="false"
@@ -156,7 +176,11 @@ function Papers({ page, cardTemplate }: PaperView) {
                 >
                   <WishComposer
                     onCancel={() => void controller.current?.cancelComposer()}
-                    onPublish={(draft) => controller.current?.publishWish(draft) ?? Promise.resolve(false)}
+                    onPublish={(draft) =>
+                      access.canPublishWish
+                        ? (controller.current?.publishWish(draft) ?? Promise.resolve(false))
+                        : Promise.resolve(false)
+                    }
                   />
                 </div>
               </div>

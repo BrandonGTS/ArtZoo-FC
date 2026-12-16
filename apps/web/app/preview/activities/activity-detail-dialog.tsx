@@ -3,6 +3,7 @@
 import { DUTY_TYPE_LABELS, beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { usePreviewAccount } from '../profile/preview-account';
 import OperationMenu from '../../../components/operation-menu';
 import { artzooTheme } from '../../../components/providers';
 import homeStyles from '../home/home-preview.module.css';
@@ -65,6 +66,7 @@ export default function ActivityDetailDialog({
   onOpenChange?(open: boolean): void;
   onEdit?(activity: PreviewActivity): void;
 }) {
+  const { access } = usePreviewAccount();
   const titleId = useId();
   const agendaTitleId = titleId + '-agenda';
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -120,7 +122,7 @@ export default function ActivityDetailDialog({
     : undefined;
   const { registeredCount } = usePreviewActivityRegistration(activity);
   const available = previewManagementAvailability(activity, registeredCount);
-  const manageHere = Boolean(onEdit && activity.owned && !activity.canceled);
+  const manageHere = Boolean(access.canHost && onEdit && activity.owned && !activity.canceled);
   const managementItems = manageHere
     ? [
         ...(activity.mode === 'SERIES' && !activity.confirmed
@@ -144,6 +146,7 @@ export default function ActivityDetailDialog({
             ])
       ]
     : [];
+  const items = access.admin ? [...managementItems, ...activityMenuItems] : managementItems;
   const menuKey = [
     dialogSession.id,
     ...managementItems.map(({ key, disabled }) => key + Boolean(disabled))
@@ -233,7 +236,7 @@ export default function ActivityDetailDialog({
           <div>
             <form method="dialog" className={styles.toolbar}>
               <div className={`${styles.controls} ${controlStyles.menu}`}>
-                {dialogSession.open && (
+                {dialogSession.open && items.length > 0 && (
                   <ConfigProvider
                     key={menuKey}
                     theme={artzooTheme}
@@ -242,7 +245,7 @@ export default function ActivityDetailDialog({
                   >
                     <OperationMenu
                       label="活动操作"
-                      items={[...managementItems, ...activityMenuItems]}
+                      items={items}
                       icon={<PreviewOperationIcon />}
                       compositeKeyboard
                       autoAdjustOverflow={false}
@@ -371,7 +374,7 @@ export default function ActivityDetailDialog({
               </div>
               <div className={styles.participationColumn}>
                 <PreviewActivityParticipation activity={activity} />
-                {activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
+                {access.signed && activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
                   <PreviewActivityAttendance activity={activity} />
                 )}
               </div>
@@ -393,7 +396,7 @@ export default function ActivityDetailDialog({
         >
           <div />
         </div>
-        {Boolean(onEdit && activity.owned) && (
+        {manageHere && (
           <PreviewActivityManagement
             activity={activity}
             action={management}

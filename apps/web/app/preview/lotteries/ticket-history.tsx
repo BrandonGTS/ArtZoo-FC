@@ -1,3 +1,4 @@
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { useState } from 'react';
 import { toBeijingParts, type LotteryView } from '@artzoo/domain';
 import { useLotteryResource } from '../../../components/lottery/lottery-browser';
@@ -43,6 +44,7 @@ export function PendingTicket({
 }
 
 export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: LotteryView; scratch(): void }) {
+  const { logged } = usePreviewIdentity();
   const [expanded, setExpanded] = useState(false);
   const [now] = useState(Date.now);
   const { seen, open } = props;
@@ -58,7 +60,9 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
           ? '已中奖'
           : participated(row)
             ? '未中奖'
-            : '未参与';
+            : logged || props.owner
+              ? '未参与'
+              : '已开奖';
   return (
     <li>
       <div className={styles.record}>

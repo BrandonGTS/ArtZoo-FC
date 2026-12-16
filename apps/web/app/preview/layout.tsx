@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import ActivitiesPreviewContent from './activities/activities-preview-content';
 import { PreviewActivityPlanningProvider } from './activities/preview-activity-planning';
 import { PreviewActivityRegistrationProvider } from './activities/preview-activity-registrations';
+import { PreviewAlbums } from './album/preview-albums';
 import AlbumPreviewContent from './album/album-preview-content';
 import { DailySession } from './daily/daily-preview-feed';
 import DailyPreviewContent from './daily/daily-preview-content';
@@ -37,7 +38,9 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
       <PreviewAccountProvider>
         <PreviewAccountDialog />
         <GuestTicketProvider>
-          <DailySession>{preview}</DailySession>
+          <PreviewAlbums>
+            <DailySession>{preview}</DailySession>
+          </PreviewAlbums>
         </GuestTicketProvider>
       </PreviewAccountProvider>
     </PreviewIdentityProvider>

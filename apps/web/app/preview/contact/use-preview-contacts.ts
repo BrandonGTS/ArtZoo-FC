@@ -1,14 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Viewer } from '../profile/preview-identity';
-import {
-  canManageContacts,
-  contactLimited,
-  contactNotice,
-  processContact,
-  type Contact,
-  type Draft,
-  type PreviewLogin
-} from './preview-contact';
+import { contactLimited, contactNotice, processContact, type Contact, type Draft } from './preview-contact';
 
 // Keep the day headings and relative times on the same clock, without refreshing other preview pages.
 export function useInboxClock(live: boolean) {
@@ -30,9 +22,8 @@ export function useInboxClock(live: boolean) {
   return now;
 }
 
-export function usePreviewContacts(viewer: Viewer, login: PreviewLogin | undefined, name: string) {
+export function usePreviewContacts(viewer: Viewer, admin: boolean, name: string) {
   const [entries, update] = useState<Contact[]>([]);
-  const admin = canManageContacts(viewer, login);
 
   function submit(draft: Draft) {
     const createdAt = Date.now();

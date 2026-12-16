@@ -2,13 +2,17 @@
 
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
 import { artzooTheme } from '../../../components/providers';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
-import { categories, createPreviewAlbums, type PreviewPhoto } from './album-preview-data';
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { usePersonalActivities } from '../activities/preview-activity-registrations';
+import { usePreviewAlbums } from './preview-albums';
+import { categories, albumForViewer } from './album-preview-data';
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
 
@@ -16,15 +20,22 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
   const [category, setCategory] = useState('全部');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
-  const [albums, setAlbums] = useState(createPreviewAlbums);
+  const { albums, setAlbums, uploads, releaseUploads } = usePreviewAlbums();
+  const { viewer } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
+  const activities = usePersonalActivities();
   const [albumName, setAlbumName] = useState<string | null>(initialAlbum ?? null);
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const catalogScroll = useRef(0);
-  const uploadedUrls = useRef(new Set<string>());
-  const album = albums.find((item) => item.name === albumName);
+  const selected = albums.find((item) => item.name === albumName);
+  if (albumName && !selected) setAlbumName(null);
+  const registered =
+    !!selected?.activityId &&
+    activities.some((item) => item.activity.id === selected.activityId && item.registration);
+  const album = selected && albumForViewer(selected, viewer, access, registered);
   const showFeaturedAlbum = category === '全部' && appliedQuery === '';
   const matches = albums.filter(
     (item) => (category === '全部' || item.category === category) && item.name.includes(appliedQuery)
@@ -37,20 +48,6 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
     const catalogTarget = opener.current.isConnected ? opener.current : catalogTitle.current;
     (albumName ? back.current : catalogTarget)?.focus({ preventScroll: true });
   }, [albumName]);
-
-  useEffect(() => {
-    const urls = uploadedUrls.current;
-    return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    };
-  }, []);
-
-  function releaseUploads(photos: PreviewPhoto[]) {
-    photos.forEach((photo) => {
-      if ('url' in photo && uploadedUrls.current.delete(photo.url)) URL.revokeObjectURL(photo.url);
-    });
-  }
 
   return (
     <div ref={root} className={daily.daily}>
@@ -119,7 +116,15 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                       className={styles.cover}
                       style={{ backgroundColor: cover && 'color' in cover ? cover.color : item.color }}
                     >
-                      {cover && 'url' in cover ? <Image src={cover.url} alt="" fill unoptimized /> : null}
+                      {cover && 'url' in cover ? (
+                        <Image
+                          src={cover.url}
+                          alt=""
+                          loading={index === 0 && !album ? 'eager' : 'lazy'}
+                          fill
+                          unoptimized
+                        />
+                      ) : null}
                     </span>
                     <span className={styles.caption}>
                       <strong>{item.name}</strong>
@@ -141,6 +146,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
       {album ? (
         <ConfigProvider theme={artzooTheme}>
           <AlbumPreviewDetail
+            key={viewer + String(access.admin)}
             album={album}
             back={back}
             onBack={() => {
@@ -151,8 +157,8 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
               if (!album.canUpload) return;
               const photos = files.map((file) => {
                 const url = URL.createObjectURL(file);
-                uploadedUrls.current.add(url);
-                return { id: url, url, name: file.name, canDelete: true };
+                uploads.current.add(url);
+                return { id: url, url, name: file.name, uploader: viewer };
               });
               setAlbums((current) =>
                 current.map((item) =>
@@ -161,11 +167,14 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
               );
             }}
             onSetCover={(coverPhotoId) =>
+              album.canSetCover &&
               setAlbums((current) =>
                 current.map((item) => (item.name === album.name ? { ...item, coverPhotoId } : item))
               )
             }
             onRemovePhotos={(ids) => {
+              if (!album.canModerate && album.photos.some((photo) => ids.has(photo.id) && !photo.canDelete))
+                return;
               releaseUploads(album.photos.filter((photo) => ids.has(photo.id)));
               setAlbums((current) =>
                 current.map((item) =>
@@ -181,6 +190,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
               );
             }}
             onRemoveAlbum={() => {
+              if (!album.canDelete && !album.canModerate) return;
               releaseUploads(album.photos);
               setAlbums((current) => current.filter((item) => item.name !== album.name));
               setAlbumName(null);

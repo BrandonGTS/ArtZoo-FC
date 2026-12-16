@@ -64,7 +64,8 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
         return;
       record = { ...selected.record, correction: { requested, reason: reason.trim() } };
     }
-    saveActivities([{ ...activity, attendance: { ...activity.attendance, [selected.seatNumber]: record } }]);
+    const attendance = { ...activity.attendance, [selected.seatNumber]: record };
+    saveActivities([{ ...activity, attendance }], correcting);
     dialog.current?.close();
     requestAnimationFrame(() =>
       section.current

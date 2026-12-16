@@ -1,6 +1,6 @@
 'use client';
 
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
 import { useSearchParams } from 'next/navigation';
 import { ConfigProvider } from 'antd';
 import { Suspense, useEffect, useState } from 'react';
@@ -47,12 +47,14 @@ function MemberTickets() {
 }
 
 function Catalog() {
-  const { logged } = usePreviewIdentity();
-  const { session, loading, error, refresh, openLogin } = useAuthSession();
+  const { logged, access } = usePreviewAccount();
+  const { session, loading, error, refresh } = useAuthSession();
   const actor = session?.user;
   const params = useSearchParams();
   const creating = params.get('create') === '1';
-  const canCreate = !actor || actor.membership === 'MEMBER' || actor.adminRole !== 'NONE';
+  const canCreate = actor
+    ? actor.membership === 'MEMBER' || actor.adminRole !== 'NONE'
+    : access.canCreateLottery;
 
   function closeCreator() {
     window.history.replaceState(null, '', '/preview/lotteries');
@@ -63,13 +65,22 @@ function Catalog() {
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
   useEffect(() => {
+    if (creating && !canCreate) closeCreator();
     if (!loading && !creating && params.has('category'))
       window.history.replaceState(null, '', '/preview/lotteries');
-  }, [loading, creating, params]);
+  }, [loading, creating, canCreate, params]);
   const [pinned, setPinned] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
   const ongoing = category === 'ongoing';
+  const personal = !!actor || logged;
   const scratching = category === 'pending';
+  if (!personal && scratching) {
+    setCategory('ongoing');
+    setPinned([]);
+    setTarget(undefined);
+    setPage(1);
+    setDetail(undefined);
+  }
   const path = `/api/lotteries?page=${page}&category=${category}&search=${encodeURIComponent(search)}`;
   const tickets = usePreviewTickets(scratching ? null : path, ongoing);
   const { data, error: listError, loading: fetching, revision, reload, examples, setExamples } = tickets;
@@ -105,6 +116,7 @@ function Catalog() {
   }
 
   function goScratch(id: string) {
+    if (!personal) return;
     setDetail(undefined);
     setSearch('');
     setQuery('');
@@ -116,6 +128,7 @@ function Catalog() {
   }
 
   function previewDraw(ticket: (typeof examples)[number]) {
+    if (!access.canEnterLottery(ticket.audience)) return;
     setExamples((items) => [drawSample(ticket), ...items.filter((item) => item.id !== ticket.id)]);
     goScratch(ticket.id);
   }
@@ -144,7 +157,7 @@ function Catalog() {
                 label: <>待揭晓{count > 0 && <span className={styles.badge}>{count}</span>}</>
               },
               { key: 'completed', label: '历史抽奖' }
-            ]}
+            ].filter(({ key }) => personal || key !== 'pending')}
             activeKey={category}
             onTabChange={(value) => {
               setCategory(value);
@@ -190,7 +203,7 @@ function Catalog() {
         <div className={styles.grid + ' ' + styles.palette}>
           {waiting.items.map(({ id }) => (
             <PendingTicket
-              key={id}
+              key={access.viewer + id}
               id={id}
               focus={id === target}
               example={actor ? undefined : examples.find((row) => row.id === id)}
@@ -246,14 +259,10 @@ function Catalog() {
           label="抽奖分页"
         />
       )}
-      {!logged && !actor && session && (
-        <p className={styles.demo}>
-          示例抽奖 · <button onClick={() => openLogin(null)}>登录查看公会抽奖</button>
-        </p>
-      )}
-      {creating && session && !error && (
+      {creating && canCreate && session && !error && (
         <div data-pause-page-wheel>
           <CreateLotteryDialog
+            key={access.viewer}
             close={closeCreator}
             published={(sample) => {
               closeCreator();
@@ -263,14 +272,14 @@ function Catalog() {
               setTarget(undefined);
               setPinned([]);
               setPage(1);
-              if (sample) setExamples((rows) => [publishedSample(sample), ...rows]);
+              if (sample) tickets.publish(publishedSample(sample));
               else reload((value) => value + 1);
               notify('success', sample ? '示例抽奖已添加，刷新后恢复' : '抽奖已发布');
             }}
           />
         </div>
       )}
-      {detail && (
+      {detail && (actor || examples.some((item) => item.id === detail.id)) && (
         <div data-pause-page-wheel>
           <LotteryDialog
             key={detail.id}
@@ -285,7 +294,7 @@ function Catalog() {
               setDetail(undefined);
               if (current && current.page > 1 && current.items.length === 1) setPage(current.page - 1);
               if (!actor) {
-                setExamples((items) => items.filter((row) => row.id !== detail.id));
+                tickets.remove(detail.id);
                 notify('success', '已从本页移除示例抽奖');
               } else reload((n) => n + 1);
             }}

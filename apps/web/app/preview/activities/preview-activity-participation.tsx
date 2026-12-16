@@ -3,6 +3,7 @@
 import { ACTIVITY_JOBS, jobMeetsSeat } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
 import { type FormEvent, useId, useRef, useState } from 'react';
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
 import { artzooTheme } from '../../../components/providers';
 import type { PreviewActivity, PreviewRegistration } from './activities-preview-data';
@@ -31,13 +32,16 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
   );
 }
 
-function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
+function ActivityParticipation({ activity: source }: { activity: PreviewActivity }) {
+  const { logged, loginFor } = usePreviewIdentity();
+  const signIn = () => loginFor('「' + activity.title + '」');
   const confirmationId = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const { roster, registration, registeredCount, withdrawn, freeWithdrawal, register, move, withdraw } =
-    usePreviewActivityRegistration(activity);
+    usePreviewActivityRegistration(source);
+  const activity = source.mode === 'SERIES' && source.period.number > 1 ? source : roster;
   const status = previewRegistrationStatus(activity, registration);
   const withdrawal = previewWithdrawal(activity, freeWithdrawal);
   const withdrawing = pending?.action === 'withdraw';
@@ -113,6 +117,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   }
 
   function openConfirmation(next: PendingAction) {
+    if (!logged) return signIn();
     if (!confirmation.current || confirmation.current.open) return;
     setPending(next);
     confirmation.current.showModal();
@@ -120,7 +125,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pending || pending.action === 'view' || !canConfirm) return;
+    if (!logged || !pending || pending.action === 'view' || !canConfirm) return;
     if (pending.action === 'withdraw') withdraw(activity, pending.registration);
     else if (pending.action === 'move') {
       if (activity.scene === 'GAME' && registration) move(activity, registration, pending.registration);
@@ -134,7 +139,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
       <h3>活动参与</h3>
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>
-        {message}
+        {!logged && status === 'open' ? null : message}
       </p>
       {registration && !otherPeriod && !confirmed && (
         <>
@@ -177,7 +182,11 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
                     aria-pressed={mine || selected}
                     aria-haspopup="dialog"
                     aria-controls={confirmationId}
-                    disabled={!seat.occupied && !mine && status !== 'open' && !canMove}
+                    disabled={
+                      !logged
+                        ? seat.occupied || status !== 'open'
+                        : !seat.occupied && !mine && status !== 'open' && !canMove
+                    }
                     onClick={() => chooseSeat(seatNumber, seat)}
                   >
                     {dutyType ? (
@@ -195,6 +204,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
           )}
         </PreviewActivityTeamTabs>
       ) : (
+        logged &&
         status === 'open' && (
           <button
             className={styles.register}
@@ -206,6 +216,11 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
             报名参加活动
           </button>
         )
+      )}
+      {!logged && status === 'open' && (
+        <button className={styles.register} type="button" aria-haspopup="dialog" onClick={signIn}>
+          登录后报名
+        </button>
       )}
       <dialog
         className={styles.registrationDialog}
@@ -306,9 +321,10 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
 }
 
 export default function PreviewActivityParticipation({ activity }: { activity: PreviewActivity }) {
+  const { viewer } = usePreviewIdentity();
   return (
     <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
-      <ActivityParticipation activity={activity} />
+      <ActivityParticipation key={viewer} activity={activity} />
     </ConfigProvider>
   );
 }

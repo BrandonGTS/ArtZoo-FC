@@ -24,6 +24,7 @@ import {
 import ActivityCardInfo from './activity-card-info';
 import ActivityDetailDialog from './activity-detail-dialog';
 import styles from './activities-preview.module.css';
+import { usePreviewAccount } from '../profile/preview-account';
 import CreateActivityDialog from './create-activity-dialog';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 
@@ -87,12 +88,15 @@ function ActivitySlide({
 }
 
 function ActivityEntry({ date, message, onCreate }: { date: ReactNode; message?: string; onCreate(): void }) {
+  const {
+    access: { canHost }
+  } = usePreviewAccount();
   return (
     <div className={styles.activityEntry}>
       <span className={styles.activityEntryIcon} aria-hidden="true" />
       {date}
       {message && <p>{message}</p>}
-      {date && (
+      {date && canHost && (
         <button
           className={styles.createActivityButton}
           data-guide="create"
@@ -122,6 +126,7 @@ function ActivityCard({
   onCreate(): void;
   onEdit(activity: PreviewActivity): void;
 }) {
+  const { access } = usePreviewAccount();
   const headingId = useId();
   const [firstActivity] = items;
   const emptyMessage = day ? '当天暂无活动' : '本月暂无活动';
@@ -133,6 +138,7 @@ function ActivityCard({
   ) : null;
   const createEntry = (
     <ActivityEntry
+      key="new"
       date={dateCaption}
       message={date && !firstActivity ? emptyMessage : undefined}
       onCreate={onCreate}
@@ -160,13 +166,12 @@ function ActivityCard({
             ...items.map(
               (activity, index) => `显示第 ${index + 1} 场，共 ${items.length} 场，${activity.title}`
             ),
-            '显示创建活动卡片'
+            ...(access.canHost ? ['显示创建活动卡片'] : [])
           ]}
         >
-          {items.map((activity) => (
-            <ActivitySlide key={activity.id} activity={activity} onEdit={onEdit} />
-          ))}
-          {createEntry}
+          {items
+            .map((activity) => <ActivitySlide key={activity.id} activity={activity} onEdit={onEdit} />)
+            .concat(access.canHost ? [createEntry] : [])}
         </CardCarousel>
       ) : (
         createEntry
@@ -176,6 +181,7 @@ function ActivityCard({
 }
 
 export default function ActivitiesCalendar() {
+  const { access } = usePreviewAccount();
   const { activities, saveActivities } = usePreviewActivityPlanning();
   const [{ month, selectedDay, focusedActivityId }, setCalendar] = useState<{
     month: Date;
@@ -189,6 +195,7 @@ export default function ActivitiesCalendar() {
     editing?: PreviewActivity;
     editSession?: number;
   }>();
+  if (creation && !access.canHost) setCreation(undefined);
   const calendarCardRef = useRef<HTMLDivElement>(null);
   const editSession = useRef(0);
   const restoreDayFocus = useRef(false);
@@ -347,7 +354,7 @@ export default function ActivitiesCalendar() {
           selectedDay && setCreation({ day: selectedDay, open: true, card: calendarCardRef.current })
         }
       />
-      {creation && (
+      {access.canHost && creation && (
         <CreateActivityDialog
           key={creation.editing ? 'edit-' + creation.editSession : creation.day}
           day={creation.day}

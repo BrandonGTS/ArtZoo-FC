@@ -9,6 +9,7 @@ import { checkinChanged } from '../../../components/checkin/checkin-events';
 import { useLotteryList, useLotteryResource } from '../../../components/lottery/lottery-browser';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import type { CheckinSummary } from '../../../server/checkin/contract';
+import { useViewerState } from '../profile/preview-identity';
 import SampleSession from '../lotteries/sample-session';
 import { useAuthSession } from '../../../components/auth-session';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
@@ -40,7 +41,7 @@ function FeaturedTicket() {
 const path = (page: number) => `/api/lotteries?page=${page}&category=ongoing`;
 function TicketDeck({ owner }: { owner?: string }) {
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
-  const [result, show] = useState<string>();
+  const [result, show] = useViewerState<string | undefined>(() => undefined);
   const deck = useRef<HTMLDivElement>(null);
   const gesture = useRef({ x: 0, y: 0 });
   type Page = ReturnType<typeof useLotteryList>['data'];
@@ -83,6 +84,7 @@ function TicketDeck({ owner }: { owner?: string }) {
   }
   const example = (id: string) => (owner ? undefined : examples.find((item) => item.id === id));
 
+  if (result && !owner && !example(result)) show(undefined);
   function scratch(id: string) {
     setDetail(undefined);
     show(id);
@@ -167,7 +169,7 @@ function TicketDeck({ owner }: { owner?: string }) {
       ) : (
         <EmptyTicket loading={list.loading} retry={failed ? () => reload((n) => n + 1) : undefined} />
       )}
-      {detail && (
+      {detail && (owner || example(detail.id)) && (
         <div data-pause-page-wheel>
           <LotteryDialog
             key={detail.id}
@@ -182,7 +184,7 @@ function TicketDeck({ owner }: { owner?: string }) {
               setDetail(undefined);
               show(undefined);
               if (owner) reload((n) => n + 1);
-              else setExamples((items) => items.filter((item) => item.id !== detail.id));
+              else list.remove(detail.id);
             }}
           />
         </div>

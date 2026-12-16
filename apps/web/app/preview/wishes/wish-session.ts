@@ -41,10 +41,11 @@ export function createWishSession(samples: readonly Wish[]) {
         }));
     },
     publish(wish: Wish, viewer: Viewer) {
+      if (viewer === 'anonymous' || viewer === 'friend') return;
       entries.set(wish.id, { wish, author: viewer, interested: new Set(), replies: [] });
     },
-    remove(id: string, viewer: Viewer) {
-      if (entries.get(id)?.author === viewer) entries.delete(id);
+    remove(id: string, viewer: Viewer, moderate = false) {
+      if (viewer !== 'anonymous' && (moderate || entries.get(id)?.author === viewer)) entries.delete(id);
     },
     discussion(id: string, viewer: Viewer, names: Names): WishDiscussion {
       const item = entries.get(id)!;
@@ -58,7 +59,7 @@ export function createWishSession(samples: readonly Wish[]) {
     },
     update(id: string, viewer: Viewer, discussion: WishDiscussion) {
       const item = entries.get(id);
-      if (!item) return;
+      if (!item || viewer === 'anonymous') return;
       if (discussion.interested && viewer !== item.author) item.interested.add(viewer);
       else item.interested.delete(viewer);
       item.replies = discussion.replies.map((reply) => (reply.mine ? { ...reply, authorId: viewer } : reply));

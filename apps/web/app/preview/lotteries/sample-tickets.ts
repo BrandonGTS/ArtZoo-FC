@@ -1,4 +1,5 @@
 import { isLotteryPrizeImageUrl, type LotteryInput, type LotteryView } from '@artzoo/domain';
+import type { PreviewAccess } from '../profile/preview-access';
 import { stickers } from '../../../components/stickers/sticker-codec';
 
 const sampleArt: Record<string, string> = { coins: '05', fox: '11', seaside: '12', garden: '06' };
@@ -56,7 +57,7 @@ function sample(
     title,
     kind: monthly ? 'MONTHLY' : 'ORDINARY',
     mode: monthly ? 'AUTO' : 'MANUAL',
-    audience: 'MEMBER',
+    audience: ['potion', 'coins', 'gifts', 'seaside'].includes(id) ? 'MEMBER_FRIEND' : 'MEMBER',
     month: monthly ? '2026-12' : null,
     minDays: monthly ? 15 : null,
     prizes: [{ name, quantity, imageUrl: stickers.find((s) => s.id === sampleArt[id])?.url }, ...extras],
@@ -73,6 +74,32 @@ function sample(
       eligible: !monthly,
       reason: monthly ? '签到未满 15 天' : null,
       count: monthly ? 12 : null,
+      prize: null,
+      state: 'NONE',
+      source: null,
+      joinedAt: null
+    }
+  };
+}
+
+export function ticketForViewer(row: LotteryView, access: PreviewAccess): LotteryView {
+  const membership = access.membership ?? '';
+  if (access.canEnterLottery(row.audience)) return { ...row, mine: { ...row.mine, membership } };
+  return {
+    ...row,
+    isCreator: access.signed && row.isCreator,
+    result: row.result && {
+      ...row.result,
+      winners: row.result.winners.map((winner) =>
+        winner.gameNickname === '你' ? { ...winner, gameNickname: '白桃乌龙' } : winner
+      )
+    },
+    mine: {
+      membership,
+      gameNickname: '',
+      eligible: false,
+      reason: access.signed ? '仅正式成员' : '请登录',
+      count: null,
       prize: null,
       state: 'NONE',
       source: null,

@@ -7,7 +7,7 @@ import { usePreviewIdentity } from '../profile/preview-identity';
 // Shared lottery components select their local sample paths when there is no API user.
 // Never copy the site's cookies, session or account actions into a simulated identity.
 export default function SampleSession({ children }: { children: ReactNode }) {
-  const { viewer, setLogged, openLogin } = usePreviewIdentity();
+  const { setLogged, openLogin } = usePreviewIdentity();
   const [store] = useState(() => {
     const sample = {
       user: null,
@@ -20,7 +20,6 @@ export default function SampleSession({ children }: { children: ReactNode }) {
   });
   return (
     <AuthStoreContext.Provider
-      key={viewer}
       value={{
         store,
         refresh: store.refresh,

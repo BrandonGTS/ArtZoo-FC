@@ -1,3 +1,4 @@
+import { usePreviewIdentity } from '../profile/preview-identity';
 import { displayPrizeImage } from './sample-tickets';
 import { useState, type ReactNode } from 'react';
 import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
@@ -65,7 +66,7 @@ export function TicketFace({
         {(!compact || image || placeholder) && (
           <span
             className={styles.prize}
-            data-placeholder={(placeholder && !image) || undefined}
+            data-placeholder={!image || undefined}
             style={{ backgroundImage: image }}
             aria-hidden="true"
           />
@@ -86,7 +87,10 @@ export function TicketFace({
 
 export default function Ticket(props: Props) {
   const { row, owner, busy, join, open, drawn, revealed, reveal, focus, compact } = props;
+  const { logged, loginFor } = usePreviewIdentity();
   const { mine, state, minDays } = row;
+  const visitor = !owner && !logged;
+  const limited = !owner && !inAudience(row);
   const active = mine.state === 'ACTIVE';
   const [shine, setShine] = useState<'win' | 'hover'>();
   const [initiallyActive] = useState(active);
@@ -156,7 +160,9 @@ export default function Ticket(props: Props) {
         example={!owner}
       >
         {compact && !played && !minDays && <small>{row.creator.displayName} 发起</small>}
-        {minDays && state === 'OPEN' && <Stamps target={minDays} count={mine.count ?? 0} />}
+        {minDays && state === 'OPEN' && !visitor && !limited && (
+          <Stamps target={minDays} count={mine.count ?? 0} />
+        )}
       </TicketFace>
       <button
         type="button"
@@ -177,7 +183,20 @@ export default function Ticket(props: Props) {
           <>
             {schedule}
             {roster ||
-              (joined ? (
+              (compact && visitor ? (
+                <button className={styles.tear} onClick={() => open('detail')}>
+                  查看详情
+                </button>
+              ) : limited ? (
+                <strong>仅正式成员</strong>
+              ) : visitor ? (
+                <button
+                  className={styles.tear}
+                  onClick={() => loginFor('「' + row.title + '」', () => open('detail'))}
+                >
+                  {minDays ? '登录后签到' : '登录后参加'}
+                </button>
+              ) : joined ? (
                 <>
                   <b className={styles.seal} role="status">
                     已参加

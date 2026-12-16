@@ -84,7 +84,7 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
   }
 
   function openComposer() {
-    if (selected || composePhase) return;
+    if (!compose || compose.disabled || selected || composePhase) return;
     finishDrag(false);
     composePhase = 'writing';
     papers.inert = true;
@@ -404,7 +404,7 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
     }
   });
   async function publishWish({ title, body, time, category, coverUrl }) {
-    if (composePhase !== 'writing') return false;
+    if (compose.disabled || composePhase !== 'writing') return false;
     const wish = {
       id: 'draft-' + crypto.randomUUID(),
       title,
@@ -456,6 +456,17 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
     cancelComposer,
     closeDetail,
     publishWish,
+    changeViewer(next) {
+      if (composePhase) finishComposer(shuffle);
+      for (const wish of wishes) {
+        const updated = next.find((row) => row.id === wish.id);
+        const card = papers.querySelector('[data-wish="' + wish.id + '"]');
+        if (!card || !updated) continue;
+        Object.assign(wish, updated);
+        if (!isProfile) card.querySelector('[data-note-author]').textContent = wish.author;
+        paintInterest(card, wish, wish.interested);
+      }
+    },
     setInterested(interested) {
       if (selected)
         paintInterest(papers.querySelector('[data-wish="' + selected.id + '"]'), selected, interested);
