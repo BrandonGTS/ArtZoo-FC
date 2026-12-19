@@ -1,7 +1,10 @@
 'use client';
 
+import { closeLayer, openLayer, replaceListParam } from '../list-navigation';
+import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
+import { useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
 import { artzooTheme } from '../../../components/providers';
@@ -18,33 +21,23 @@ import { categories, albumActivity, albumForViewer, appendPhotos } from './album
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
 
-function updateAlbumLink(name?: string) {
-  const url = new URL(window.location.href);
-  if (!url.searchParams.has('album')) return;
-  if (name) url.searchParams.set('album', name);
-  else url.searchParams.delete('album');
-  window.history.replaceState(null, '', url);
-}
-
-export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: string }) {
-  const [category, setCategory] = useState('全部');
-  const [query, setQuery] = useState('');
-  const [appliedQuery, setAppliedQuery] = useState('');
+export default function AlbumPreviewContent() {
+  const params = useSearchParams();
+  const [category, setCategory] = useListState('category', '全部');
+  const [query, setQuery] = useListState('query', '');
+  const [appliedQuery, setAppliedQuery] = useListState('appliedQuery', '');
   const { albums, setAlbums, media } = usePreviewAlbums();
   const { access, names } = usePreviewAccount();
   const { notify, contextHolder } = useFeedbackMessage();
   const [editing, edit] = useState<string>();
   if (editing && editing !== access.accountId) edit(undefined);
-  const [albumId, setAlbumId] = useState<string | null>(
-    () => albums.find((item) => item.name === initialAlbum)?.id ?? null
-  );
+  const albumId = params.get('albumId') ?? albums.find((item) => item.name === params.get('album'))?.id;
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const catalogScroll = useRef(0);
+  const [origin, remember] = useListState<{ id?: string; top: number } | null>('origin', null);
+  const previous = useRef(albumId);
   const selected = albums.find((item) => item.id === albumId);
-  if (albumId && !selected) setAlbumId(null);
   const activities = usePersonalActivities(selected?.activityId);
   const { activityTitle, registered } = albumActivity(activities, selected?.activityId);
   const album = selected && albumForViewer(selected, access, registered);
@@ -54,12 +47,15 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
   );
 
   useLayoutEffect(() => {
-    if (!opener.current) return;
+    if (previous.current === albumId) return;
+    previous.current = albumId;
     const screen = root.current?.closest('[data-preview-page]');
-    screen?.scrollTo({ top: albumId ? 0 : catalogScroll.current });
-    const catalogTarget = opener.current.isConnected ? opener.current : catalogTitle.current;
-    (albumId ? back.current : catalogTarget)?.focus({ preventScroll: true });
-  }, [albumId]);
+    screen?.scrollTo({ top: albumId ? 0 : (origin?.top ?? 0) });
+    const trigger = origin?.id
+      ? root.current?.querySelector<HTMLButtonElement>('[data-album-card="' + CSS.escape(origin.id) + '"]')
+      : root.current?.querySelector<HTMLButtonElement>('search button[aria-haspopup="dialog"]');
+    (albumId ? back.current : (trigger ?? catalogTitle.current))?.focus({ preventScroll: true });
+  }, [albumId, origin]);
 
   return (
     <div ref={root} className={daily.daily}>
@@ -72,14 +68,14 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
           done={(next) => {
             if (selected) {
               setAlbums((current) => current.map((item) => (item.id === next.id ? next : item)));
-              updateAlbumLink(next.name);
+              if (params.has('album')) replaceListParam('album', next.name);
             } else {
               setAlbums((current) => [next, ...current]);
               setCategory('全部');
               setQuery('');
               setAppliedQuery('');
-              catalogScroll.current = 0;
-              setAlbumId(next.id);
+              remember({ top: 0 });
+              openLayer('albumId', next.id);
             }
             edit(undefined);
             notify('success', selected ? '相册已更新' : '相册已创建');
@@ -135,19 +131,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                   searchLabel="搜索相册"
                   placeholder="搜索相册"
                 />
-                {access.signed && (
-                  <NewButton
-                    onClick={() => {
-                      opener.current =
-                        root.current?.querySelector<HTMLButtonElement>(
-                          'search button[aria-haspopup="dialog"]'
-                        ) ?? null;
-                      edit(access.accountId);
-                    }}
-                  >
-                    创建相册
-                  </NewButton>
-                )}
+                {access.signed && <NewButton onClick={() => edit(access.accountId)}>创建相册</NewButton>}
               </search>
             </div>
           </PreviewHeader>
@@ -162,10 +146,13 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                     type="button"
                     className={styles.albumCard}
                     aria-label={'打开相册：' + item.name}
-                    onClick={(event) => {
-                      opener.current = event.currentTarget;
-                      catalogScroll.current = root.current?.closest('[data-preview-page]')?.scrollTop ?? 0;
-                      setAlbumId(item.id);
+                    data-album-card={item.id}
+                    onClick={() => {
+                      remember({
+                        id: item.id,
+                        top: root.current?.closest('[data-preview-page]')?.scrollTop ?? 0
+                      });
+                      openLayer('albumId', item.id);
                     }}
                   >
                     <span
@@ -211,10 +198,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
             }}
             onEdit={() => edit(access.accountId)}
             back={back}
-            onBack={() => {
-              setAlbumId(null);
-              updateAlbumLink();
-            }}
+            onBack={() => closeLayer('albumId')}
             onUpload={(files) => {
               if (!album.canUpload) return;
               const photos = files.map(media.create);
@@ -251,8 +235,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
               if (!album.canDelete && !album.canModerate) return;
               media.release(album.photos);
               setAlbums((current) => current.filter((item) => item.id !== album.id));
-              setAlbumId(null);
-              updateAlbumLink();
+              closeLayer('albumId');
             }}
           />
         </ConfigProvider>

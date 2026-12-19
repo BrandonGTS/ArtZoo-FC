@@ -1,9 +1,10 @@
 'use client';
 
+import { useListScroll, useListState } from '../list-history';
 import { beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import dynamic from 'next/dynamic';
-import { useState, useLayoutEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import type { PreviewActivity } from '../activities/activities-preview-data';
 import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
@@ -44,31 +45,27 @@ export default function MyActivitiesPage() {
 }
 
 function MyActivities() {
-  const [category, select] = useState('全部');
-  const [history, setHistory] = useState(false);
-  const [requested, go] = useState(1);
+  const [category, select] = useListState('category', '全部');
+  const [history, setHistory] = useListState('history', false);
+  const [requested, go] = useListState('requested', 1);
   const [openId, setOpenId] = useState<string>();
   const [editing, edit] = useState<PreviewActivity>();
   const { saveActivities } = usePreviewActivityPlanning();
   const items = usePersonalActivities(openId, history);
   const { rows, total, totalPages, page } = personalActivityPage(items, category, history, requested, openId);
   const scroll = useRef<HTMLDivElement>(null);
-  const positions = useRef(new Map<string, { top: number; page: number }>());
+  const [pages] = useListState('pages', () => new Map<string, number>());
   const view = category + history;
   const period = history ? '历史' : '当前';
   const all = category === '全部';
-  useLayoutEffect(() => {
-    const list = scroll.current;
-    if (!list) return;
-    list.scrollTop = positions.current.get(view)?.top ?? 0;
-  }, [view]);
+  useListScroll(scroll, view);
 
   function filter(next: string, past: boolean) {
     if (category === next && history === past) return;
-    positions.current.set(view, { top: scroll.current?.scrollTop ?? 0, page });
+    pages.set(view, page);
     select(next);
     setHistory(past);
-    go(positions.current.get(next + past)?.page ?? 1);
+    go(pages.get(next + past) ?? 1);
   }
 
   return (

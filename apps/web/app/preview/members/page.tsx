@@ -1,9 +1,11 @@
 'use client';
 
+import { openLayer, closeLayer } from '../list-navigation';
+import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { CollectionFilters, ListPagination } from '../../../components/collection-controls';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import HomeCardSurface from '../../../components/home-card-surface';
@@ -39,7 +41,7 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
         onNavigate={(event) => {
           event.preventDefault();
           visit();
-          window.history.pushState({ fromDirectory: true }, '', href + '?view=' + person.id);
+          openLayer('view', person.id);
         }}
       >
         <div className={s.banner}>
@@ -89,11 +91,12 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
 export default function MembersPage() {
   const { directory: members, logged } = usePreviewAccount();
   const { directoryView: id } = usePreviewIdentity();
-  const [category, select] = useState('全部成员');
-  const [query, search] = useState('');
-  const [page, go] = useState(1);
+  const [category, select] = useListState('category', '全部成员');
+  const [query, search] = useListState('query', '');
+  const [page, go] = useListState('page', 1);
   const root = useRef<HTMLDivElement>(null);
-  const previous = useRef<{ id: string; scroll: number }>(null);
+  const [origin, remember] = useListState<{ id: string; scroll: number } | null>('origin', null);
+  const previous = useRef(id);
   const selected = members.find((item) => item.id === id);
   const { people, current, totalPages, total } = directoryPage(members, category, query, page);
 
@@ -103,19 +106,20 @@ export default function MembersPage() {
     if (!el) return;
     const screen = screenFor(el);
     if (!screen) return;
+    const returning = previous.current && !id;
+    previous.current = id;
     if (id) {
       screen.scrollTop = 0;
       el.querySelector<HTMLButtonElement>('button[data-directory-back]')?.focus({ preventScroll: true });
-    } else if (previous.current) {
-      screen.scrollTop = previous.current.scroll;
-      el.querySelector<HTMLElement>('[data-home-card-link="' + previous.current.id + '"]')?.focus({
+    } else if (returning && origin) {
+      screen.scrollTop = origin.scroll;
+      el.querySelector<HTMLElement>('[data-home-card-link="' + origin.id + '"]')?.focus({
         preventScroll: true
       });
     }
-  }, [id]);
+  }, [id, origin]);
   function back() {
-    if (window.history.state?.fromDirectory) window.history.back();
-    else window.history.replaceState(null, '', href);
+    closeLayer('view');
   }
   function filter(value: string) {
     search(value);
@@ -163,7 +167,7 @@ export default function MembersPage() {
                         key={person.id}
                         visit={() => {
                           const screen = root.current && screenFor(root.current);
-                          previous.current = { id: person.id, scroll: screen?.scrollTop ?? 0 };
+                          remember({ id: person.id, scroll: screen?.scrollTop ?? 0 });
                         }}
                       />
                     ))}

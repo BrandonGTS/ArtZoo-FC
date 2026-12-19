@@ -319,3 +319,9 @@
     opacity: 0;
   }
 }
+
+@media (pointer: coarse) {
+  .book .heading button {
+    min-height: 2.75rem;
+  }
+}

@@ -268,3 +268,9 @@
     top: -0.12rem;
   }
 }
+
+@media (pointer: coarse) {
+  .actions .read {
+    min-height: 2.75rem;
+  }
+}

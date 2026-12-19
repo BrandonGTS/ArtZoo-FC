@@ -1,5 +1,6 @@
 'use client';
 
+import { useListState } from '../list-history';
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 import {
   type CSSProperties,
@@ -183,11 +184,11 @@ function ActivityCard({
 export default function ActivitiesCalendar() {
   const { access } = usePreviewAccount();
   const { activities, saveActivities } = usePreviewActivityPlanning();
-  const [{ month, selectedDay, focusedActivityId }, setCalendar] = useState<{
+  const [{ month, selectedDay, focusedActivityId }, setCalendar] = useListState<{
     month: Date;
     selectedDay?: string;
     focusedActivityId?: string;
-  }>(() => todayCalendar(activities));
+  }>('calendar', () => todayCalendar(activities));
   const [creation, setCreation] = useState<{
     day: string;
     open: boolean;

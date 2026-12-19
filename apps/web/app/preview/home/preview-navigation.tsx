@@ -21,6 +21,7 @@ import {
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 import PreviewOtherLanding from '../other/preview-other-landing';
+import { ListVisit, useListVisit } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 
 const MessageDialog = dynamic(() => import('../messages/message-dialog'), { ssr: false });
@@ -54,7 +55,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
-  const { viewer, admin } = usePreviewAccount().access;
+  const { viewer, admin, accountId } = usePreviewAccount().access;
   const detail = Boolean(standalone) || (isPreviewOtherPage(page) && pathname !== page.href);
   const active = standalone?.id ?? page.id;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -62,6 +63,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const highlightRef = useRef<HTMLSpanElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
+  const visit = useListVisit(pathname, accountId, screenRef);
   const incomingRef = useRef<HTMLDivElement>(null);
   const navigation = useRef<{
     destination: PreviewPage;
@@ -360,7 +362,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             if (distance > 1) closeHint();
           }}
         >
-          {children}
+          <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
           {notice && <MessageDialog key={viewer + notice} />}
         </div>
         {next && (
