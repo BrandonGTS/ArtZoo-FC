@@ -256,6 +256,7 @@ export function albumForViewer(album: Album, access: PreviewAccess, registered: 
       !album.uploadsClosed &&
       (album.uploadMode === 'activity' ? registered : creator || album.uploadMode === 'community'),
     canSetCover: creator,
+    canFeature: access.admin && album.visibility === 'PUBLIC',
     canEdit: creator,
     canDelete: creator && !album.hasContributors,
     canModerate: access.admin,

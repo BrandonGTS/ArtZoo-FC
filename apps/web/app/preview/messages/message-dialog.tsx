@@ -16,6 +16,8 @@ import SampleSession from '../lotteries/sample-session';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
 import ReviewDialog from '../management/review-dialog';
 import { PrizeNotice } from '../profile/ticket-book';
+import WishNotice from '../wishes/wish-notice';
+import { AuthorProfiles } from '../members/author-avatar';
 import { closeNotice } from './inbox';
 
 function DrawNotice({ id, close }: { id: string; close(): void }) {
@@ -89,6 +91,12 @@ export default function MessageDialog() {
     if (mounted.current) closeNotice(active.id);
   };
   if (source === 'contact') return <ContactDetail id={active.id} now={now} close={close} />;
+  if (source === 'wish' && active.subjectId)
+    return (
+      <AuthorProfiles key={active.id}>
+        <WishNotice id={active.subjectId} replyId={active.replyId} close={close} />
+      </AuthorProfiles>
+    );
   if (source === 'appeal') {
     const review = reviews.results.find((r) => r.id === active.id);
     return review && <ReviewDialog review={review} close={close} />;

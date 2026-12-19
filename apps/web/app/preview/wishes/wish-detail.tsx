@@ -3,6 +3,10 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import Image from 'next/image';
+import { ListPagination } from '../../../components/collection-controls';
+import { MemberProfileButton } from '../members/author-avatar';
+import { usePreviewAccount } from '../profile/preview-account';
+import MenuIcon from '../profile/menu-icon';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import StickerText from '../../../components/stickers/sticker-text';
 import DailyPreviewComposer from '../daily/daily-preview-composer';
@@ -35,10 +39,44 @@ export type Wish = {
   interested?: boolean;
   mine?: boolean;
   picture?: string;
+  surface?: string;
   coverUrl?: string;
   comments: Omit<Reply, 'id'>[];
 };
 export type WishDiscussion = { interested: boolean; replies: Reply[] };
+
+function InterestList({ wishId }: { wishId: string }) {
+  const { wishes, community } = usePreviewAccount();
+  const ids = wishes.interestIds(wishId);
+  const [page, change] = useState(1);
+  const pages = Math.ceil(ids.length / 10);
+  const current = Math.min(page, pages);
+  return (
+    <>
+      <div role="group" aria-label="感兴趣的成员" className={styles.interests}>
+        {ids.slice((current - 1) * 10, current * 10).map((id) => {
+          const person = community.find((m) => m.id === id)!;
+          return (
+            <MemberProfileButton key={id} member={person}>
+              <Image unoptimized width={36} height={36} alt="" src={person.avatar} />
+              <span>
+                {person.name}
+                <small>{person.location.join(' · ')}</small>
+              </span>
+            </MemberProfileButton>
+          );
+        })}
+      </div>
+      <ListPagination
+        label="感兴趣的成员分页"
+        page={current}
+        totalPages={pages}
+        getScrollContainer={(node) => node.closest('.wb-detail-scroll')}
+        onPageChange={change}
+      />
+    </>
+  );
+}
 
 function ReplyPhoto({ file }: { file: File }) {
   const image = useRef<HTMLImageElement>(null);
@@ -56,6 +94,7 @@ function ReplyPhoto({ file }: { file: File }) {
 }
 export default function WishDetail({
   wish,
+  replyId,
   discussion,
   onChange,
   backLabel,
@@ -64,6 +103,7 @@ export default function WishDetail({
   canModerate
 }: {
   wish: Wish;
+  replyId?: string;
   discussion: WishDiscussion;
   onChange(value: WishDiscussion): void;
   backLabel: string;
@@ -76,11 +116,18 @@ export default function WishDetail({
     [replyTo, setReplyTo] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ reply?: string } | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const replyButton = useRef<HTMLButtonElement>(null);
   const { interested, replies } = discussion;
+  const [expanded, toggle] = useState(false);
+  const count = wish.count + Number(interested);
   const [stampTouched, setStampTouched] = useState(false);
   function requestDelete(reply?: string) {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDeleting({ reply });
+  }
+  function finishReply() {
+    replyButton.current?.focus({ preventScroll: true });
+    setReplyTo(null);
   }
   function publish({ body, files }: DailyPreviewSubmission, parentId?: string) {
     const entry: Reply = {
@@ -94,7 +141,8 @@ export default function WishDetail({
     };
     const index = parentId ? replies.findIndex((reply) => reply.id === parentId) + 1 : 0;
     onChange({ ...discussion, replies: [...replies.slice(0, index), entry, ...replies.slice(index)] });
-    setReplyTo(null);
+    if (parentId) finishReply();
+    else setReplyTo(null);
   }
   const menu = (label: string, mine: boolean, reply?: string) => (
     <PreviewManagementMenu
@@ -169,14 +217,33 @@ export default function WishDetail({
         >
           {!logged ? '登录后参与' : wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
         </button>
-        <span className="wb-count" aria-live="polite">
-          {wish.count + Number(interested)} 人感兴趣
-        </span>
+        {logged && count > 0 ? (
+          <button
+            type="button"
+            className="wb-count"
+            aria-live="polite"
+            aria-expanded={expanded}
+            onClick={() => toggle(!expanded)}
+          >
+            {count} 人感兴趣
+            <MenuIcon name="down" />
+          </button>
+        ) : (
+          <span className="wb-count" aria-live="polite">
+            {count} 人感兴趣
+          </span>
+        )}
       </div>
+      {logged && count > 0 && expanded && <InterestList wishId={wish.id} />}
       <section className="wb-discussion" aria-labelledby={id}>
         <h3 id={id}>
           回复<span className="wb-discussion-count">{replies.length}</span>
         </h3>
+        {replyId && !replies.some((reply) => reply.id === replyId) && (
+          <p role="status" data-located>
+            这条回复已删除。
+          </p>
+        )}
         {logged && <DailyPreviewComposer variant="reply" onPublish={(submission) => publish(submission)} />}
         <ul className="wb-reply-list" aria-label="回复列表">
           {replies.map((reply) => {
@@ -184,6 +251,7 @@ export default function WishDetail({
             return (
               <li
                 key={reply.id}
+                data-located={replyId === reply.id || undefined}
                 className="wb-reply-item"
                 style={{ '--wb-reply-depth': parent ? 1 : 0 } as CSSProperties}
               >
@@ -204,6 +272,7 @@ export default function WishDetail({
                     <ReplyPhoto file={file} key={i} />
                   ))}
                   <button
+                    ref={replyTo === reply.id ? replyButton : undefined}
                     type="button"
                     hidden={!logged}
                     disabled={!logged}
@@ -218,7 +287,7 @@ export default function WishDetail({
                     <DailyPreviewEditor
                       active
                       variant="reply"
-                      onCancel={() => setReplyTo(null)}
+                      onCancel={finishReply}
                       onPublish={(submission) => publish(submission, reply.id)}
                     />
                   )}

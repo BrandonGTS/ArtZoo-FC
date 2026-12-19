@@ -3,6 +3,7 @@
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import {
+  Suspense,
   createContext,
   useContext,
   useRef,
@@ -75,7 +76,9 @@ export function AuthorProfiles({ displayed, children }: { displayed?: string; ch
           }}
         >
           <div data-pause-page-wheel="" className={styles.visit}>
-            <Profile memberId={current.id} embedded />
+            <Suspense fallback={null}>
+              <Profile memberId={current.id} embedded />
+            </Suspense>
           </div>
         </PaperModal>
       )}
@@ -85,8 +88,7 @@ export function AuthorProfiles({ displayed, children }: { displayed?: string; ch
 
 export default function AuthorAvatar({ id, src }: { id?: string; src?: string }) {
   const { community } = usePreviewAccount();
-  const { displayed, visit } = useContext(Profiles)!;
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { displayed } = useContext(Profiles)!;
   const member = community.find((person) => person.id === id);
   const image = src && <Image unoptimized src={src} alt="" width={44} height={44} />;
   if (!member || member.id === displayed)
@@ -96,15 +98,33 @@ export default function AuthorAvatar({ id, src }: { id?: string; src?: string })
       </span>
     );
   return (
+    <MemberProfileButton member={member} className={styles.avatar}>
+      {image}
+    </MemberProfileButton>
+  );
+}
+
+export function MemberProfileButton({
+  member,
+  className,
+  children
+}: {
+  member: { id: string; name: string };
+  className?: string;
+  children: ReactNode;
+}) {
+  const { visit } = useContext(Profiles)!;
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
     <button
       ref={trigger}
-      className={styles.avatar}
+      className={className}
       type="button"
       aria-haspopup="dialog"
       aria-label={member.name + '的个人主页'}
       onClick={() => visit(member.id, trigger)}
     >
-      {image}
+      {children}
     </button>
   );
 }

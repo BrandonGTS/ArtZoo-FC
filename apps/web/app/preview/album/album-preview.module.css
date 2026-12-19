@@ -324,6 +324,67 @@ ul.photos {
   border-radius: inherit;
   object-fit: cover;
 }
+.manager {
+  padding-block: 0.5rem;
+  container: manager / inline-size;
+}
+.manager ol,
+.manager ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.manager ol li {
+  display: grid;
+  grid-template-columns: 1.2rem auto minmax(0, 1fr) repeat(3, auto);
+  align-items: center;
+  gap: 0.45rem;
+  padding-block: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.manager ol img {
+  border-radius: 0.45rem;
+  object-fit: cover;
+}
+.manager :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.manager p,
+.manager small {
+  color: var(--artzoo-secondary);
+}
+.manager ol button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding-inline: 0.45rem;
+}
+.manager ol button:first-of-type svg {
+  rotate: 180deg;
+}
+.manager :global(.ant-select) {
+  width: 100%;
+  margin-top: 1rem;
+}
+.manager .photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(45%, 7.5rem), 1fr));
+  gap: 0.7rem;
+  margin-top: 0.75rem;
+}
+@container manager (width < 29rem) {
+  .manager ol li {
+    grid-template-columns: 1.2rem auto auto auto 1fr;
+  }
+  .manager ol li > div {
+    grid-column: 3/-1;
+  }
+  .manager ol button:first-of-type {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
 .photoItem {
   position: relative;
 }
