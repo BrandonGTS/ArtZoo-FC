@@ -144,8 +144,9 @@ export default function AccountForm(props: Props) {
       if (!login) validatePassword(value('password'), value('confirmPassword'));
       if (register && !registerProfile(number, { name, location, membership: props.membership }))
         return fail({ field: 'phone', message: '此手机号已注册，请登录' });
-      if (login) signIn(number);
-      else if (sent) saveCode(number, { ...sent, purpose: 'used' });
+      if (login) {
+        if (!signIn(number)) return fail({ field: 'phone', message: '此账号已停用，请联系管理员。' });
+      } else if (sent) saveCode(number, { ...sent, purpose: 'used' });
       if (change) props.complete();
       else props.complete(mode);
     } catch (e) {

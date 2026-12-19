@@ -8,15 +8,15 @@ import {
 import { previewActivities, type PreviewSingleGameActivity } from '../activities/activities-preview-data';
 
 // Like the calendar samples, this preview uses a fixed Beijing clock.
-const previewNow = new Date('2026-12-13T10:30:00+08:00');
+export const previewNow = new Date('2026-12-13T10:30:00+08:00');
 export const categories = ['全部', '可申诉', '已申诉'].map((key) => ({ key, label: key }));
-type Appeal = Pick<PenaltyAppeal, 'status' | 'createdAt' | 'reason' | 'decidedAt' | 'decisionReason'>;
-type Submissions = Record<string, string>;
+export type Appeal = Pick<PenaltyAppeal, 'status' | 'createdAt' | 'reason' | 'decidedAt' | 'decisionReason'>;
+type Submissions = Record<string, Appeal>;
 
 export function previewScenario(state: string | null) {
   return state === 'restricted' || state === 'empty' ? state : 'normal';
 }
-type Scenario = ReturnType<typeof previewScenario>;
+export type Scenario = ReturnType<typeof previewScenario>;
 
 function example(id: string, day: string, start: string, recorded: string, appeal?: Appeal) {
   const source = previewActivities.find(
@@ -81,21 +81,14 @@ const rejected = example('treasure-maps', '2026-12-08', '21:30', '19:10', {
 });
 const raid = example('raid-workshop', '2026-11-28', '21:00', '20:15');
 
-export function penalties(scenario: Scenario, submissions: Submissions) {
+export function penalties(scenario: Scenario, submissions: Submissions, pendingExample = true) {
   const samples =
     scenario === 'empty' ? [] : [fishing, house, scenario === 'restricted' ? rejected : reversed, raid];
   const items = samples.map((sample) => {
     const id = scenario + ':' + sample.activity.id;
-    const reason = submissions[id];
-    const appeal: Appeal | undefined = reason
-      ? {
-          reason,
-          status: 'PENDING',
-          createdAt: previewNow.toISOString(),
-          decidedAt: null,
-          decisionReason: null
-        }
-      : sample.appeal;
+    const previous = sample.appeal;
+    const appeal =
+      submissions[id] ?? (!pendingExample && previous?.status === 'PENDING' ? undefined : previous);
     const canAppeal =
       (!appeal || appeal.status === 'REJECTED') && penaltyAppealWindowOpen(sample.createdAt, previewNow);
     const status = appeal
@@ -103,7 +96,7 @@ export function penalties(scenario: Scenario, submissions: Submissions) {
       : canAppeal
         ? '发起申诉'
         : '已过期';
-    return { ...sample, id, appeal, status, canAppeal };
+    return { ...sample, id, scenario, appeal, status, canAppeal } as const;
   });
   const total = items.reduce((sum, item) => sum + item.points, 0);
   const revoked = items.reduce(
@@ -115,7 +108,7 @@ export function penalties(scenario: Scenario, submissions: Submissions) {
   return { items, total, revoked, completed, points, restricted: points >= 3 };
 }
 
-export type Standing = ReturnType<typeof penalties>;
+export type Standing = ReturnType<typeof penalties> & { adjustment?: number };
 export type RecordItem = Standing['items'][number];
 
 export function filterRecords(items: RecordItem[], category: string) {
@@ -126,12 +119,25 @@ export function filterRecords(items: RecordItem[], category: string) {
 
 export function reasonError(item: RecordItem, reason: string) {
   if (!item.canAppeal) return '当前记录无法申诉';
-  if (!reason.trim() || reason.length > 1000 || /[\p{Cc}\p{Cf}]/u.test(reason.replace(/\r?\n/g, '')))
-    return '请填写 1 至 1000 字的申诉理由';
+  if (!validExplanation(reason)) return '请填写 1 至 1000 字的申诉理由';
   if (item.appeal?.reason.trim() === reason.trim()) return '请补充与上次不同的理由';
 }
 
-export function submitAppeal(current: Submissions, item: RecordItem, reason: string) {
-  if (current[item.id] || reasonError(item, reason)) return current;
-  return { ...current, [item.id]: reason.trim() };
+export function validExplanation(reason: string) {
+  return !!reason.trim() && reason.length <= 1000 && !/[\p{Cc}\p{Cf}]/u.test(reason.replace(/\r?\n/g, ''));
+}
+
+export function pendingAppeal(reason: string): Appeal {
+  return {
+    reason: reason.trim(),
+    status: 'PENDING',
+    createdAt: previewNow.toISOString(),
+    decidedAt: null,
+    decisionReason: null
+  };
+}
+
+export function submitAppeal(current: Submissions, item: RecordItem, reason: string): Submissions {
+  if ((current[item.id] && current[item.id] !== item.appeal) || reasonError(item, reason)) return current;
+  return { ...current, [item.id]: pendingAppeal(reason) };
 }

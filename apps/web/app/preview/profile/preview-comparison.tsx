@@ -4,19 +4,29 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import { getPreviewPage } from '../preview-pages';
+import { getPreviewPage, managementPath } from '../preview-pages';
 import home from '../home/home-preview.module.css';
 import styles from './preview-comparison.module.css';
 
 // Keep the optional comparison controls outside Astra's viewport and modal stack.
 export function PreviewComparison({ children }: { children: ReactNode }) {
-  const page = getPreviewPage(usePathname());
+  const path = usePathname();
+  const page = getPreviewPage(path);
   const params = useSearchParams();
-  if (params.get('access') !== '1' || !page) return children;
+  const ready = useHydrated();
+  if (params.get('access') !== '1' || (!page && path !== managementPath)) return children;
   return (
     <div className={home.previewDialog + ' ' + styles.preview}>
       <div id="preview-roles" className={styles.controls} />
-      <iframe id="preview-site" title="Astra 网站预览" src={page.href + '?as=visitor'} />
+      {/* The frame mounts controls into the host. Its portal must wait for this slot to hydrate. */}
+      {ready && (
+        <iframe
+          id="preview-site"
+          title="Astra 网站预览"
+          data-management={page ? undefined : ''}
+          src={page ? page.href + '?as=visitor' : managementPath + '?as=management'}
+        />
+      )}
     </div>
   );
 }
@@ -29,10 +39,12 @@ const views = [
 export function PreviewRoles({
   membership,
   duty,
+  children,
   change
 }: {
   membership: Membership | null;
   duty: AdminRole;
+  children?: ReactNode;
   change(next: Membership | null, role: AdminRole): void;
 }) {
   const frame = useHydrated() && window.frameElement;
@@ -44,6 +56,7 @@ export function PreviewRoles({
     return () => window.removeEventListener('pagehide', clear);
   }, [slot]);
   if (!slot) return null;
+  if (children) return createPortal(children, slot);
   const choose = (value: Membership | null) => {
     if (membership !== value) change(value, duty);
   };

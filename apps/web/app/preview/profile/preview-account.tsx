@@ -14,6 +14,8 @@ import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
+import { useReviews } from '../activity-penalties/use-reviews';
+import { useManagement } from '../management/use-management';
 import { bindingFor, type Bindings } from '../account/preview-binding';
 import { canManageContacts, type PreviewLogin } from '../contact/preview-contact';
 import { directorySamples } from '../members/directory';
@@ -22,8 +24,9 @@ import { previewAccess } from './preview-access';
 import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
 import { createWishSession } from '../wishes/wish-session';
 import { sampleWishes } from '../wishes/wish-samples';
-import { getStandalonePage, myActivitiesPath, penaltiesPath } from '../preview-pages';
-import { usePreviewIdentity, useViewerState, type Member } from './preview-identity';
+import { getStandalonePage, managementPath, myActivitiesPath, penaltiesPath } from '../preview-pages';
+import { memberRoster, updateMember, type MemberChanges, type MemberSettings } from '../management/members';
+import { usePreviewIdentity, type Member } from './preview-identity';
 import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, greetings, type Greeting, useGreetingExchange } from './greeting';
@@ -56,7 +59,7 @@ const owner = {
   cover: art + 'bay.webp',
   avatar: art + 'avatar.webp'
 };
-function useMember(initial: typeof owner & { accountId?: string }) {
+function useMember(id: Member, initial: typeof owner & { accountId?: string }, changes: MemberChanges) {
   // Only the current preview remembers invited profiles. Other numbers keep using the demo member.
   const suffix = initial === owner ? '0612' : initial === friend ? '0316' : '0816';
   const [profiles, setProfiles] = useState<Record<string, typeof initial>>({ demo: initial });
@@ -71,7 +74,12 @@ function useMember(initial: typeof owner & { accountId?: string }) {
       update((all) => ({ ...all, [binding.key]: next }));
     }
   };
-  const person = profiles[key] ?? initial;
+  function withMembership(profile: typeof initial) {
+    const membership = changes[profile.accountId ?? id]?.membership;
+    return membership ? { ...profile, membership } : profile;
+  }
+  const person = withMembership(profiles[key] ?? initial);
+  const accountId = person.accountId ?? id;
   function setPerson(update: SetStateAction<typeof initial>) {
     setProfiles((all) => ({
       ...all,
@@ -79,6 +87,7 @@ function useMember(initial: typeof owner & { accountId?: string }) {
     }));
   }
   const hasProfile = (number: string) => !!profiles[number];
+  const blocked = (number: string) => changes[profiles[number]?.accountId ?? id]?.disabled;
   const reset = () => select(demoProfile);
   function signIn(number: string) {
     const demo = !hasProfile(number);
@@ -102,7 +111,21 @@ function useMember(initial: typeof owner & { accountId?: string }) {
     pinned: useState<string>(),
     view: useState(initialView)
   };
-  return { person, setPerson, shown, setShown, inbox, signIn, registerProfile, settings, reset, hasProfile };
+  return {
+    person,
+    accountId,
+    accounts: () => Object.values(profiles).map((p) => ({ ...withMembership(p), id: p.accountId ?? id })),
+    blocked,
+    setPerson,
+    shown,
+    setShown,
+    inbox,
+    signIn,
+    registerProfile,
+    settings,
+    reset,
+    hasProfile
+  };
 }
 function useDemoAccount() {
   const identity = usePreviewIdentity();
@@ -111,17 +134,66 @@ function useDemoAccount() {
   const [settingsAt, setSettingsAt] = useState<string>();
   if (settingsAt && settingsAt !== page) setSettingsAt(undefined);
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
-  const appeals = useViewerState<Record<string, string>>(() => ({}));
   const [wishes] = useState(() => createWishSession(sampleWishes));
-  const members = { owner: useMember(owner), guest: useMember(guest), friend: useMember(friend) };
-  const { person: viewer, inbox, settings } = members[member];
+  const { changes, setChanges, managementDemo } = identity;
+  const members = {
+    owner: useMember('owner', owner, changes),
+    guest: useMember('guest', guest, changes),
+    friend: useMember('friend', friend, changes)
+  };
+  const { person: viewer, inbox, settings, accountId } = members[member];
   const registered = (phone: string) => memberIds.find((id) => members[id].hasProfile(phone));
   const [login, setLogin] = useState<PreviewLogin>();
-  const [duty, setDuty] = useState<AdminRole>();
-  const role = !logged ? 'NONE' : (duty ?? (canManageContacts(active, login) ? 'ADMIN' : 'NONE'));
+  const [duty, setDuty] = useState<{ id: string; role: AdminRole } | undefined>(
+    managementDemo ? { id: 'owner', role: 'SUPER_ADMIN' } : undefined
+  );
+  const assigned = changes[accountId]?.role ?? (canManageContacts(active, login) ? 'ADMIN' : 'NONE');
+  const role =
+    !logged || changes[accountId]?.disabled ? 'NONE' : duty?.id === accountId ? duty.role : assigned;
   const access = previewAccess(active, viewer.membership, role);
-  const contacts = usePreviewContacts(active, access.admin, viewer.name);
+  const management = useManagement(access, viewer.name, managementDemo);
+  const reviews = useReviews(logged ? accountId : null, access.admin, viewer.name, managementDemo);
+  const contacts = usePreviewContacts(active, access.admin, viewer.name, managementDemo);
+  function directory(allAccounts = false) {
+    // A profile slot may have switched back to its example after an invited member submitted an appeal.
+    const people =
+      allAccounts && access.admin
+        ? memberIds.flatMap((id) => members[id].accounts())
+        : memberIds.map((id) => ({ ...members[id].person, id }));
+    return [
+      ...people,
+      ...directorySamples
+        .slice(1)
+        .map((m) => ({ ...m, membership: changes[m.id]?.membership ?? m.membership }))
+    ];
+  }
+  function roster() {
+    return memberRoster(directory(true), access.superAdmin, accountId, changes);
+  }
   return {
+    management,
+    directory,
+    roster,
+    viewerId: accountId,
+    adjust(id: string, next: MemberSettings) {
+      const all = roster();
+      const actor = all.find((m) => m.id === accountId);
+      const target = all.find((m) => m.id === id);
+      if (!actor || !target) return;
+      setChanges((current) => updateMember(current, actor, target, next));
+    },
+    switchDemo(target: Member | null, next?: AdminRole) {
+      if (!managementDemo || (target && changes[target]?.disabled)) return;
+      identity.closeAccount();
+      setSettingsAt(undefined);
+      setLogin(undefined);
+      setDuty(next ? { id: 'owner', role: next } : undefined);
+      if (target) {
+        members[target].reset();
+        identity.setActive(target);
+      }
+      setLogged(!!target);
+    },
     contacts,
     access,
     role,
@@ -130,7 +202,8 @@ function useDemoAccount() {
       identity.closeAccount();
       setSettingsAt(undefined);
       setLogin(undefined);
-      setDuty(next ? role : undefined);
+      if (next && changes[target]?.disabled && next !== access.membership) return;
+      setDuty(next ? { id: next === access.membership ? accountId : target, role } : undefined);
       if (next !== access.membership) {
         members[target].reset();
         identity.setActive(target);
@@ -138,7 +211,7 @@ function useDemoAccount() {
       }
     },
     wishes,
-    appeals,
+    reviews,
     ...members[profile],
     settings: {
       ...settings,
@@ -149,10 +222,12 @@ function useDemoAccount() {
     signIn(number: string) {
       const demo = number === '13900000316' ? 'friend' : member === 'guest' ? 'guest' : 'owner';
       const target = registered(number) ?? demo;
+      if (members[target].blocked(number)) return false;
       const account = members[target].signIn(number);
       identity.setActive(target);
       setDuty(undefined);
       setLogin({ member: target, ...account });
+      return true;
     },
     registerProfile(number: string, details: Parameters<typeof members.owner.registerProfile>[1]) {
       const target = details.membership === '其他亲友' ? 'friend' : 'owner';
@@ -174,7 +249,7 @@ function useDemoAccount() {
 const Account = createContext<ReturnType<typeof useDemoAccount> | null>(null);
 export function PreviewAccountProvider({ children }: { children: ReactNode }) {
   const account = useDemoAccount();
-  const { openLogin } = usePreviewIdentity();
+  const { openLogin, managementDemo } = usePreviewIdentity();
   const path = usePathname();
   const router = useRouter();
   // Keep the success dialog mounted when changing the password removes the signed-in header.
@@ -187,7 +262,9 @@ export function PreviewAccountProvider({ children }: { children: ReactNode }) {
           account.compare(next, role);
           if (!next && getStandalonePage(path)) router.replace('/preview/home');
         }}
-      />
+      >
+        {managementDemo && <ManagementViews />}
+      </PreviewRoles>
       {children}
       {account.settings.open && (
         <AccountSettings
@@ -203,6 +280,49 @@ export function PreviewAccountProvider({ children }: { children: ReactNode }) {
 }
 export function usePreviewAccount() {
   return useContext(Account)!;
+}
+
+function ManagementViews() {
+  const { role, switchDemo, logged, ...account } = usePreviewAccount();
+  const { changes, member } = usePreviewIdentity();
+  const router = useRouter();
+  const members = (['guest', 'owner', 'friend'] as const).filter((id) => !changes[id]?.disabled);
+  const staff = logged && member === 'owner' && role !== 'NONE';
+  const recipient = staff && members.find((id) => id === account.reviews.recipient);
+  function choose(id: Member | null, duty?: AdminRole) {
+    switchDemo(id, duty);
+    router.replace(duty ? managementPath : id ? penaltiesPath : '/preview/home');
+  }
+  return (
+    <>
+      <div role="group" aria-label="切换预览身份">
+        <button aria-pressed={staff && role === 'SUPER_ADMIN'} onClick={() => choose('owner', 'SUPER_ADMIN')}>
+          超级管理员
+        </button>
+        <button aria-pressed={staff && role === 'ADMIN'} onClick={() => choose('owner', 'ADMIN')}>
+          管理员
+        </button>
+        <button aria-pressed={logged && !staff} onClick={() => choose(recipient || members[0] || 'owner')}>
+          成员
+        </button>
+        <button aria-pressed={!logged} onClick={() => choose(null)}>
+          访客
+        </button>
+      </div>
+      {logged && !staff && (
+        <label>
+          查看成员
+          <select value={member} onChange={(event) => choose(event.target.value as Member)}>
+            {members.map((id) => (
+              <option key={id} value={id}>
+                {account[id].name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </>
+  );
 }
 
 const symbols = {
@@ -237,7 +357,7 @@ export function useInbox() {
   const { member } = usePreviewIdentity();
   const visitor = member === 'guest';
   const account = usePreviewAccount();
-  const { conversation, inbox, logged, contacts } = account;
+  const { conversation, inbox, logged, contacts, reviews } = account;
   const [marks, update] = inbox.marks;
   const [answer, reply] = inbox.example;
   const { undoRef } = inbox;
@@ -263,9 +383,12 @@ export function useInbox() {
         answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
       });
   }
-  const now = useInboxClock(contacts.hasNotices);
+  const now = useInboxClock(contacts.hasNotices || reviews.results.length > 0);
   const examples = member === 'friend' ? [] : samples(visitor, greetings, answer, reply, now);
-  const messages = visibleNotices([...contacts.notices(now), ...items, ...examples], marks);
+  const messages = visibleNotices(
+    [...contacts.notices(now), ...reviews.notices(now), ...items, ...examples],
+    marks
+  );
   const unread = messages.filter((m) => m.fresh);
   function mark(batch: Notice[], status: Status = 'read') {
     if (status === 'read') for (const m of batch) if (m.fresh) m.markRead?.();
@@ -457,7 +580,7 @@ function MessageList({
 }
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
-  const { logged, setLogged, viewer: person, settings } = usePreviewAccount();
+  const { logged, setLogged, viewer: person, settings, access } = usePreviewAccount();
   const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
@@ -567,6 +690,21 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               <MenuIcon name="members" />
               成员名册
             </button>
+            {access.admin && (
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                aria-current={path === managementPath ? 'page' : undefined}
+                onClick={() => {
+                  close();
+                  if (path !== managementPath) router.push(managementPath);
+                }}
+              >
+                <MenuIcon name="rules" />
+                管理中心
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

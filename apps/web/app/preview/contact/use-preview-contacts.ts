@@ -22,8 +22,28 @@ export function useInboxClock(live: boolean) {
   return now;
 }
 
-export function usePreviewContacts(viewer: Viewer, admin: boolean, name: string) {
-  const [entries, update] = useState<Contact[]>([]);
+export function usePreviewContacts(viewer: Viewer, admin: boolean, name: string, demo = false) {
+  const [entries, update] = useState<Contact[]>(() =>
+    demo
+      ? [
+          {
+            id: 'contact-demo-new',
+            qq: '123456789',
+            message:
+              '你好！我是红玉海的回归玩家，很喜欢你们的部队合照。想问问最近还招人吗？我一般晚上八点以后在线。',
+            createdAt: Date.now() - 3600000
+          },
+          {
+            id: 'contact-demo-done',
+            initiallyRead: true,
+            qq: '100002468',
+            message: '上周在海雾村遇到了你们的摄影小队，想把拍好的合照交给组织者。',
+            createdAt: Date.now() - 86400000,
+            processed: { name: '白桃乌龙', at: Date.now() - 82800000 }
+          }
+        ]
+      : []
+  );
 
   function submit(draft: Draft) {
     const createdAt = Date.now();
@@ -34,6 +54,7 @@ export function usePreviewContacts(viewer: Viewer, admin: boolean, name: string)
   }
 
   return {
+    entries: admin ? entries : [],
     submit: viewer === 'anonymous' ? submit : undefined,
     hasNotices: admin && entries.length > 0,
     notices: (now: number) => (admin ? entries.map((entry) => contactNotice(entry, now)) : []),

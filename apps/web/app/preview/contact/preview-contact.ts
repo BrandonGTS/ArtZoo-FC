@@ -1,10 +1,9 @@
-import { beijingDateKey } from '@artzoo/domain';
 import {
   GUEST_TEXT_ONLY_ERROR,
   guestTextContainsSticker
 } from '../../../components/guest-contact/text-policy';
 import type { Notice } from '../messages/inbox';
-import { formatPreviewDateTime } from '../preview-format';
+import { noticeTimestamp } from '../preview-format';
 import type { Member, Viewer } from '../profile/preview-identity';
 
 export type Draft = { qq: string; message: string };
@@ -12,6 +11,7 @@ export type ContactErrors = Partial<Record<keyof Draft | 'form', string>>;
 export type Contact = Draft & {
   id: string;
   createdAt: number;
+  initiallyRead?: boolean;
   processed?: { name: string; at: number };
 };
 
@@ -51,16 +51,10 @@ export function processContact(entries: Contact[], id: string, name: string, at:
   );
 }
 
-export function contactTime(at: number, now: number) {
-  const minutes = Math.floor((now - at) / 60000);
-  if (minutes < 1) return '刚刚';
-  if (minutes < 60) return minutes + ' 分钟前';
-  return formatPreviewDateTime(at).label;
-}
+export { formatRelativeTime as contactTime } from '../preview-format';
 
 // Never put the visitor's QQ or text into list items, URLs or read receipts.
 export function contactNotice(entry: Contact, now: number): Notice {
-  const date = beijingDateKey(entry.createdAt);
   return {
     id: entry.id,
     name: '访客留言',
@@ -69,9 +63,7 @@ export function contactNotice(entry: Contact, now: number): Notice {
     target: 'contact',
     icon: 'mail',
     processed: !!entry.processed,
-    fresh: true,
-    createdAt: entry.createdAt,
-    day: date === beijingDateKey(now) ? 0 : date === beijingDateKey(now - 86400000) ? 1 : 2,
-    time: contactTime(entry.createdAt, now)
+    fresh: !entry.initiallyRead,
+    ...noticeTimestamp(entry.createdAt, now)
   };
 }

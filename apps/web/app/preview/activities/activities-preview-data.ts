@@ -30,7 +30,6 @@ export type PreviewRegistration = PreviewGameRegistration | PreviewOfflineRegist
 export type PreviewAttendanceResult = 'PRESENT' | 'ABSENT';
 export type PreviewAttendanceRecord = {
   status: PreviewAttendanceResult;
-  correction?: { requested: PreviewAttendanceResult; reason: string };
 };
 
 export type PreviewActivity = PreviewActivityDetails &
@@ -70,6 +69,16 @@ export type PreviewActivity = PreviewActivityDetails &
 
 export type PreviewGameActivity = Extract<PreviewActivity, { scene: 'GAME' }>;
 export type PreviewSingleGameActivity = Extract<PreviewGameActivity, { mode: 'SINGLE' }>;
+
+export function previewActivitySeats(activity: PreviewGameActivity): readonly PreviewActivitySeat[] {
+  return (
+    activity.registrationSeats ??
+    Array.from({ length: activity.capacity }, (_, index) => ({
+      requirement: { kind: 'ANY' },
+      occupied: index < activity.registeredCount
+    }))
+  );
+}
 
 export const previewToday = '2026-11-21T18:00:00+08:00';
 export const previewWeekdays = ['一', '二', '三', '四', '五', '六', '日'];

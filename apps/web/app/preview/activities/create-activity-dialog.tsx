@@ -462,7 +462,7 @@ export default function CreateActivityDialog({
   const coverRevision = useRef(0);
   const published = useRef(false);
   const templateSection = useRef<HTMLElement>(null);
-  const { activities, template, saveTemplate } = usePreviewActivityPlanning();
+  const { activities, template, saveTemplate, gameRestricted } = usePreviewActivityPlanning();
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
   useLayoutEffect(() => {
@@ -495,6 +495,7 @@ export default function CreateActivityDialog({
     [calendarCard, open, referenceHasActivities]
   );
   const offline = draft.kind === 'offline';
+  const blocked = gameRestricted && !editing && !offline;
   const duty = draft.kind === 'duty';
   const series = isDraftSeries(draft);
   const editingSeries = editing?.mode === 'SERIES';
@@ -599,7 +600,7 @@ export default function CreateActivityDialog({
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (readingCover || published.current) return;
+    if (readingCover || published.current || blocked) return;
     const invalid = editingSeries
       ? validatePreviewAgenda(draft, editing.durationMinutes)
       : validatePreviewDraft(draft, schedule);
@@ -800,7 +801,7 @@ export default function CreateActivityDialog({
                     wide
                   />
                   <p className={styles.notice} role="status">
-                    {feedback}
+                    {blocked ? '当前记点已达 3 点，暂时只能发起线下活动。' : feedback}
                   </p>
                 </div>
                 {duty && (
@@ -1174,7 +1175,7 @@ export default function CreateActivityDialog({
             <button
               type="submit"
               className={detailStyles.register + ' ' + styles.publish}
-              disabled={readingCover}
+              disabled={readingCover || blocked}
             >
               {editing ? '保存修改' : '发布活动'}
             </button>
