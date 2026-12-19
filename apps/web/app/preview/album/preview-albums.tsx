@@ -1,25 +1,14 @@
 'use client';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
-import { createPreviewAlbums, visibleAlbums, type PreviewPhoto } from './album-preview-data';
+import { createPreviewAlbums, visibleAlbums } from './album-preview-data';
+import { useLocalPhotos } from '../preview-photos';
 
 function useAlbumSession() {
   const { access } = usePreviewAccount();
   const [all, setAlbums] = useState(createPreviewAlbums);
-  const uploads = useRef(new Set<string>());
-  useEffect(() => {
-    const urls = uploads.current;
-    return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    };
-  }, []);
-  function releaseUploads(photos: PreviewPhoto[]) {
-    photos.forEach((photo) => {
-      if ('url' in photo && uploads.current.delete(photo.url)) URL.revokeObjectURL(photo.url);
-    });
-  }
-  return { albums: visibleAlbums(all, access.signed), setAlbums, uploads, releaseUploads };
+  const media = useLocalPhotos();
+  return { albums: visibleAlbums(all, access.signed), setAlbums, media };
 }
 
 const Albums = createContext<ReturnType<typeof useAlbumSession> | null>(null);

@@ -115,12 +115,16 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
     return true;
   }
   const [displays, setDisplays] = useState<Record<string, string[]>>({});
+  const [views, setViews] = useState<Record<string, typeof initialView>>({});
   const inbox = {
     marks: useState<Record<string, Status>>({}),
     example: useState<Greeting>(),
     undoRef: useRef<() => void>(null),
     pinned: useState<string>(),
-    view: useState(initialView)
+    view: [
+      views[accountId] ?? initialView,
+      (next: typeof initialView) => setViews((all) => ({ ...all, [accountId]: next }))
+    ] as const
   };
   return {
     person,
@@ -197,6 +201,13 @@ function useDemoAccount() {
   }
   return {
     management,
+    community: [...profiles, ...directorySamples.slice(1)].map(({ id, name, location, avatar }) => ({
+      id,
+      name,
+      location,
+      avatar,
+      active: !changes[id]?.disabled
+    })),
     names: Object.fromEntries(profiles.map(({ id, name }) => [id, name])),
     players: profiles.map(({ id, name, membership }): Identity => ({
       id,

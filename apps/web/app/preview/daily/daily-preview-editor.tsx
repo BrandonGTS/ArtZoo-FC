@@ -2,6 +2,12 @@
 
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
+import Image from 'next/image';
+import { PHOTO_RULES } from '../../../server/media/photo-contract';
+import { CollectionSearch } from '../../../components/collection-controls';
+import { usePreviewAccount } from '../profile/preview-account';
+import { useLocalPhotos, type LocalPhoto } from '../preview-photos';
+import { mentionOptions } from './daily-session';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import type { InlineStickerInputRef } from '../../../components/stickers/inline-sticker-input';
 import StickerPicker from '../../../components/stickers/sticker-picker';
@@ -12,11 +18,46 @@ const InlineStickerInput = dynamic(() => import('../../../components/stickers/in
   loading: () => <div className={styles.publisherInputPlaceholder} aria-hidden="true" />
 });
 
-const members = ['松枝', '浅湾', '澄叶', '栗子'];
+type Attachment = LocalPhoto & { file: File; ready: boolean };
+const photoTypes = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.avif,.mpo';
 
-type Attachment = { id: number; file: File };
+export type DailyPreviewSubmission = { body: string; files: File[]; mentions: string[] };
 
-export type DailyPreviewSubmission = { body: string; photos: number; files?: File[] };
+function MemberPicker({ choose }: { choose: (id: string, label: string) => void }) {
+  const { community, access } = usePreviewAccount();
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const options = mentionOptions(community).filter(
+    (p) => p.id !== access.accountId && (p.name + ' ' + p.location).toLowerCase().includes(term)
+  );
+  return (
+    <div data-pause-page-wheel="">
+      <CollectionSearch
+        className={styles.searchField}
+        searchLabel="搜索要提及的成员"
+        placeholder="搜索昵称或服务器"
+        query={query}
+        onQueryChange={setQuery}
+        onSearch={setQuery}
+        onClear={() => setQuery('')}
+      />
+      <ul className={styles.mentionList}>
+        {options.map((p) => (
+          <li key={p.id}>
+            <button type="button" onClick={() => choose(p.id, p.label)}>
+              <Image unoptimized width={36} height={36} src={p.avatar} alt="" />
+              <span>
+                {p.name}
+                <small>{p.location}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {!options.length && <p role="status">没有找到匹配的成员</p>}
+    </div>
+  );
+}
 
 export default function DailyPreviewEditor({
   active,
@@ -31,45 +72,63 @@ export default function DailyPreviewEditor({
 }) {
   const [body, setBody] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [hasRejectedFile, setHasRejectedFile] = useState(false);
+  const [error, setError] = useState('');
+  const [mentions, setMentions] = useState<string[]>([]);
+  const media = useLocalPhotos();
   const attachmentFeedbackId = useId();
   const [mentionOpen, setMentionOpen] = useState(false);
   const editorRef = useRef<InlineStickerInputRef>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const nextAttachment = useRef(0);
 
   const isReply = variant === 'reply';
-  const canPublish = Boolean(body.trim() || attachments.length);
+  const ready = attachments.every((photo) => photo.ready);
+  const canPublish = ready && Boolean(body.trim() || attachments.length);
 
   useEffect(() => {
     if (active) editorRef.current?.focus();
   }, [active]);
 
   function publish() {
-    if (!active) return;
+    if (!active || !ready) return;
     const content = editorRef.current ? editorRef.current.read() : body;
     if (content === null) return;
     const hasText = Boolean(content.trim());
     if (!hasText && !attachments.length) return;
     onPublish({
       body: hasText ? content : '',
-      photos: attachments.length,
+      mentions,
       files: attachments.map((attachment) => attachment.file)
     });
   }
 
   function addPictures(input: HTMLInputElement) {
     const files = Array.from(input.files ?? []);
-    const selected = files
-      .filter(
-        (file) =>
-          file.type.startsWith('image/') ||
-          (!file.type && /\.(avif|bmp|gif|jpe?g|mpo|png|tiff?|webp)$/i.test(file.name))
-      )
-      .map((file) => ({ id: ++nextAttachment.current, file }));
-    setHasRejectedFile(selected.length !== files.length);
+    const images = files.filter(
+      (file) =>
+        (!file.type || file.type.startsWith('image/')) &&
+        photoTypes.split(',').some((suffix) => file.name.toLowerCase().endsWith(suffix))
+    );
+    const valid = images.filter((file) => file.size > 0 && file.size <= PHOTO_RULES.maxBytes);
+    const selected = valid
+      .slice(0, PHOTO_RULES.maxBatch - attachments.length)
+      .map((file) => ({ ...media.create(file), file, ready: false }));
+    setError(
+      images.length !== files.length
+        ? '请选择图片文件'
+        : valid.length !== images.length
+          ? '请选择不超过 30 MiB 的非空图片'
+          : valid.length !== selected.length
+            ? '每次最多选择 10 张图片'
+            : ''
+    );
     if (selected.length) setAttachments((current) => [...current, ...selected]);
     input.value = '';
+  }
+
+  function removePicture(id: string, message = '') {
+    media.release([{ id }]);
+    setError(message);
+    setAttachments((current) => current.filter((photo) => photo.id !== id));
   }
 
   function restoreEditorFocus() {
@@ -98,7 +157,7 @@ export default function DailyPreviewEditor({
           minRows={isReply ? 3 : 5}
         />
         <p id={attachmentFeedbackId} className={styles.attachmentFeedback} role="status">
-          {hasRejectedFile ? '请选择图片文件' : ''}
+          {error}
         </p>
       </div>
 
@@ -106,13 +165,24 @@ export default function DailyPreviewEditor({
         <ul className={styles.publisherAttachments} aria-label="已选图片">
           {attachments.map(({ id, file }) => (
             <li key={id}>
+              <Image
+                alt={file.name}
+                unoptimized
+                fill
+                loading="eager"
+                src={id}
+                onError={() => removePicture(id, '无法预览这张图片，请重新选择')}
+                onLoad={() =>
+                  setAttachments((current) =>
+                    current.map((photo) => (photo.id === id ? { ...photo, ready: true } : photo))
+                  )
+                }
+              />
               <button
                 className={styles.removeAttachment}
                 type="button"
                 aria-label={'移除图片：' + file.name}
-                onClick={() =>
-                  setAttachments((current) => current.filter((attachment) => attachment.id !== id))
-                }
+                onClick={() => removePicture(id)}
               >
                 ×
               </button>
@@ -126,7 +196,7 @@ export default function DailyPreviewEditor({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*,.mpo"
+            accept={photoTypes}
             multiple
             hidden
             onChange={({ currentTarget }) => addPictures(currentTarget)}
@@ -135,9 +205,9 @@ export default function DailyPreviewEditor({
             className={styles.publisherTool}
             type="button"
             aria-label="添加图片"
-            aria-describedby={hasRejectedFile ? attachmentFeedbackId : undefined}
+            aria-describedby={error ? attachmentFeedbackId : undefined}
             onClick={() => {
-              setHasRejectedFile(false);
+              setError('');
               fileInputRef.current?.click();
             }}
           >
@@ -173,27 +243,22 @@ export default function DailyPreviewEditor({
 
       <PaperModal
         title="选择要 @ 的成员"
-        width={360}
+        width={400}
+        destroyOnHidden
         open={mentionOpen && active}
         footer={null}
         focusable={{ focusTriggerAfterClose: false }}
         afterClose={restoreEditorFocus}
         onCancel={() => setMentionOpen(false)}
       >
-        <ul className={styles.mentionList}>
-          {members.map((member) => (
-            <li key={member}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (editorRef.current?.insertText('@' + member + ' ')) setMentionOpen(false);
-                }}
-              >
-                {member}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <MemberPicker
+          choose={(id, label) => {
+            if (editorRef.current?.insertText('@' + label + ' ')) {
+              setMentions((current) => (current.includes(id) ? current : [...current, id]));
+              setMentionOpen(false);
+            }
+          }}
+        />
       </PaperModal>
     </form>
   );

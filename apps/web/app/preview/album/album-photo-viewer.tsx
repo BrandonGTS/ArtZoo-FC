@@ -6,18 +6,20 @@ import { useCallback, type KeyboardEvent } from 'react';
 import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-preview';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
-import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
+import { previewPhotoName, type PreviewPhoto } from './album-preview-data';
 import styles from './album-preview.module.css';
 
 export default function AlbumPhotoViewer({
   album,
+  daily,
   index,
   open,
   onChange,
   onClose,
   afterClose
 }: {
-  album: PreviewAlbum;
+  album: { name: string; photos: PreviewPhoto[] };
+  daily?: boolean;
   index: number;
   open: boolean;
   onChange: (index: number) => void;
@@ -76,7 +78,7 @@ export default function AlbumPhotoViewer({
       <div className={`album-photo-viewer ${styles.viewerPanel}`}>
         <div className="album-photo-topbar">
           <Button type="text" onClick={onClose} icon={<ToolIcon kind="back" />}>
-            返回相册
+            {daily ? '返回日常' : '返回相册'}
           </Button>
         </div>
         <PhotoCanvas
@@ -107,7 +109,11 @@ export default function AlbumPhotoViewer({
             </div>
           }
         />
-        <div className="album-photo-filmstrip" role="group" aria-label="整个相册的照片">
+        <div
+          className="album-photo-filmstrip"
+          role="group"
+          aria-label={daily ? '日常图片' : '整个相册的照片'}
+        >
           {album.photos.map((item, position) => (
             <button
               key={item.id}

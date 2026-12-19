@@ -224,6 +224,7 @@
 }
 
 .publisherAttachments li {
+  position: relative;
   display: flex;
   justify-content: end;
   align-items: start;
@@ -237,6 +238,7 @@
 }
 
 .removeAttachment {
+  position: relative;
   display: grid;
   place-items: center;
   min-inline-size: 1.5rem;
@@ -253,6 +255,9 @@
 }
 
 .mentionList {
+  max-height: min(48dvh, 23rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: 0.25rem;
   list-style: none;
@@ -261,6 +266,10 @@
 }
 
 .mentionList button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
   inline-size: 100%;
   padding: 0.5rem 0.75rem;
   border: 0;
@@ -272,6 +281,18 @@
   cursor: pointer;
 }
 
+.mentionList img {
+  border-radius: 50%;
+}
+.mentionList small {
+  display: block;
+  color: var(--artzoo-secondary);
+}
+.mentionList button:focus-visible,
+.photos button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
 .mentionList button:hover {
   background: var(--artzoo-fill);
 }
@@ -646,6 +667,7 @@
 }
 
 .photos > span {
+  position: relative;
   inline-size: 100%;
   aspect-ratio: 2.2;
   border-radius: clamp(0.5rem, 0.95vw, 0.875rem);
@@ -961,4 +983,36 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.photos button {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--cream);
+  cursor: zoom-in;
+}
+.photos b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--artzoo-text) 55%, transparent);
+  font-size: 1.25rem;
+}
+.photos img,
+.publisherAttachments img,
+.avatar img {
+  border-radius: inherit;
+  object-fit: cover;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.missing {
+  grid-column: 2;
+  color: var(--artzoo-secondary);
 }

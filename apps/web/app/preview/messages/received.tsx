@@ -3,7 +3,7 @@ import type { Delivery } from './inbox';
 
 export const Received = createContext<Delivery[]>([]);
 
-// The activity and ticket providers append only their current account's notifications.
+// Each provider contributes only the current account's notifications.
 export function Deliveries({
   items,
   accountId,
