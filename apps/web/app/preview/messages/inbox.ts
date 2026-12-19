@@ -4,7 +4,7 @@ import type { Greeting } from '../profile/greeting';
 
 export const categories = ['全部', '互动', '活动', '抽奖', '系统'];
 export const types: Record<string, string[]> = {
-  互动: ['全部互动', '打招呼', '评论', '点赞收藏'],
+  互动: ['全部互动', '打招呼', '评论', '点赞收藏', '心愿'],
   活动: ['全部活动', '我的招募', '我的报名']
 };
 export const initialView = { category: '全部', type: '', only: false, page: 1 };
@@ -25,6 +25,7 @@ export type Notice = {
   target?:
     | 'comment'
     | 'like'
+    | 'wish'
     | 'fishing'
     | 'treasure-maps'
     | 'prize'
@@ -53,6 +54,7 @@ export type Delivery = Pick<Notice, 'name' | 'text' | 'summary' | 'picture' | 'a
     | { target: 'lottery'; type: '抽奖' }
     | { target: 'comment'; type: '评论'; replyId?: string }
     | { target: 'like'; type: '点赞收藏'; replyId?: string }
+    | { target: 'wish'; type: '心愿'; replyId?: string }
   );
 
 const deliveryIcons = { activity: 'calendar', lottery: 'ticket', comment: 'reply', like: 'heart' } as const;
@@ -65,7 +67,7 @@ export function deliveredNotices(entries: Delivery[], accountId: string, now: nu
           {
             ...item,
             ...noticeTimestamp(item.createdAt, now),
-            icon: deliveryIcons[item.target],
+            icon: item.target === 'wish' ? (item.replyId ? 'reply' : 'heart') : deliveryIcons[item.target],
             fresh: true
           }
         ]
@@ -76,7 +78,7 @@ export function deliveredNotices(entries: Delivery[], accountId: string, now: nu
 // Only the open dialog may consume the history entry, even when Escape reaches a previous modal.
 export function closeNotice(id: string, browser: Pick<Window, 'history' | 'location'> = window) {
   const url = new URL(browser.location.href);
-  if (url.searchParams.get('notice') !== id) return;
+  if (url.searchParams.get('notice') !== id || browser.history.state?.astraAuthors?.length) return;
   if (browser.history.state?.astraNotice === id) return browser.history.back();
   url.searchParams.delete('notice');
   browser.history.replaceState(null, '', url);

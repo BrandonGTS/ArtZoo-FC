@@ -1,13 +1,13 @@
 'use client';
 
 import { usePreviewAccount } from '../profile/preview-account';
+import { AuthorProfiles } from '../members/author-avatar';
 import { ConfigProvider } from 'antd';
 import { createPortal, flushSync } from 'react-dom';
 import {
   useEffectEvent,
   useId,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -43,23 +43,26 @@ type PaperView =
 
 export function WishPapers(props: PaperView) {
   const { access } = usePreviewAccount();
-  return <Papers key={props.page ? 'board' : access.accountId + ':' + props.memberId} {...props} />;
+  return (
+    <AuthorProfiles key={props.page ? 'board' : access.accountId + ':' + props.memberId}>
+      <Papers {...props} />
+    </AuthorProfiles>
+  );
 }
 function Papers({ page, cardTemplate, memberId }: PaperView) {
-  const { wishes, names, access, owner, guest, friend } = usePreviewAccount();
+  const { wishes, access, owner, guest, friend } = usePreviewAccount();
   const viewer = access.accountId;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const controller = useRef<ReturnType<typeof mountWishBoard> | null>(null);
   const [selected, select] = useState<string>();
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
   const editorId = useId();
-  const list = () => wishes.list(viewer, names, memberId);
+  const list = () => wishes.list(memberId);
   const wish = selected ? list().find((item) => item.id === selected) : undefined;
-  const discussion = wish && wishes.discussion(wish.id, viewer, names);
+  const discussion = wish && wishes.discussion(wish.id);
   const cards = useEffectEvent(list);
   const publish = useEffectEvent((item: Wish) => wishes.publish(item, access));
-  const remove = useEffectEvent((id: string) => wishes.remove(id, viewer, access.superAdmin));
+  const remove = useEffectEvent(wishes.remove);
   useLayoutEffect(() => {
     if (!root) return;
     const board = mountWishBoard(root, {
@@ -79,6 +82,9 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
   useLayoutEffect(() => {
     controller.current?.changeViewer(cards());
   }, [viewer, memberId, owner.name, guest.name, friend.name, access.canPublishWish]);
+  useLayoutEffect(() => {
+    controller.current?.syncCards(cards());
+  }, [wishes.revision]);
   const ink = { '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties;
   const papers = <div className={page ? 'wb-papers' : styles.cards} data-papers />;
   const detail = (
@@ -100,12 +106,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                   backLabel={page ? '返回心愿板' : '返回个人主页'}
                   canModerate={access.superAdmin}
                   discussion={discussion}
-                  onChange={(discussion) => {
-                    if (!access.signed) return;
-                    controller.current?.setInterested(discussion.interested);
-                    wishes.update(wish.id, viewer, discussion);
-                    refresh();
-                  }}
+                  onChange={(discussion) => wishes.update(wish.id, discussion)}
                   onClose={() => void controller.current?.closeDetail()}
                   onDelete={() => {
                     void controller.current?.closeDetail({ removeWish: true });

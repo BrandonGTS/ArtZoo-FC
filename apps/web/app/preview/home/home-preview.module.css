@@ -647,6 +647,50 @@
   border-radius: inherit;
 }
 
+.manageFeatures {
+  position: absolute;
+  inset: var(--album-control-inset) auto auto var(--album-control-inset);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  border: 0;
+  border-radius: 3rem;
+  background: color-mix(in srgb, var(--ink) 80%, transparent);
+  color: var(--cream);
+  font: 600 0.95rem/1.4 var(--artzoo-body-font);
+  cursor: pointer;
+}
+.manageFeatures:focus-visible,
+.manageFeatures:hover {
+  background: var(--ink);
+  outline: 2px solid var(--cream);
+}
+.noFeatures {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.75rem;
+  border-radius: inherit;
+  background: var(--cream);
+  color: var(--cover);
+}
+.noFeatures span {
+  color: var(--ink);
+  font-size: 1.25rem;
+}
+.slideChoices {
+  position: relative;
+  display: flex;
+  max-inline-size: 7rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.slideChoices button {
+  flex-shrink: 0;
+}
+
 .albumSlide {
   position: absolute;
   inset: 0;
@@ -715,6 +759,13 @@
     bold clamp(1.5rem, 3vw, 2.625rem)/1.16 'Songti SC',
     serif;
   letter-spacing: 0.025em;
+  overflow-wrap: anywhere;
+}
+.albumCaption h2 > span:first-child {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .albumCaption .arrow {
@@ -1101,6 +1152,23 @@
   .album .albumDots {
     align-self: start;
     margin: 0.75rem;
+    max-inline-size: calc(100% - 1.5rem);
+  }
+  .manageFeatures {
+    inset: 0.75rem auto auto 0.75rem;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+  }
+  .manageFeatures span {
+    display: none;
+  }
+  .manageFeatures ~ .albumDots {
+    max-inline-size: calc(100% - 5rem);
+  }
+  .albumDots .albumPlayback {
+    flex-shrink: 0;
   }
 }
 

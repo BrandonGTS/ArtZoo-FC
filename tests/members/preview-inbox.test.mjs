@@ -116,3 +116,10 @@ test('direct links dismiss only the matching notice and preserve the selected me
   assert.equal(location.href, 'http://localhost/preview/members?view=guest#profile');
   closeNotice('comment', { location, history: { ...history, replaceState: assert.fail } });
 });
+
+test('the profile opened from an interest list owns Back while the wish notice stays underneath', () => {
+  const location = new URL('http://localhost/preview/messages?notice=wish%3Asample');
+  const history = { state: { astraAuthors: ['visit'] }, back: assert.fail, replaceState: assert.fail };
+  closeNotice('wish:sample', { location, history });
+  assert.equal(location.searchParams.get('notice'), 'wish:sample');
+});

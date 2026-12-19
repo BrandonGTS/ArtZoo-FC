@@ -4,6 +4,7 @@ import {
   createContext,
   startTransition,
   useContext,
+  useReducer,
   useRef,
   useState,
   type ReactNode,
@@ -25,6 +26,7 @@ import { PreviewRoles } from './preview-comparison';
 import { previewAccess } from './preview-access';
 import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
 import { createWishSession } from '../wishes/wish-session';
+import type { WishDiscussion } from '../wishes/wish-detail';
 import { sampleWishes } from '../wishes/wish-samples';
 import { getStandalonePage, managementPath, myActivitiesPath, penaltiesPath } from '../preview-pages';
 import { memberRoster, updateMember, type MemberChanges, type MemberSettings } from '../management/members';
@@ -43,7 +45,7 @@ import {
   type Status,
   type Notice
 } from '../messages/inbox';
-import { Received } from '../messages/received';
+import { Deliveries, Received } from '../messages/received';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
@@ -148,8 +150,17 @@ function useDemoAccount() {
   const [settingsAt, setSettingsAt] = useState<string>();
   if (settingsAt && settingsAt !== page) setSettingsAt(undefined);
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
-  const [wishes] = useState(() => createWishSession(sampleWishes));
   const { changes, setChanges, managementDemo } = identity;
+  const [wishes] = useState(() =>
+    createWishSession(
+      sampleWishes,
+      directorySamples
+        .slice(1)
+        .filter((p) => !changes[p.id]?.disabled)
+        .map((p) => p.id)
+    )
+  );
+  const [revision, refreshWishes] = useReducer((n: number) => n + 1, 0);
   const members = {
     owner: useMember('owner', owner, changes),
     guest: useMember('guest', guest, changes),
@@ -190,16 +201,18 @@ function useDemoAccount() {
     }));
     return memberRoster([...directory, ...invited], access.superAdmin, accountId, changes);
   }
+  const community = directory.map(({ id, name, location, avatar }) => ({
+    id,
+    name,
+    location,
+    avatar,
+    active: !changes[id]?.disabled
+  }));
+  const names = Object.fromEntries(profiles.map(({ id, name }) => [id, name]));
   return {
     management,
-    community: directory.map(({ id, name, location, avatar }) => ({
-      id,
-      name,
-      location,
-      avatar,
-      active: !changes[id]?.disabled
-    })),
-    names: Object.fromEntries(profiles.map(({ id, name }) => [id, name])),
+    community,
+    names,
     players: profiles.map(({ id, name, membership }): Identity => ({
       id,
       displayName: name,
@@ -247,7 +260,22 @@ function useDemoAccount() {
         setLogged(!!next);
       }
     },
-    wishes,
+    wishes: {
+      revision,
+      receipts: wishes.receipts,
+      list: (profile?: string) => wishes.list(access.accountId, names, profile, community),
+      discussion: (id: string) => wishes.discussion(id, access.accountId, names),
+      interestIds: (id: string) => (access.signed ? wishes.interestIds(id, community) : []),
+      publish: wishes.publish,
+      update(id: string, discussion: WishDiscussion) {
+        wishes.update(id, access.accountId, discussion, community);
+        refreshWishes();
+      },
+      remove(id: string) {
+        wishes.remove(id, access.accountId, access.superAdmin);
+        refreshWishes();
+      }
+    },
     reviews,
     ...members[member],
     displays,
@@ -313,7 +341,9 @@ export function PreviewAccountProvider({ children }: { children: ReactNode }) {
       >
         {managementDemo && <ManagementViews />}
       </PreviewRoles>
-      {children}
+      <Deliveries items={account.wishes.receipts} accountId={account.access.accountId}>
+        {children}
+      </Deliveries>
       {account.settings.open && (
         <AccountSettings
           onClose={(action) => {

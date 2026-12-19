@@ -12,6 +12,12 @@ import {
   visibleAlbums
 } from '../../apps/web/app/preview/album/album-preview-data.ts';
 import { previewActivities } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+import {
+  changeFeature,
+  featuredSlides,
+  initialFeatures,
+  retainFeatures
+} from '../../apps/web/app/preview/album/featured.ts';
 
 const now = Date.parse('2026-12-31T16:05:00Z');
 const actor = previewAccess('owner', '正式成员', 'NONE', 'registered');
@@ -180,4 +186,79 @@ test('personal photos follow uploader, album visibility and removals without lea
   assert.deepEqual(memberPhotos(origin, actor.accountId), []);
   assert.equal(memberPhotos(origin, 'writer-pine').length, 3);
   assert.ok(memberPhotos(origin, 'owner').every((p) => p.url));
+});
+
+const publicPhotos = origin.filter((a) => a.visibility === 'PUBLIC');
+const ref = (album, position = 0) => ({ albumId: album.id, photoId: album.photos[position].id });
+const [sea, second] = publicPhotos;
+const detail = ref(sea, 1);
+const featured = initialFeatures(origin);
+
+test('only administrators can feature actual public photos, independently of ownership and visibility to the viewer', () => {
+  const members = origin.find((a) => a.visibility === 'MEMBERS' && 'url' in a.photos[0]);
+  assert.equal(albumForViewer(members, admin, false).canFeature, false);
+  assert.equal(albumForViewer(sea, admin, false).canFeature, true);
+  for (const access of [visitor, author, actor, peer, friend]) {
+    assert.equal(albumForViewer(sea, access, false).canFeature, false);
+    for (const action of ['add', 'remove', 'up', 'down'])
+      assert.equal(
+        changeFeature(origin, featured, access, action === 'add' ? detail : featured[1], action),
+        featured
+      );
+  }
+  const placeholder = ref(
+    sea,
+    sea.photos.findIndex((p) => 'color' in p)
+  );
+  for (const invalid of [
+    placeholder,
+    ref(members),
+    { ...detail, photoId: 'missing' },
+    { ...detail, albumId: 'missing' }
+  ]) {
+    assert.equal(changeFeature(origin, featured, admin, invalid, 'add'), featured);
+    assert.deepEqual(featuredSlides(origin, [invalid]), []);
+  }
+  assert.deepEqual(featuredSlides(origin, featured), featuredSlides(visibleAlbums(origin, false), featured));
+  assert.equal(featured.length, publicPhotos.length);
+});
+
+test('a pick identifies the photo within its album and reorders without losing another pick', () => {
+  const add = (picks, entry) => changeFeature(origin, picks, admin, entry, 'add');
+  const picks = add(add(add([], ref(sea)), ref(second)), detail);
+  assert.equal(picks.length, 3);
+  assert.equal(add(picks, detail), picks);
+  const move = (picks, entry, action) => changeFeature(origin, picks, admin, entry, action);
+  assert.equal(move(picks, ref(sea), 'up'), picks);
+  assert.equal(move(picks, detail, 'down'), picks);
+  const sorted = move(picks, detail, 'up');
+  assert.deepEqual(sorted, [ref(sea), detail, ref(second)]);
+  assert.deepEqual(move(sorted, detail, 'down'), picks);
+  assert.deepEqual(move(sorted, ref(sea), 'remove'), [detail, ref(second)]);
+  assert.deepEqual(
+    featuredSlides([{ ...sea, name: '更名', coverPhotoId: detail.photoId }], picks).map((s) => [
+      s.name,
+      s.count,
+      s.artwork
+    ]),
+    [
+      ['更名', sea.photos.length, sea.photos[0].url],
+      ['更名', sea.photos.length, sea.photos[1].url]
+    ]
+  );
+});
+
+test('only sample covers follow edits, with no duplicates or resurrection after narrowing access or removing the source', () => {
+  const sample = initialFeatures([sea]);
+  const next = [{ ...sea, coverPhotoId: detail.photoId }];
+  const manual = changeFeature(origin, [], admin, detail, 'add');
+  assert.deepEqual(retainFeatures(next, sample), [{ ...detail, followCover: true }]);
+  assert.deepEqual(retainFeatures(next, [...sample, ...manual]), manual);
+  assert.deepEqual(retainFeatures([sea], manual), manual);
+  for (const updated of [[], [{ ...sea, visibility: 'MEMBERS' }], [{ ...sea, photos: [sea.photos[0]] }]]) {
+    const retained = retainFeatures(updated, manual);
+    assert.deepEqual(retained, []);
+    assert.deepEqual(featuredSlides(updated, manual), []);
+    assert.deepEqual(retainFeatures([sea], retained), []);
+  }
 });

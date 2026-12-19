@@ -209,11 +209,7 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
     if (actions) actions.inert = false;
     if (removeWish) {
       onRemove(wish.id);
-      wishes.splice(wishes.indexOf(wish), 1);
-      observeLayout.unobserve(card);
-      card.remove();
-      updateControls();
-      if (actions) layoutPapers(papers, actions);
+      removeCard(wish, card);
       (papers.querySelector('[data-open]:enabled') ?? compose ?? board).focus();
       announce('已从预览移除心愿');
     } else {
@@ -455,6 +451,34 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
     announce('心愿单已贴上心愿板');
     return true;
   }
+  function removeCard(wish, card) {
+    wishes.splice(wishes.indexOf(wish), 1);
+    observeLayout.unobserve(card);
+    card.remove();
+    updateControls();
+    if (actions) layoutPapers(papers, actions);
+  }
+  function syncCards(next) {
+    for (const wish of [...wishes]) {
+      const updated = next.find((row) => row.id === wish.id);
+      const card = papers.querySelector('[data-wish="' + wish.id + '"]');
+      if (!card) continue;
+      if (!updated) {
+        // A notice or a nested profile can remove a paper on the underlying board.
+        if (selected === wish) {
+          selected = null;
+          detailLayer.hidden = true;
+          papers.inert = false;
+          if (actions) actions.inert = false;
+        }
+        removeCard(wish, card);
+        continue;
+      }
+      Object.assign(wish, updated);
+      if (!isProfile) card.querySelector('[data-note-author]').textContent = wish.author;
+      paintInterest(card, wish, wish.interested);
+    }
+  }
   return {
     openComposer,
     cancelComposer,
@@ -462,19 +486,9 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
     publishWish,
     changeViewer(next) {
       if (composePhase) finishComposer(shuffle);
-      for (const wish of wishes) {
-        const updated = next.find((row) => row.id === wish.id);
-        const card = papers.querySelector('[data-wish="' + wish.id + '"]');
-        if (!card || !updated) continue;
-        Object.assign(wish, updated);
-        if (!isProfile) card.querySelector('[data-note-author]').textContent = wish.author;
-        paintInterest(card, wish, wish.interested);
-      }
+      syncCards(next);
     },
-    setInterested(interested) {
-      if (selected)
-        paintInterest(papers.querySelector('[data-wish="' + selected.id + '"]'), selected, interested);
-    },
+    syncCards,
     dispose() {
       finishDrag(false);
       listeners.abort();
