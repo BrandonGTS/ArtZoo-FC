@@ -18,7 +18,6 @@ import type { PreviewCode } from '../account/preview-code';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';
 import { sendAdjustment, useEnrolledMember } from '../management/preview-invitations';
-import { useCheckin } from '../lotteries/checkin';
 import { bindingFor, type Bindings } from '../account/preview-binding';
 import { canManageContacts, type PreviewLogin } from '../contact/preview-contact';
 import { directorySamples, dailyWriters, memberDirectory } from '../members/directory';
@@ -649,7 +648,6 @@ function MessageList({
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const { logged, setLogged, viewer: person, settings, access } = usePreviewAccount();
-  const checkin = useCheckin();
   const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
@@ -720,21 +718,6 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
             >
               <MenuIcon name="profile" />
               {visiting ? '切回本人视角' : '个人主页'}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              aria-label="签到记录"
-              aria-haspopup="dialog"
-              onClick={() => {
-                close();
-                checkin.show();
-              }}
-            >
-              <MenuIcon name="calendar" />
-              签到记录
-              <small className={s.checkin}>{checkin.done ? '今日已签到' : '去签到'}</small>
             </button>
             <button
               type="button"

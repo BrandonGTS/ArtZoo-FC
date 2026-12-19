@@ -25,7 +25,7 @@ export function SignInCalendar({
   tickets: LotteryView[];
   close(): void;
 }) {
-  const { today, done, sign } = useCheckin();
+  const { today } = useCheckin();
   const [open, setOpen] = useState(true);
   const dismiss = () => setOpen(false);
   const current = today.slice(0, 7);
@@ -51,11 +51,7 @@ export function SignInCalendar({
       footer={
         <>
           <Button onClick={dismiss}>关闭</Button>
-          {month === current ? (
-            <Button type="primary" onClick={sign} disabled={done}>
-              {done ? '今日已签到' : '今日签到'}
-            </Button>
-          ) : (
+          {month !== current && (
             <Button type="primary" onClick={() => select(undefined)}>
               回到本月
             </Button>

@@ -205,6 +205,7 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
             已签到 <strong>{(mine.count ?? 0) + ' / ' + minDays}</strong> 天
           </div>
           <Stamps count={mine.count ?? 0} target={minDays} />
+          {example && <Button onClick={checkin.show}>签到记录</Button>}
         </div>
       )}
       {canJoin || monthly ? (
