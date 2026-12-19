@@ -172,10 +172,6 @@
   gap: 0.65rem;
   font-weight: 500;
 }
-.menu .checkin {
-  margin-inline-start: auto;
-  color: var(--body);
-}
 .menu button[aria-current='page'] {
   background: var(--shade);
 }
