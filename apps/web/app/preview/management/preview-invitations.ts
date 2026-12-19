@@ -75,21 +75,24 @@ export function sendAdjustment(id: string, settings: MemberSettings) {
 }
 
 export function useEnrolledMember(apply: (id: string, value: MemberSettings) => void) {
-  const [id, listen] = useState<string>();
+  // A disabled account must receive changes even while a different profile is logged in.
+  const [ids, remember] = useState<string[]>([]);
   const receive = useEffectEvent(apply);
   useEffect(() => {
-    if (!id) return;
-    const channel = new BroadcastChannel('astra-preview-member:' + id);
-    channel.onmessage = ({ data }) => {
-      if (
-        !['NONE', 'ADMIN'].includes(data?.role) ||
-        !['正式成员', '其他亲友'].includes(data.membership) ||
-        typeof data.disabled !== 'boolean'
-      )
-        return;
-      receive(id, { membership: data.membership, role: data.role, disabled: data.disabled });
-    };
-    return () => channel.close();
-  }, [id]);
-  return listen;
+    const channels = ids.map((id) => {
+      const channel = new BroadcastChannel('astra-preview-member:' + id);
+      channel.onmessage = ({ data }) => {
+        if (
+          !['NONE', 'ADMIN'].includes(data?.role) ||
+          !['正式成员', '其他亲友'].includes(data.membership) ||
+          typeof data.disabled !== 'boolean'
+        )
+          return;
+        receive(id, { membership: data.membership, role: data.role, disabled: data.disabled });
+      };
+      return channel;
+    });
+    return () => channels.forEach((channel) => channel.close());
+  }, [ids]);
+  return (id: string) => remember((current) => (current.includes(id) ? current : [...current, id]));
 }

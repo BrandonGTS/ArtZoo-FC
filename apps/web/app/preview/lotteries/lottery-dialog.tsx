@@ -190,6 +190,7 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
   const leave = controls.find((control) => control.action === 'leave');
   const monthly =
     example &&
+    row.state === 'OPEN' &&
     minDays &&
     mine.state === 'NONE' &&
     row.month === checkin.today.slice(0, 7) &&
