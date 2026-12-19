@@ -1,5 +1,6 @@
 'use client';
 
+import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import AuthorAvatar, { AuthorProfiles } from '../members/author-avatar';
@@ -735,9 +736,9 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
   const { dialog } = usePreviewIdentity();
   const identity = access.accountId;
   const posts = postsFor(state.posts, identity, community, memberId);
-  const [requestedPage, setPage] = useState(1);
-  const [query, setQuery] = useState('');
-  const [keyword, setKeyword] = useState('');
+  const [requestedPage, setPage] = useListState('requestedPage', 1, !memberId && !notice);
+  const [query, setQuery] = useListState('query', '', !memberId && !notice);
+  const [keyword, setKeyword] = useListState('keyword', '', !memberId && !notice);
   const [publishedCount, setPublishedCount] = useState(0);
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);

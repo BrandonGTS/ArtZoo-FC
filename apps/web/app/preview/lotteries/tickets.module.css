@@ -858,3 +858,19 @@
     font-size: 1rem;
   }
 }
+
+@media (width < 23rem) {
+  .pagination nav {
+    column-gap: 0.1875rem;
+  }
+}
+@media (pointer: coarse) {
+  .end button:not(.foil, .tear, .roster) {
+    position: relative;
+  }
+  .end button:not(.foil, .tear, .roster)::before {
+    content: '';
+    position: absolute;
+    inset: calc(50% - 1.375rem) 0;
+  }
+}

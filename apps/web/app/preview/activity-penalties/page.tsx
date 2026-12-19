@@ -1,5 +1,6 @@
 'use client';
 
+import { useListScroll, useListState } from '../list-history';
 import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
@@ -127,7 +128,7 @@ function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
 function PenaltyList() {
   const { reviews } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
-  const [category, select] = useState('全部');
+  const [category, select] = useListState('category', '全部');
   const [selected, view] = useState<RecordItem | 'rules' | 'attendance'>();
   const dismiss = useRef<() => void>(null);
   const { activities } = usePreviewActivityPlanning();
@@ -154,16 +155,12 @@ function PenaltyList() {
       open: () => view('attendance')
     });
   const scroll = useRef<HTMLDivElement>(null);
-  const positions = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = positions.current.get(category) ?? 0;
-  }, [category]);
+  useListScroll(scroll, category);
   useLayoutEffect(() => {
     if (selected) dismiss.current?.();
   }, [selected]);
   function filter(key: string) {
     dismiss.current?.();
-    positions.current.set(category, scroll.current?.scrollTop ?? 0);
     select(key);
   }
   function submit(item: RecordItem, reason: string) {

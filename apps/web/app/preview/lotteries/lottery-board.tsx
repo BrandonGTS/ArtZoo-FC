@@ -1,5 +1,7 @@
 'use client';
 
+import { closeLayer, openLayer, replaceListParam } from '../list-navigation';
+import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useSearchParams } from 'next/navigation';
 import { ConfigProvider } from 'antd';
@@ -20,6 +22,10 @@ import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
 import { localPage, participated } from './ticket-state';
 import styles from './tickets.module.css';
+
+function closeCreator() {
+  closeLayer('create');
+}
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
   return (
@@ -56,18 +62,17 @@ function Catalog() {
     ? actor.membership === 'MEMBER' || actor.adminRole !== 'NONE'
     : access.canCreateLottery;
 
-  function closeCreator() {
-    window.history.replaceState(null, '', '/preview/lotteries');
-  }
-  const [category, setCategory] = useState(params.get('category') === 'completed' ? 'completed' : 'ongoing');
-  const [query, setQuery] = useState('');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [category, setCategory] = useListState(
+    'category',
+    params.get('category') === 'completed' ? 'completed' : 'ongoing'
+  );
+  const [query, setQuery] = useListState('query', '');
+  const [search, setSearch] = useListState('search', '');
+  const [page, setPage] = useListState('page', 1);
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
   useEffect(() => {
     if (creating && !canCreate) closeCreator();
-    if (!loading && !creating && params.has('category'))
-      window.history.replaceState(null, '', '/preview/lotteries');
+    if (!loading && !creating && params.has('category')) replaceListParam('category', null);
   }, [loading, creating, canCreate, params]);
   const [pinned, setPinned] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
@@ -181,10 +186,7 @@ function Catalog() {
           placeholder="搜索抽奖"
         />
         {canCreate && (
-          <button
-            className={styles.create}
-            onClick={() => window.history.pushState(null, '', '/preview/lotteries?create=1')}
-          >
+          <button className={styles.create} onClick={() => openLayer('create', '1')}>
             ＋ 发起抽奖
           </button>
         )}
@@ -246,17 +248,19 @@ function Catalog() {
         </p>
       )}
       {current && !problem && (
-        <ListPagination
-          numbered
-          getScrollContainer={(nav) => nav.closest<HTMLElement>('[data-preview-page="lotteries"]')}
-          page={current.page}
-          totalPages={Math.ceil(current.total / current.pageSize)}
-          onPageChange={(next) => {
-            setPage(next);
-            setTarget(undefined);
-          }}
-          label="抽奖分页"
-        />
+        <div className={styles.pagination}>
+          <ListPagination
+            numbered
+            getScrollContainer={(nav) => nav.closest<HTMLElement>('[data-preview-page="lotteries"]')}
+            page={current.page}
+            totalPages={Math.ceil(current.total / current.pageSize)}
+            onPageChange={(next) => {
+              setPage(next);
+              setTarget(undefined);
+            }}
+            label="抽奖分页"
+          />
+        </div>
       )}
       {creating && canCreate && session && !error && (
         <div data-pause-page-wheel>
