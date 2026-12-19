@@ -472,3 +472,48 @@ ul.photos {
     gap: 0.65rem;
   }
 }
+
+.albumHero.writable {
+  --share-search-width: 27rem;
+}
+.albumHero .tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.75rem;
+}
+.tools > div {
+  flex: 1 1 13rem;
+  min-inline-size: 0;
+}
+.link {
+  inline-size: 100%;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+}
+.choices > div {
+  justify-self: start;
+}
+.description {
+  white-space: pre-wrap;
+  color: var(--ink);
+  margin-block: 0.6rem;
+}
+.description,
+.caption strong,
+.detailSummary {
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+@media (width < 37.5rem) {
+  .tools > button {
+    padding-inline: 0.7rem;
+  }
+}

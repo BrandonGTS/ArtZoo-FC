@@ -93,7 +93,17 @@ export default function MessageDialog() {
     const review = reviews.results.find((r) => r.id === active.id);
     return review && <ReviewDialog review={review} close={close} />;
   }
-  if (source === 'comment' || source === 'like') return <DailyPreviewFeed notice={{ source, close }} />;
+  if (source === 'comment' || source === 'like')
+    return (
+      <DailyPreviewFeed
+        key={active.id}
+        notice={{
+          postId: active.subjectId ?? 'coast',
+          replyId: active.subjectId ? active.replyId : source === 'comment' ? 'coast-comment' : undefined,
+          close
+        }}
+      />
+    );
   if (source === 'prize' || source === 'coins' || source === 'lottery')
     return (
       <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>

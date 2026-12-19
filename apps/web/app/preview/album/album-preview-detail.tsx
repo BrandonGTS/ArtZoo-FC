@@ -26,16 +26,20 @@ const AlbumUploadDashboard = dynamic(() => import('./album-upload-dashboard'), {
 
 export default function AlbumPreviewDetail({
   album,
+  activityTitle,
   back,
   onBack,
+  onEdit,
   onUpload,
   onSetCover,
   onRemovePhotos,
   onRemoveAlbum
 }: {
   album: PreviewAlbum;
+  activityTitle?: string;
   back: Ref<HTMLButtonElement>;
   onBack: () => void;
+  onEdit: () => void;
   onUpload: (files: File[]) => void;
   onSetCover: (id: string) => void;
   onRemovePhotos: (ids: ReadonlySet<string>) => void;
@@ -62,6 +66,7 @@ export default function AlbumPreviewDetail({
   const canDeleteSelection = selectedPhotos.length > 0 && (moderationCount === 0 || album.canModerate);
   const canSelectPhotos = album.photos.some((photo) => photo.canDelete || album.canModerate);
   const menu: OperationMenuItem[] = [];
+  if (album.canEdit) menu.push({ key: 'edit', label: '编辑相册' });
   if (canSelectPhotos) menu.push({ key: 'bulk', label: '批量操作', disabled: bulk });
   if (album.canDelete) menu.push({ key: 'delete', label: '删除', danger: true });
   if (album.canModerate) menu.push({ key: 'moderate', label: '违规删除', danger: true });
@@ -115,7 +120,8 @@ export default function AlbumPreviewDetail({
                 icon={<PreviewOperationIcon />}
                 compositeKeyboard
                 onAction={(action) => {
-                  if (action === 'bulk') setBulk(true);
+                  if (action === 'edit') onEdit();
+                  else if (action === 'bulk') setBulk(true);
                   else requestRemoval({ target: 'album', moderate: action === 'moderate' });
                 }}
               />
@@ -126,7 +132,9 @@ export default function AlbumPreviewDetail({
           <span>{album.creator}</span>
           <span>{album.date}创建</span>
           <span>{album.photos.length} 张照片</span>
+          {activityTitle && <span>关联活动 · {activityTitle}</span>}
         </p>
+        {album.description && <p className={styles.description}>{album.description}</p>}
         <dl className={styles.permissions}>
           <div>
             <dt>可见范围</dt>

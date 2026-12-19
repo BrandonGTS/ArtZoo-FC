@@ -75,7 +75,7 @@ test('public albums are explicitly visible and have no guest upload or photo con
     all.filter((album) => album.visibility === 'PUBLIC')
   );
   for (const album of visible) {
-    const view = albumForViewer(album, 'anonymous', visitor, true);
+    const view = albumForViewer(album, visitor, true);
     assert.equal(view.canUpload || view.canSetCover || view.canDelete || view.canModerate, false);
     assert.equal(
       view.photos.some((photo) => photo.canDelete),
@@ -87,18 +87,18 @@ test('public albums are explicitly visible and have no guest upload or photo con
 test('album creator, uploader, moderator and active registration have different rights', () => {
   const albums = createPreviewAlbums();
   const restricted = albums.find((album) => album.creatorId === 'owner' && album.uploadMode === 'creator');
-  assert.equal(albumForViewer(restricted, 'owner', member, false).canSetCover, true);
+  assert.equal(albumForViewer(restricted, member, false).canSetCover, true);
   const moderator = previewAccess('friend', '其他亲友', 'ADMIN');
-  const other = albumForViewer(restricted, 'friend', moderator, true);
+  const other = albumForViewer(restricted, moderator, true);
   assert.equal(other.canModerate, true);
   assert.equal(other.canUpload || other.canSetCover || other.canDelete, false);
   const linked = albums.find((album) => album.activityId);
-  assert.equal(albumForViewer(linked, 'friend', moderator, false).canUpload, false);
-  assert.equal(albumForViewer(linked, 'friend', friend, true).canUpload, true);
+  assert.equal(albumForViewer(linked, moderator, false).canUpload, false);
+  assert.equal(albumForViewer(linked, friend, true).canUpload, true);
   const shared = albums.find((album) => album.uploadMode === 'community');
   shared.photos[0].uploader = 'friend';
-  assert.equal(albumForViewer(shared, 'friend', friend, false).photos[0].canDelete, true);
-  assert.equal(albumForViewer(shared, 'owner', member, false).photos[0].canDelete, false);
+  assert.equal(albumForViewer(shared, friend, false).photos[0].canDelete, true);
+  assert.equal(albumForViewer(shared, member, false).photos[0].canDelete, false);
 });
 
 test('a guest sees public lottery results without personal progress, pending reveals, or prize ownership', () => {

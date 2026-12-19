@@ -5,37 +5,49 @@ import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
 import { artzooTheme } from '../../../components/providers';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { usePersonalActivities } from '../activities/preview-activity-registrations';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
+import { NewButton } from '../management/controls';
 import PreviewHeader from '../preview-header';
 import { usePreviewAccount } from '../profile/preview-account';
-import { usePreviewIdentity } from '../profile/preview-identity';
-import { usePersonalActivities } from '../activities/preview-activity-registrations';
+import AlbumEditor from './album-editor';
 import { usePreviewAlbums } from './preview-albums';
-import { categories, albumForViewer } from './album-preview-data';
+import { categories, albumActivity, albumForViewer, appendPhotos } from './album-preview-data';
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
+
+function updateAlbumLink(name?: string) {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('album')) return;
+  if (name) url.searchParams.set('album', name);
+  else url.searchParams.delete('album');
+  window.history.replaceState(null, '', url);
+}
 
 export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: string }) {
   const [category, setCategory] = useState('全部');
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
-  const { albums, setAlbums, uploads, releaseUploads } = usePreviewAlbums();
-  const { viewer } = usePreviewIdentity();
-  const { access } = usePreviewAccount();
-  const activities = usePersonalActivities();
-  const [albumName, setAlbumName] = useState<string | null>(initialAlbum ?? null);
+  const { albums, setAlbums, media } = usePreviewAlbums();
+  const { access, names } = usePreviewAccount();
+  const { notify, contextHolder } = useFeedbackMessage();
+  const [editing, edit] = useState<string>();
+  if (editing && editing !== access.accountId) edit(undefined);
+  const [albumId, setAlbumId] = useState<string | null>(
+    () => albums.find((item) => item.name === initialAlbum)?.id ?? null
+  );
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
   const catalogScroll = useRef(0);
-  const selected = albums.find((item) => item.name === albumName);
-  if (albumName && !selected) setAlbumName(null);
-  const registered =
-    !!selected?.activityId &&
-    activities.some((item) => item.activity.id === selected.activityId && item.registration);
-  const album = selected && albumForViewer(selected, viewer, access, registered);
+  const selected = albums.find((item) => item.id === albumId);
+  if (albumId && !selected) setAlbumId(null);
+  const activities = usePersonalActivities(selected?.activityId);
+  const { activityTitle, registered } = albumActivity(activities, selected?.activityId);
+  const album = selected && albumForViewer(selected, access, registered);
   const showFeaturedAlbum = category === '全部' && appliedQuery === '';
   const matches = albums.filter(
     (item) => (category === '全部' || item.category === category) && item.name.includes(appliedQuery)
@@ -44,17 +56,49 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
   useLayoutEffect(() => {
     if (!opener.current) return;
     const screen = root.current?.closest('[data-preview-page]');
-    screen?.scrollTo({ top: albumName ? 0 : catalogScroll.current });
+    screen?.scrollTo({ top: albumId ? 0 : catalogScroll.current });
     const catalogTarget = opener.current.isConnected ? opener.current : catalogTitle.current;
-    (albumName ? back.current : catalogTarget)?.focus({ preventScroll: true });
-  }, [albumName]);
+    (albumId ? back.current : catalogTarget)?.focus({ preventScroll: true });
+  }, [albumId]);
 
   return (
     <div ref={root} className={daily.daily}>
+      {contextHolder}
+      {editing === access.accountId && access.signed && (
+        <AlbumEditor
+          album={selected}
+          activities={activities.map(({ activity }) => activity)}
+          close={() => edit(undefined)}
+          done={(next) => {
+            if (selected) {
+              setAlbums((current) => current.map((item) => (item.id === next.id ? next : item)));
+              updateAlbumLink(next.name);
+            } else {
+              setAlbums((current) => [next, ...current]);
+              setCategory('全部');
+              setQuery('');
+              setAppliedQuery('');
+              catalogScroll.current = 0;
+              setAlbumId(next.id);
+            }
+            edit(undefined);
+            notify('success', selected ? '相册已更新' : '相册已创建');
+          }}
+        />
+      )}
       <div hidden={album !== undefined}>
         <ConfigProvider theme={artzooTheme}>
           <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
-            <div className={home.hero + ' ' + daily.hero + ' ' + styles.albumHero}>
+            <div
+              className={
+                home.hero +
+                ' ' +
+                daily.hero +
+                ' ' +
+                styles.albumHero +
+                (access.signed ? ' ' + styles.writable : '')
+              }
+            >
               {!album && (
                 <h1 ref={catalogTitle} tabIndex={-1} className={home.visuallyHidden}>
                   公会相册
@@ -73,7 +117,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                 />
               </div>
               <search
-                className={daily.shareSearch}
+                className={daily.shareSearch + ' ' + styles.tools}
                 aria-label="相册"
                 onKeyDownCapture={(event) => {
                   if (event.key === 'Enter' && event.nativeEvent.keyCode === 229) event.stopPropagation();
@@ -91,6 +135,19 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                   searchLabel="搜索相册"
                   placeholder="搜索相册"
                 />
+                {access.signed && (
+                  <NewButton
+                    onClick={() => {
+                      opener.current =
+                        root.current?.querySelector<HTMLButtonElement>(
+                          'search button[aria-haspopup="dialog"]'
+                        ) ?? null;
+                      edit(access.accountId);
+                    }}
+                  >
+                    创建相册
+                  </NewButton>
+                )}
               </search>
             </div>
           </PreviewHeader>
@@ -100,7 +157,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
             {matches.map((item, index) => {
               const cover = item.photos.find((photo) => photo.id === item.coverPhotoId);
               return (
-                <li key={item.name} className={showFeaturedAlbum && index === 0 ? styles.feature : undefined}>
+                <li key={item.id} className={showFeaturedAlbum && index === 0 ? styles.feature : undefined}>
                   <button
                     type="button"
                     className={styles.albumCard}
@@ -108,7 +165,7 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
                     onClick={(event) => {
                       opener.current = event.currentTarget;
                       catalogScroll.current = root.current?.closest('[data-preview-page]')?.scrollTop ?? 0;
-                      setAlbumName(item.name);
+                      setAlbumId(item.id);
                     }}
                   >
                     <span
@@ -146,39 +203,40 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
       {album ? (
         <ConfigProvider theme={artzooTheme}>
           <AlbumPreviewDetail
-            key={viewer + String(access.admin)}
-            album={album}
+            key={album.id + access.accountId + String(access.admin)}
+            activityTitle={activityTitle}
+            album={{
+              ...album,
+              creator: album.creatorId ? (names[album.creatorId] ?? album.creator) : album.creator
+            }}
+            onEdit={() => edit(access.accountId)}
             back={back}
             onBack={() => {
-              setAlbumName(null);
-              if (initialAlbum) window.history.replaceState(null, '', '/preview/album');
+              setAlbumId(null);
+              updateAlbumLink();
             }}
             onUpload={(files) => {
               if (!album.canUpload) return;
-              const photos = files.map((file) => {
-                const url = URL.createObjectURL(file);
-                uploads.current.add(url);
-                return { id: url, url, name: file.name, uploader: viewer };
-              });
+              const photos = files.map(media.create);
               setAlbums((current) =>
                 current.map((item) =>
-                  item.name === album.name ? { ...item, photos: [...item.photos, ...photos] } : item
+                  item.id === album.id ? appendPhotos(item, photos, access, registered) : item
                 )
               );
             }}
             onSetCover={(coverPhotoId) =>
               album.canSetCover &&
               setAlbums((current) =>
-                current.map((item) => (item.name === album.name ? { ...item, coverPhotoId } : item))
+                current.map((item) => (item.id === album.id ? { ...item, coverPhotoId } : item))
               )
             }
             onRemovePhotos={(ids) => {
               if (!album.canModerate && album.photos.some((photo) => ids.has(photo.id) && !photo.canDelete))
                 return;
-              releaseUploads(album.photos.filter((photo) => ids.has(photo.id)));
+              media.release(album.photos.filter((photo) => ids.has(photo.id)));
               setAlbums((current) =>
                 current.map((item) =>
-                  item.name === album.name
+                  item.id === album.id
                     ? {
                         ...item,
                         photos: item.photos.filter((photo) => !ids.has(photo.id)),
@@ -191,9 +249,10 @@ export default function AlbumPreviewContent({ initialAlbum }: { initialAlbum?: s
             }}
             onRemoveAlbum={() => {
               if (!album.canDelete && !album.canModerate) return;
-              releaseUploads(album.photos);
-              setAlbums((current) => current.filter((item) => item.name !== album.name));
-              setAlbumName(null);
+              media.release(album.photos);
+              setAlbums((current) => current.filter((item) => item.id !== album.id));
+              setAlbumId(null);
+              updateAlbumLink();
             }}
           />
         </ConfigProvider>

@@ -34,6 +34,7 @@ export type Notice = {
     | 'activity'
     | 'lottery';
   subjectId?: string;
+  replyId?: string;
   processed?: boolean;
   sticker?: Greeting;
   answer?: string;
@@ -41,13 +42,20 @@ export type Notice = {
   markRead?(): void;
 };
 
-// Store the event text once. Opening it resolves the current activity or ticket by id.
+// Opening the event resolves the current post, activity or ticket by id.
 export type Delivery = Pick<Notice, 'name' | 'text' | 'summary' | 'picture' | 'avatar'> & {
   id: string;
   to: string;
   createdAt: number;
   subjectId: string;
-} & ({ target: 'activity'; type: '我的招募' | '我的报名' } | { target: 'lottery'; type: '抽奖' });
+} & (
+    | { target: 'activity'; type: '我的招募' | '我的报名' }
+    | { target: 'lottery'; type: '抽奖' }
+    | { target: 'comment'; type: '评论'; replyId?: string }
+    | { target: 'like'; type: '点赞收藏'; replyId?: string }
+  );
+
+const deliveryIcons = { activity: 'calendar', lottery: 'ticket', comment: 'reply', like: 'heart' } as const;
 
 export function deliveredNotices(entries: Delivery[], accountId: string, now: number): Notice[] {
   if (accountId === 'anonymous') return [];
@@ -57,7 +65,7 @@ export function deliveredNotices(entries: Delivery[], accountId: string, now: nu
           {
             ...item,
             ...noticeTimestamp(item.createdAt, now),
-            icon: item.target === 'activity' ? 'calendar' : 'ticket',
+            icon: deliveryIcons[item.target],
             fresh: true
           }
         ]

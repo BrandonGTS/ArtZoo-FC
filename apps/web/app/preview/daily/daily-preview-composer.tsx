@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
 import styles from './daily-preview.module.css';
@@ -14,7 +15,8 @@ export default function DailyPreviewComposer({
   onPublish(submission: DailyPreviewSubmission): void;
   variant?: 'share' | 'reply';
 }) {
-  const { logged, viewer, loginFor } = usePreviewIdentity();
+  const { logged, loginFor } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
   const nextDraft = useRef(0);
@@ -138,7 +140,7 @@ export default function DailyPreviewComposer({
         <div className={styles.publisherPanelContent}>
           {logged && draft !== null && (
             <DailyPreviewEditor
-              key={viewer + draft}
+              key={access.accountId + ':' + draft}
               active={active && expanded}
               variant={variant}
               onCancel={discardAndClose}
