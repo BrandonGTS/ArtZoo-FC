@@ -10,6 +10,7 @@ import { previewAccess } from '../../apps/web/app/preview/profile/preview-access
 import { memberRoster, searchMembers, updateMember } from '../../apps/web/app/preview/management/members.ts';
 import {
   announcementError,
+  createInviteDesk,
   initialAnnouncements,
   initialInvites,
   invitationStatus,
@@ -110,7 +111,45 @@ test('invites validate Beijing wall time and access at creation and retain copya
     list.map((i) => invitationStatus(i, now)),
     ['可使用', '可使用', '已使用', '已过期']
   );
-  for (const i of [...list, invite]) assert.equal(invitationUrl(i), 'https://artzoo.example/invite/' + i.id);
+  const links = createInviteDesk([...list, invite], []).snapshot();
+  assert.equal(new Set(links.map((i) => i.token)).size, links.length);
+  for (const i of links)
+    assert.equal(
+      invitationUrl(i, 'http://localhost:3100'),
+      'http://localhost:3100/preview/home?invite=' + i.token
+    );
+});
+
+test('only a successful registration consumes a live invitation in the issuing preview', () => {
+  const list = initialInvites(now);
+  const desk = createInviteDesk(list, [actor]);
+  const [single, multi, used, expired] = desk.snapshot();
+  const applicant = { name: '新来的朋友', location: actor.location, phoneKey: 'a'.repeat(64) };
+  const second = { ...applicant, phoneKey: 'b'.repeat(64) };
+  assert.equal(createInviteDesk(list, []).request(single.token, now).status, '无效');
+  assert.equal(desk.request(expired.token, now, applicant).status, '已过期');
+  assert.equal(desk.request(used.token, now).status, '已使用');
+  assert.equal(desk.request(single.token, single.expiresAt, applicant).status, '已过期');
+  assert.equal(desk.request(single.token, now, { ...applicant, location: [] }).status, '无效');
+  assert.equal(desk.request(single.token, now, { ...applicant, name: actor.name }).status, '昵称重复');
+  assert.deepEqual(desk.request(single.token, now), { status: '可使用', membership: '正式成员' });
+  assert.equal(desk.snapshot()[0].uses, 0);
+  const result = desk.request(single.token, now, applicant);
+  assert.equal(result.member.membership, '正式成员');
+  assert.equal(desk.snapshot()[0].usedAt, now);
+  assert.equal(desk.request(single.token, now, second).status, '已使用');
+  assert.equal(desk.snapshot()[0].uses, 1);
+  assert.equal(desk.request(multi.token, now, applicant).status, '手机号重复');
+  assert.equal(desk.request(multi.token, now, second).status, '昵称重复');
+  assert.equal(desk.request(multi.token, now, { ...second, name: '新旅人' }).member.membership, '其他亲友');
+  assert.equal(
+    desk.request(multi.token, now, { ...second, name: '第三位', phoneKey: 'c'.repeat(64) }).status,
+    '已注册'
+  );
+  assert.equal(desk.snapshot()[1].uses, multi.uses + 2);
+  assert.equal(desk.request(multi.token, now).status, '可使用');
+  assert.equal(desk.members().length, 3);
+  assert.ok(desk.members().every((member) => !('phoneKey' in member) && !('role' in member)));
 });
 
 test('a single current announcement can be replaced, stopped and restored without deleting history', () => {

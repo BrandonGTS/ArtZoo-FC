@@ -1,4 +1,4 @@
-import { fromBeijingPicker } from '@artzoo/domain';
+import { fromBeijingPicker, validateGameNickname, validateGameServer } from '@artzoo/domain';
 
 export const day = 86400000;
 type Publication = { id: string; author: string; createdAt: number };
@@ -119,4 +119,71 @@ export function makeInvite(draft: InviteDraft, superAdmin: boolean, info: Public
   return { ...info, membership: draft.membership, mode: draft.mode, expiresAt, uses: 0 };
 }
 
-export const invitationUrl = (item: Invite) => 'https://artzoo.example/invite/' + item.id;
+export type Invitation = Invite & { token: string };
+export const invitationUrl = (item: Invitation, origin: string) =>
+  new URL('/preview/home?invite=' + encodeURIComponent(item.token), origin).href;
+
+export type Applicant = { name: string; location: string[]; phoneKey: string };
+export type JoinedMember = Omit<Applicant, 'phoneKey'> & { id: string; membership: string };
+export type InviteResult =
+  | { status: '可使用'; membership: string }
+  | { status: '已注册'; member: JoinedMember }
+  | { status: '已使用' | '已过期' | '无效' | '手机号重复' | '昵称重复' };
+
+const randomKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+// All tabs redeem against the same in-memory list in the issuing preview. A lookup
+// never consumes an invitation. Commit before replying so two tabs cannot both win.
+export function createInviteDesk(items: Invite[], existing: Pick<JoinedMember, 'name' | 'location'>[]) {
+  const scope = randomKey();
+  const issue = (item: Invite): Invitation => ({ ...item, token: scope + '.' + randomKey() });
+  const phones = new Set<string>();
+  let links = items.map(issue);
+  let members: JoinedMember[] = [];
+  const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listen) => listen());
+  return {
+    snapshot: () => links,
+    members: () => members,
+    subscribe(listen: () => void) {
+      listeners.add(listen);
+      return () => {
+        listeners.delete(listen);
+      };
+    },
+    add(item: Invite) {
+      const link = issue(item);
+      links = [link, ...links];
+      notify();
+      return link;
+    },
+    request(token: string, now: number, applicant?: Applicant): InviteResult {
+      const link = links.find((item) => item.token === token);
+      if (!link) return { status: '无效' };
+      const status = invitationStatus(link, now);
+      if (status !== '可使用') return { status };
+      const { membership } = link;
+      if (!applicant) return { status, membership };
+      const { phoneKey, location } = applicant;
+      if (!/^[a-f0-9]{64}$/.test(phoneKey) || !Array.isArray(location)) return { status: '无效' };
+      if (phones.has(phoneKey)) return { status: '手机号重复' };
+      let name: string;
+      try {
+        name = validateGameNickname(applicant.name);
+        validateGameServer(location[0], location[1]);
+      } catch {
+        return { status: '无效' };
+      }
+      if ([...existing, ...members].some((p) => p.name === name && p.location[1] === location[1]))
+        return { status: '昵称重复' };
+      const member = { id: crypto.randomUUID(), membership, name, location: location.slice(0, 2) };
+      phones.add(phoneKey);
+      members = [...members, member];
+      const usedAt = link.mode === '单次使用' ? now : undefined;
+      links = links.map((i) => (i === link ? { ...link, usedAt, uses: link.uses + 1 } : i));
+      notify();
+      return { status: '已注册', member };
+    }
+  };
+}

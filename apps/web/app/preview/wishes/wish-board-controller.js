@@ -420,11 +420,11 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
       angle: paperAngle(wishes.length),
       surface: editor.dataset.surface
     };
+    if (!onPublish(wish)) return false;
     composePhase = 'posting';
     editorAnimation?.cancel();
     editorAnimation = null;
     editor.inert = true;
-    onPublish(wish);
     wishes.unshift(wish);
     const layer = Number(papers.style.getPropertyValue('--wb-front-layer')) + 1;
     const card = createCard(wish, layer);

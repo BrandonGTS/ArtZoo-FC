@@ -1,55 +1,73 @@
 'use client';
 
 import { usePreviewAccount } from '../profile/preview-account';
-import { useViewerState } from '../profile/preview-identity';
+import { Deliveries } from '../messages/received';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import {
   activityLifecycleExamples,
   ownsActivity,
   previewActivities,
-  type PreviewActivity
+  type PreviewActivity,
+  type PreviewRegistration
 } from './activities-preview-data';
 import type { PreviewActivityTemplate } from './preview-activity-draft';
+import { book, rosterFor, saveSchedule, type ActivitySession, type Booking } from './activity-session';
 
-const ActivityPlanning = createContext<{
-  gameRestricted: boolean;
-  activities: readonly PreviewActivity[];
-  saveActivities(items: readonly PreviewActivity[]): void;
-  template: PreviewActivityTemplate | undefined;
-  saveTemplate(template: PreviewActivityTemplate): void;
-} | null>(null);
+function usePlanning() {
+  const { access, viewer, names, reviews } = usePreviewAccount();
+  const id = access.accountId;
+  const gameRestricted = reviews.standing.restricted;
+  const host = access.canHost ? id : null;
+  const [state, update] = useState<ActivitySession>(() => ({
+    activities: [...previewActivities, ...activityLifecycleExamples],
+    roster: {},
+    receipts: []
+  }));
+  const activities = state.activities.map((item) => ({ ...item, owned: ownsActivity(item, host) }));
+  const [templates, remember] = useState<Record<string, PreviewActivityTemplate>>({});
+  function change(activity: PreviewActivity, event: Booking) {
+    const at = Date.now();
+    const person = { id, name: viewer.name, restricted: gameRestricted };
+    update((current) => book(current, activity.id, person, event, at));
+  }
+  return {
+    id,
+    receipts: state.receipts,
+    plan: {
+      activities,
+      gameRestricted,
+      template: host ? templates[host] : undefined,
+      saveTemplate(value: PreviewActivityTemplate) {
+        if (host) remember((old) => ({ ...old, [host]: value }));
+      },
+      saveActivities(items: readonly PreviewActivity[]) {
+        const now = Date.now();
+        update((current) => saveSchedule(current, items, host, gameRestricted, now));
+      },
+      registrations: {
+        records: state.roster[id] ?? {},
+        gameRestricted,
+        roster: (activity: PreviewActivity) => rosterFor(state.roster, activity, id, names),
+        register: (activity: PreviewActivity, selection: PreviewRegistration) =>
+          change(activity, { action: 'register', selection }),
+        move: (activity: PreviewActivity, from: PreviewRegistration, selection: PreviewRegistration) =>
+          change(activity, { action: 'move', from, selection }),
+        withdraw: (activity: PreviewActivity, selection: PreviewRegistration) =>
+          change(activity, { action: 'withdraw', selection })
+      }
+    }
+  };
+}
+
+const ActivityPlanning = createContext<ReturnType<typeof usePlanning>['plan'] | null>(null);
 
 export function PreviewActivityPlanningProvider({ children }: { children: ReactNode }) {
-  const { access, viewer, reviews } = usePreviewAccount();
-  const gameRestricted = reviews.standing.restricted;
-  const host = access.canHost ? (viewer.accountId ?? access.viewer) : null;
-  const [all, setActivities] = useState<readonly PreviewActivity[]>(() => [
-    ...previewActivities,
-    ...activityLifecycleExamples
-  ]);
-  const activities = all.map((item) => ({ ...item, owned: ownsActivity(item, host) }));
-  const [template, saveTemplate] = useViewerState<PreviewActivityTemplate | undefined>(() => undefined);
+  const { id, receipts, plan } = usePlanning();
   return (
-    <ActivityPlanning.Provider
-      value={{
-        activities,
-        gameRestricted,
-        template: host ? template : undefined,
-        saveTemplate: (value) => host && saveTemplate(value),
-        saveActivities: (items) =>
-          host &&
-          setActivities((current) => {
-            const byId = new Map(current.map((activity) => [activity.id, activity]));
-            for (const item of items) {
-              const prior = byId.get(item.id);
-              if (!prior && item.scene === 'GAME' && gameRestricted) continue;
-              if (!prior || ownsActivity(prior, host)) byId.set(item.id, { ...item, creatorId: host });
-            }
-            return Array.from(byId.values());
-          })
-      }}
-    >
-      {children}
+    <ActivityPlanning.Provider value={plan}>
+      <Deliveries items={receipts} accountId={id}>
+        {children}
+      </Deliveries>
     </ActivityPlanning.Provider>
   );
 }

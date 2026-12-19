@@ -21,6 +21,8 @@ import icons from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import { displayPrizeImage } from './sample-tickets';
 import { Stamps } from './ticket';
+import { useCheckin } from './checkin';
+import { useSealedTicket } from './preview-tickets';
 import type { LotteryAction } from './ticket-state';
 import ticket from './tickets.module.css';
 import styles from './lottery-dialog.module.css';
@@ -167,6 +169,7 @@ type EntryProps = {
 
 function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
   const { mine, minDays } = row;
+  const checkin = useCheckin();
   const { access } = usePreviewAccount();
   const { loginFor } = usePreviewIdentity();
   if (example && !access.canEnterLottery(row.audience)) {
@@ -185,7 +188,12 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
   const controls = lotteryControls(row, now);
   const canJoin = controls.some((control) => control.action === 'join');
   const leave = controls.find((control) => control.action === 'leave');
-  const simulate = example && minDays && mine.state === 'NONE';
+  const monthly =
+    example &&
+    minDays &&
+    mine.state === 'NONE' &&
+    row.month === checkin.today.slice(0, 7) &&
+    now < Date.parse(row.drawAt);
   const active = mine.state === 'ACTIVE' && mine.eligible;
   return (
     <>
@@ -198,9 +206,13 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
           <Stamps count={mine.count ?? 0} target={minDays} />
         </div>
       )}
-      {canJoin || simulate ? (
-        <button disabled={busy} className={activity.register} onClick={act}>
-          {simulate ? '模拟签到' : '撕票参加'}
+      {canJoin || monthly ? (
+        <button
+          disabled={busy || !!(monthly && checkin.done)}
+          className={activity.register}
+          onClick={monthly ? checkin.sign : act}
+        >
+          {monthly ? (checkin.done ? '今日已签到' : '点击签到') : '撕票参加'}
         </button>
       ) : (
         <>
@@ -311,8 +323,17 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
 type Confirmation = 'leave' | 'cancel' | 'moderate';
 
 export default function LotteryDialog(props: Props) {
+  const sealed = useSealedTicket(props.example);
   if (props.example)
-    return <Dialog {...props} row={props.example} now={Date.parse(props.example.serverNow)} />;
+    return (
+      <Dialog
+        key={String(sealed)}
+        {...props}
+        view={sealed ? 'sealed' : props.view}
+        row={props.example}
+        now={Date.parse(props.example.serverNow)}
+      />
+    );
   return <MemberDialog {...props} />;
 }
 
@@ -339,9 +360,9 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
   const { session } = useAuthSession();
   const { access } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
-  const [request, ask] = useState<{ by: typeof access.viewer; action: Confirmation }>();
+  const [request, ask] = useState<{ by: string; action: Confirmation }>();
   const confirm = request?.action;
-  const setConfirm = (action?: Confirmation) => ask(action && { by: access.viewer, action });
+  const setConfirm = (action?: Confirmation) => ask(action && { by: access.accountId, action });
   const [target, setTarget] = useState<number>();
   const [locked, setLocked] = useState(false);
   const [reason, setReason] = useState('');
@@ -356,7 +377,7 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
   ];
   const allowed =
     confirm === 'leave' ? row.mine.state === 'ACTIVE' : items.some((item) => item.key === confirm);
-  if (request && example && (request.by !== access.viewer || !allowed)) back();
+  if (request && example && (request.by !== access.accountId || !allowed)) back();
   const secondary = !!confirm || target !== undefined || !!dialog;
   const disabled = busy || locked;
   const leaving = confirm === 'leave';
@@ -368,10 +389,7 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
   };
   async function act(action: LotteryAction) {
     if (disabled) return;
-    if (await change(action)) {
-      if (action === 'join' && example?.minDays && (row.mine.count ?? 0) + 1 < example.minDays) return;
-      close();
-    }
+    if (await change(action)) close();
   }
   function back() {
     setReason('');

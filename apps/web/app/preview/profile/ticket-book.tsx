@@ -259,7 +259,7 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
 
 export default function TicketBook({ visitor, empty }: { visitor: boolean; empty?: string }) {
   const { profile } = usePreviewIdentity();
-  const { shown, setShown } = usePreviewAccount();
+  const { shown, setShown, person } = usePreviewAccount();
   const [editing, edit] = useState(false);
   const wins = useRevealedSampleWins();
   const collection: Keepsake[] =
@@ -275,9 +275,9 @@ export default function TicketBook({ visitor, empty }: { visitor: boolean; empty
             stamps: row.minDays ?? undefined,
             imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
           })),
-          ...archive
+          ...(person.accountId ? [] : archive)
         ];
-  const visible = (shown ?? (empty === '1' ? [] : featured[profile]))
+  const visible = (shown ?? (empty === '1' || person.accountId ? [] : featured[profile]))
     .flatMap((id) => collection.filter((item) => item.id === id))
     .slice(0, slots.length);
   const close = () => edit(false);

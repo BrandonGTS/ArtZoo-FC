@@ -1,4 +1,5 @@
 import { usePreviewIdentity } from '../profile/preview-identity';
+import { useCheckin } from './checkin';
 import { displayPrizeImage } from './sample-tickets';
 import { useState, type ReactNode } from 'react';
 import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
@@ -88,6 +89,7 @@ export function TicketFace({
 export default function Ticket(props: Props) {
   const { row, owner, busy, join, open, drawn, revealed, reveal, focus, compact } = props;
   const { logged, loginFor } = usePreviewIdentity();
+  const checkin = useCheckin();
   const { mine, state, minDays } = row;
   const visitor = !owner && !logged;
   const limited = !owner && !inAudience(row);
@@ -101,11 +103,13 @@ export default function Ticket(props: Props) {
   const control = lotteryControls(row, now)[0]!;
   const waiting = state === 'OPEN' && now >= Date.parse(row.drawAt);
   const joined = active && mine.eligible && state === 'OPEN' && !waiting;
-  const simulate = !owner && !!minDays && mine.state === 'NONE';
+  const monthly = !owner && !!minDays && mine.state === 'NONE' && !waiting && state === 'OPEN';
+  const current = checkin.today.slice(0, 7) === row.month;
   const date = toBeijingParts(row.drawAt);
   const { time } = formatPreviewDateTime(row.drawAt);
   const day = date.month + '.' + String(date.day).padStart(2, '0');
-  const label = simulate ? '模拟签到' : busy ? '报名中…' : '撕票参加';
+  const checkinLabel = !current ? '签到记录' : checkin.done ? '今日已签到' : '点击签到';
+  const label = monthly ? checkinLabel : busy ? '报名中…' : '撕票参加';
   const progress = minDays && `${mine.count ?? 0} / ${minDays}`;
   const status = progress && state === 'OPEN' && !waiting ? progress + ' · ' + control.label : control.label;
   const tearing = joined && !initiallyActive;
@@ -205,8 +209,12 @@ export default function Ticket(props: Props) {
                 </>
               ) : props.checkin && !waiting && mine.state === 'NONE' && inAudience(row) ? (
                 props.checkin
-              ) : control.action === 'join' || simulate ? (
-                <button className={styles.tear} onClick={join} disabled={busy}>
+              ) : control.action === 'join' || monthly ? (
+                <button
+                  className={styles.tear}
+                  onClick={monthly ? (current && !checkin.done ? checkin.sign : checkin.show) : join}
+                  disabled={busy}
+                >
                   {progress && <strong>{progress}</strong>}
                   {label}
                 </button>

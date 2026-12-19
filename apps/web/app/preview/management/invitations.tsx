@@ -6,14 +6,21 @@ import { formatPreviewDateTime } from '../preview-format';
 import MenuIcon from '../profile/menu-icon';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Choices, Dialog, NewButton, Records, SectionIcon, Tag, usePanel } from './controls';
-import { day, invitationStatus, invitationUrl, inviteExpiry, type Invite, type InviteDraft } from './desk';
+import {
+  day,
+  invitationStatus,
+  invitationUrl,
+  inviteExpiry,
+  type Invitation,
+  type InviteDraft
+} from './desk';
 import p from '../activity-penalties/penalties.module.css';
 import s from './management.module.css';
 
 export const membershipHint = (membership: string) =>
   membership === '正式成员' ? '可报名和发起活动，也可以发布心愿。' : '可报名和互动，不能发起活动或发布心愿。';
 
-function Create({ now, close, created }: { now: number; close(): void; created(invite: Invite): void }) {
+function Create({ now, close, created }: { now: number; close(): void; created(invite: Invitation): void }) {
   const { management } = usePreviewAccount();
   const [draft, change] = useState<InviteDraft>({ membership: '其他亲友', mode: '单次使用', expires: '' });
   const [quick, select] = useState<number>();
@@ -110,7 +117,8 @@ function Create({ now, close, created }: { now: number; close(): void; created(i
   );
 }
 
-type Selection = 'create' | { item: Invite; created?: boolean; manual?: boolean; copied?: boolean };
+type Selection = 'create' | { item: Invitation; created?: boolean; manual?: boolean; copied?: boolean };
+const link = (item: Invitation) => invitationUrl(item, window.location.origin);
 
 export default function Invitations({ tabs }: { tabs: ReactNode }) {
   const {
@@ -122,14 +130,15 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
   const time = (at: number) =>
     (toBeijingParts(at).year === toBeijingParts(now).year ? '' : toBeijingParts(at).year + '年') +
     formatPreviewDateTime(at).label;
-  const state = (item: Invite) => invitationStatus(item, now);
-  const status = (item: Invite) => (
+  const state = (item: Invitation) => invitationStatus(item, now);
+  const status = (item: Invitation) => (
     <Tag tone={state(item) === '可使用' ? 'good' : 'muted'}>{state(item)}</Tag>
   );
-  const uses = (item: Invite) => item.mode + (item.mode === '多次使用' ? ' · 已用 ' + item.uses + ' 次' : '');
-  async function copy(item: Invite, trigger: HTMLElement) {
+  const uses = (item: Invitation) =>
+    item.mode + (item.mode === '多次使用' ? ' · 已用 ' + item.uses + ' 次' : '');
+  async function copy(item: Invitation, trigger: HTMLElement) {
     try {
-      await navigator.clipboard.writeText(invitationUrl(item));
+      await navigator.clipboard.writeText(link(item));
       if (!trigger.isConnected) return;
       if (selected && selected !== 'create') open({ ...selected, manual: false, copied: true });
       else success('邀请链接已复制');
@@ -142,7 +151,7 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
       });
     }
   }
-  const button = (item: Invite, primary = false) => (
+  const button = (item: Invitation, primary = false) => (
     <Button
       type={primary ? 'primary' : 'default'}
       shape="round"
@@ -154,7 +163,8 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
     </Button>
   );
   const close = () => open(undefined);
-  const current = selected && selected !== 'create' ? selected.item : undefined;
+  const current =
+    selected && selected !== 'create' ? invites.find((i) => i.token === selected.item.token) : undefined;
   return (
     <>
       {contextHolder}
@@ -179,7 +189,7 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
                     {item.usedAt ? '已使用' : state(item) === '已过期' ? '已到期' : '到期'}
                   </span>
                 </span>
-                <small>{invitationUrl(item)}</small>
+                <small>{link(item)}</small>
               </span>
             </button>
             {button(item)}
@@ -216,10 +226,10 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
                 aria-label="完整邀请链接"
                 id="invite-link"
                 className={s.date}
-                rows={2}
+                rows={3}
                 ref={field}
                 onClick={(e) => e.currentTarget.select()}
-                value={invitationUrl(current)}
+                value={link(current)}
               />
               {selected.manual && <p role="status">已选中链接，请手动复制。</p>}
               {selected.copied && <p role="status">邀请链接已复制</p>}
@@ -243,11 +253,18 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
               )}
             </dl>
             <p>
-              {state(current) === '可使用'
-                ? '演示链接，仅供预览。'
-                : current.usedAt
-                  ? '这条单次链接已使用，复制后也不能再次注册。'
-                  : '这条链接已过期，复制后也不能用于注册。'}
+              {state(current) === '可使用' ? (
+                <>
+                  请保留此页面，在同一浏览器的新标签页中打开链接。
+                  <Button type="link" href={link(current)} target="_blank" rel="noopener noreferrer">
+                    预览注册
+                  </Button>
+                </>
+              ) : current.usedAt ? (
+                '这条单次链接已使用，复制后也不能再次注册。'
+              ) : (
+                '这条链接已过期，复制后也不能用于注册。'
+              )}
             </p>
           </Dialog>
         )

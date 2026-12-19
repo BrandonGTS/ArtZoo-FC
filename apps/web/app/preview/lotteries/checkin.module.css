@@ -1,0 +1,62 @@
+.calendar {
+  padding-block: 1.2rem;
+}
+.month,
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.month {
+  font-size: 1.1rem;
+}
+.month:has(button:first-child:disabled):has(button:last-child:disabled) button {
+  visibility: hidden;
+}
+.joined {
+  margin: 0.8rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--shade);
+  overflow-wrap: anywhere;
+}
+.month button {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  gap: 0.45rem 0.1rem;
+  margin-block: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.days span,
+.total {
+  color: var(--body);
+  font-size: 0.875rem;
+}
+.days time {
+  width: min(94%, 2.25rem);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  border-radius: 50%;
+}
+.days [data-future] {
+  opacity: 0.48;
+}
+.days [data-marked] {
+  color: var(--cream);
+  background: var(--ink);
+}
+.days [aria-current] {
+  outline: 2px solid var(--highlight);
+  outline-offset: 1px;
+}
+.total strong {
+  font-size: 1.15rem;
+  color: var(--ink);
+}

@@ -523,9 +523,7 @@ export default function CreateActivityDialog({
         durationMinutes: draft.duration ?? 0
       }
     : freshPreview;
-  const { registration, registeredCount, allowFreeWithdrawal } = usePreviewActivityRegistration(
-    editing ?? freshPreview
-  );
+  const { registration, registeredCount, roster } = usePreviewActivityRegistration(editing ?? freshPreview);
   const changesStart = editing && draft.startsAt !== toBeijingPicker(editing.startsAt);
   const canChangeStart = !editing || previewManagementAvailability(editing, registeredCount).reschedule;
   const agreementErrorId = formId + '-reschedule-agreement-error';
@@ -648,12 +646,13 @@ export default function CreateActivityDialog({
         };
       } else if (editing.scene === 'GAME' && next.mode === 'SINGLE' && next.scene === 'GAME') {
         const originalSeats = previewActivitySeats(editing);
+        const occupiedSeats = roster.scene === 'GAME' ? previewActivitySeats(roster) : originalSeats;
         const newSeats = previewActivitySeats(next);
-        const invalidSeat = originalSeats.some((seat, index) => {
+        const invalidSeat = occupiedSeats.some((seat, index) => {
           const mine = registration?.scene === 'GAME' && registration.seatNumber === index + 1;
           if (!mine && !seat.occupied) return false;
           const requirement = newSeats[index]?.requirement;
-          const job = mine ? registration.job : previewSeatMember(editing, index).job;
+          const job = mine ? registration.job : (seat.member?.job ?? previewSeatMember(editing, index).job);
           return !requirement || (next.dutyType && (!job || !jobMeetsSeat(requirement, job)));
         });
         if (invalidSeat) {
@@ -675,7 +674,6 @@ export default function CreateActivityDialog({
           )
         };
       } else return;
-      if (changesStart) allowFreeWithdrawal(editing);
       published.current = true;
       onPublish(editedActivities(activities, editing, updated, now));
       return;

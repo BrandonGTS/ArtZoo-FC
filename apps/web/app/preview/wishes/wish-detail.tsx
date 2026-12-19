@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { usePreviewIdentity, type Viewer } from '../profile/preview-identity';
+import { usePreviewIdentity } from '../profile/preview-identity';
 import Image from 'next/image';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import StickerText from '../../../components/stickers/sticker-text';
@@ -16,7 +16,7 @@ import styles from './wish-board.module.css';
 type Reply = {
   id: string;
   author: string;
-  authorId?: Viewer;
+  authorId?: string;
   text: string;
   time?: string;
   parentId?: string;
@@ -28,7 +28,7 @@ export type Wish = {
   title: string;
   body: string;
   author: string;
-  authorId?: Viewer;
+  authorId?: string;
   time: string;
   category: string;
   count: number;

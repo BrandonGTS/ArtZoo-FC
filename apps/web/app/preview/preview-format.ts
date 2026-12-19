@@ -2,6 +2,11 @@ import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 
 type Instant = Parameters<typeof toBeijingParts>[0];
 
+export function monthlyGiftTitle(instant: Instant) {
+  const names = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+  return names[toBeijingParts(instant).month - 1] + '月签到礼';
+}
+
 export function formatPreviewMonthDay({ month, day }: { month: number; day: number }): string {
   return `${month}月${day}日`;
 }

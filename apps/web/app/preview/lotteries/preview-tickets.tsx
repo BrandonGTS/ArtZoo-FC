@@ -1,13 +1,33 @@
 'use client';
 
 import { usePreviewAccount } from '../profile/preview-account';
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { beijingDateKey, type Identity } from '@artzoo/domain';
+import { ConfigProvider } from 'antd';
+import { Deliveries } from '../messages/received';
+import { Checkin, SignInCalendar } from './checkin';
+import { createTicketSession, playerTickets } from './ticket-session';
 import { accountRequest, errorDetail } from '../../../components/account/api';
 import { useAuthSession } from '../../../components/auth-session';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { enterSample, samples, ticketForViewer } from './sample-tickets';
-import { readReveals, saveReveal, nextAttempt, type Attempt, type LotteryAction } from './ticket-state';
-import { createContext, useContext, type ReactNode, useState, useRef, useEffect } from 'react';
+import { samples, ticketForViewer } from './sample-tickets';
+import {
+  readReveals,
+  saveReveal,
+  nextAttempt,
+  participated,
+  type Attempt,
+  type LotteryAction
+} from './ticket-state';
+import {
+  createContext,
+  useContext,
+  type ReactNode,
+  useState,
+  useRef,
+  useEffect,
+  useEffectEvent,
+  useSyncExternalStore
+} from 'react';
 import { useLotteryList } from '../../../components/lottery/lottery-browser';
 import { artzooTheme } from '../../../components/providers';
 import styles from './tickets.module.css';
@@ -15,37 +35,67 @@ import styles from './tickets.module.css';
 // Expose the same AntD tokens on the ticket grids and the portal dialogs.
 export const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
 
-function useGuestTickets() {
-  const [examples, setExamples] = useState(samples);
-  const reveals = useState(() => new Map<string, number>());
-  return { examples, setExamples, reveals };
-}
-
-type Tickets = ReturnType<typeof useGuestTickets>;
-const GuestTickets = createContext<{ own: Tickets; display: Tickets; all: Tickets[] } | null>(null);
+const visitor: Identity = { id: 'anonymous', displayName: null, membership: 'FRIEND', active: false };
+type Tickets = ReturnType<typeof createTicketSession>;
+const GuestTickets = createContext<{
+  book: Tickets;
+  state: ReturnType<Tickets['snapshot']>;
+  person: Identity;
+  own: ReturnType<typeof playerTickets>;
+} | null>(null);
 
 export function GuestTicketProvider({ children }: { children: ReactNode }) {
-  const { viewer, profile } = usePreviewIdentity();
-  const sets = {
-    owner: useGuestTickets(),
-    guest: useGuestTickets(),
-    friend: useGuestTickets(),
-    anonymous: useGuestTickets()
-  };
+  const { access, players } = usePreviewAccount();
+  const [book] = useState(() => createTicketSession(samples, Date.now()));
+  const state = useSyncExternalStore(book.subscribe, book.snapshot, book.snapshot);
+  const person = players.find((p) => p.id === access.accountId) ?? visitor;
+  const own = playerTickets(state, person);
+  const [calendar, show] = useState<string>();
+  if (calendar && calendar !== person.id) show(undefined);
+  const today = beijingDateKey(state.now);
+  const done = own.days.some((t) => beijingDateKey(t) === today);
+  const next = book.next();
+  const tick = useEffectEvent(() => book.tick(Date.now(), players));
+  useEffect(() => {
+    const refresh = () => tick();
+    const timer = window.setTimeout(refresh, Math.max(0, next - Date.now()) + 10);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [next]);
   return (
-    <GuestTickets.Provider value={{ own: sets[viewer], display: sets[profile], all: Object.values(sets) }}>
-      {children}
+    <GuestTickets.Provider value={{ book, state, person, own }}>
+      <Checkin.Provider
+        value={{ today, done, show: () => show(person.id), sign: () => book.checkin(person, Date.now()) }}
+      >
+        <Deliveries accountId={access.accountId} items={state.receipts}>
+          {children}
+        </Deliveries>
+        {person.active && calendar === person.id && (
+          <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+            <SignInCalendar days={own.days} tickets={own.rows} close={() => show(undefined)} />
+          </ConfigProvider>
+        )}
+      </Checkin.Provider>
     </GuestTickets.Provider>
   );
 }
 
+export function useSealedTicket(example?: (typeof samples)[number]) {
+  const { own } = useContext(GuestTickets)!;
+  return !!example && participated(example) && !own.seen.has(example.id);
+}
+
 // A sealed result must stay private even in the simulated account's collection.
 export function useRevealedSampleWins() {
-  const {
-    examples,
-    reveals: [seen]
-  } = useContext(GuestTickets)!.display;
-  return examples.filter((row) => row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id));
+  const { accountId, players } = usePreviewAccount();
+  const { state } = useContext(GuestTickets)!;
+  const { rows, seen } = playerTickets(state, players.find((p) => p.id === accountId) ?? visitor);
+  return rows.filter((row) => row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id));
 }
 
 export function usePreviewTickets(path: string | null, ongoing: boolean) {
@@ -66,52 +116,25 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
   }, [data, ongoing, revision, reload]);
   const { session } = useAuthSession();
   const actor = session?.user;
-  const { access, viewer } = usePreviewAccount();
-  const { own, all } = useContext(GuestTickets)!;
-  const { examples: raw, setExamples, reveals } = own;
-  function publish(row: (typeof samples)[number]) {
-    if (!access.canCreateLottery) return;
-    const creator = { ...row.creator, displayName: viewer.name };
-    for (const set of all) set.setExamples((rows) => [{ ...row, creator, isCreator: set === own }, ...rows]);
-  }
-  function remove(id: string) {
-    if (access.superAdmin)
-      for (const set of all) set.setExamples((rows) => rows.filter((item) => item.id !== id));
-  }
-  const examples = raw.map((row) => ticketForViewer(row, access));
-  const memberReveals = useState(() => readReveals(actor?.id));
-  const [seen, setSeen] = actor ? memberReveals : reveals;
+  const { access, viewer, players } = usePreviewAccount();
+  const { book, own, person } = useContext(GuestTickets)!;
+  const publish = (row: (typeof samples)[number]) => book.publish(row, access, viewer.name);
+  const remove = (id: string) => book.remove(id, access);
+  const draw = (id: string) => book.previewDraw(id, person, players, Date.now());
+  const examples = own.rows.map((row) => ticketForViewer(row, access));
+  const [memberReveals, setSeen] = useState(() => readReveals(actor?.id));
+  const seen = actor ? memberReveals : own.seen;
   function reveal(id: string, time: number) {
-    if (!actor && !access.signed) return;
+    if (!actor) return book.reveal(id, person, time);
     setSeen((previous) => new Map(previous).set(id, time));
-    saveReveal(actor?.id, id, time);
+    saveReveal(actor.id, id, time);
   }
   const [busy, setBusy] = useState<string[]>([]);
   const pending = useRef(new Map<string, Attempt>());
   const feedback = useFeedbackMessage();
 
   async function change(id: string, action: LotteryAction) {
-    if (!actor) {
-      const ticket = examples.find((item) => item.id === id);
-      if (!ticket || ticket.state !== 'OPEN') return false;
-      if (action === 'cancel') {
-        if (!ticket.isCreator) return false;
-        for (const set of all)
-          set.setExamples((rows) =>
-            rows.map((row) => (row.id === id ? { ...row, state: 'CANCELLED' } : row))
-          );
-        return true;
-      }
-      if (!access.canEnterLottery(ticket.audience)) return false;
-      setExamples((items) =>
-        items.map((row) => {
-          if (row.id !== id) return row;
-          if (action === 'join') return enterSample(row);
-          return { ...row, mine: { ...row.mine, state: 'WITHDRAWN' as const, joinedAt: null } };
-        })
-      );
-      return true;
-    }
+    if (!actor) return book.change(id, action, person, Date.now());
     if (busy.includes(id)) return false;
     const command = id + '/' + action;
     const attempt = nextAttempt(action, pending.current.get(id));
@@ -134,6 +157,6 @@ export function usePreviewTickets(path: string | null, ongoing: boolean) {
     }
   }
 
-  const catalog = { examples, setExamples, publish, remove };
+  const catalog = { examples, draw, publish, remove };
   return { ...list, ...feedback, ...catalog, revision, reload, busy, change, seen, reveal };
 }

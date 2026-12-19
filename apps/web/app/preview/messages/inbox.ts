@@ -1,4 +1,5 @@
 import { beijingDateKey, fromBeijingPicker } from '@artzoo/domain';
+import { monthlyGiftTitle, noticeTimestamp } from '../preview-format';
 import type { Greeting } from '../profile/greeting';
 
 export const categories = ['全部', '互动', '活动', '抽奖', '系统'];
@@ -21,13 +22,48 @@ export type Notice = {
   icon?: 'reply' | 'calendar' | 'heart' | 'ticket' | 'bell' | 'mail';
   summary?: string;
   picture?: string;
-  target?: 'comment' | 'like' | 'fishing' | 'treasure-maps' | 'prize' | 'coins' | 'contact' | 'appeal';
+  target?:
+    | 'comment'
+    | 'like'
+    | 'fishing'
+    | 'treasure-maps'
+    | 'prize'
+    | 'coins'
+    | 'contact'
+    | 'appeal'
+    | 'activity'
+    | 'lottery';
+  subjectId?: string;
   processed?: boolean;
   sticker?: Greeting;
   answer?: string;
   respond?(item: Greeting): void;
   markRead?(): void;
 };
+
+// Store the event text once. Opening it resolves the current activity or ticket by id.
+export type Delivery = Pick<Notice, 'name' | 'text' | 'summary' | 'picture' | 'avatar'> & {
+  id: string;
+  to: string;
+  createdAt: number;
+  subjectId: string;
+} & ({ target: 'activity'; type: '我的招募' | '我的报名' } | { target: 'lottery'; type: '抽奖' });
+
+export function deliveredNotices(entries: Delivery[], accountId: string, now: number): Notice[] {
+  if (accountId === 'anonymous') return [];
+  return entries.flatMap(({ to, ...item }): Notice[] =>
+    to === accountId
+      ? [
+          {
+            ...item,
+            ...noticeTimestamp(item.createdAt, now),
+            icon: item.target === 'activity' ? 'calendar' : 'ticket',
+            fresh: true
+          }
+        ]
+      : []
+  );
+}
 
 // Only the open dialog may consume the history entry, even when Escape reaches a previous modal.
 export function closeNotice(id: string, browser: Pick<Window, 'history' | 'location'> = window) {
@@ -47,7 +83,7 @@ export function setStatus(current: Record<string, Status>, ids: string[], status
 export function visibleNotices(items: Notice[], status: Record<string, Status>) {
   const visible = items.filter((m) => status[m.id] !== 'deleted');
   // Merge live requests with greetings before truncating the bell or paginating the inbox.
-  if (visible.some((item) => item.target === 'contact' || item.target === 'appeal')) {
+  if (visible.some((item) => item.target === 'contact' || item.target === 'appeal' || item.subjectId)) {
     visible.sort((a, b) => a.day - b.day || (b.createdAt ?? 0) - (a.createdAt ?? 0));
   }
   return visible.map((m) => ({ ...m, fresh: status[m.id] ? status[m.id] === 'unread' : !!m.fresh }));
@@ -121,7 +157,7 @@ export function samples(
   const liked = { ...coast, ...earlier('like', 2), type: '点赞收藏', text: '赞了你的日常' };
   const event = { ...today('move', 26), type: '我的报名', name: '海钓之夜', text: '集合时间有变' };
   const prize = { ...yesterday('prize', '21:46'), type: '抽奖', name: guest ? '星芒节抽奖' : '周年庆抽奖' };
-  const draw = { ...earlier('draw', 3), type: '抽奖', name: '十二月签到礼', text: '新一期抽奖开始了' };
+  const draw = { ...earlier('draw', 3), type: '抽奖', name: monthlyGiftTitle(now), text: '新一期抽奖开始了' };
   const system = { ...earlier('system', 2), type: '系统', name: '系统消息', text: '你的入队申请已通过' };
   return [
     { ...wave, answer: answer && '已回应 · ' + answer.label, respond: answer ? undefined : reply },
