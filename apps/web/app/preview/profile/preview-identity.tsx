@@ -86,8 +86,6 @@ function useIdentity() {
   // A directory visit changes the displayed profile, never the viewer's identity.
   const view = path === '/preview/members' ? params.get('view') : null;
   const target = view === directorySamples[0]?.id ? 'friend' : view;
-  const profile: Member =
-    target === 'owner' || target === 'guest' || target === 'friend' ? target : visiting ? 'owner' : member;
   const home = member === 'owner' ? '/preview/profile' : '/preview/profile?member=' + member;
   return {
     ready,
@@ -98,7 +96,6 @@ function useIdentity() {
     setLogged,
     member,
     viewer,
-    profile,
     directoryView: target,
     home,
     visiting,

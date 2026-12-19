@@ -11,7 +11,7 @@ import styles from './album-preview.module.css';
 
 export default function AlbumPhotoViewer({
   album,
-  daily,
+  origin = '相册',
   index,
   open,
   onChange,
@@ -19,7 +19,7 @@ export default function AlbumPhotoViewer({
   afterClose
 }: {
   album: { name: string; photos: PreviewPhoto[] };
-  daily?: boolean;
+  origin?: '相册' | '日常' | '个人主页';
   index: number;
   open: boolean;
   onChange: (index: number) => void;
@@ -78,7 +78,7 @@ export default function AlbumPhotoViewer({
       <div className={`album-photo-viewer ${styles.viewerPanel}`}>
         <div className="album-photo-topbar">
           <Button type="text" onClick={onClose} icon={<ToolIcon kind="back" />}>
-            {daily ? '返回日常' : '返回相册'}
+            返回{origin}
           </Button>
         </div>
         <PhotoCanvas
@@ -112,7 +112,7 @@ export default function AlbumPhotoViewer({
         <div
           className="album-photo-filmstrip"
           role="group"
-          aria-label={daily ? '日常图片' : '整个相册的照片'}
+          aria-label={origin === '相册' ? '整个相册的照片' : album.name}
         >
           {album.photos.map((item, position) => (
             <button

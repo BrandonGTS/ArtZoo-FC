@@ -87,14 +87,13 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
 }
 
 export default function MembersPage() {
-  const { directory, logged } = usePreviewAccount();
-  const { member, directoryView: id } = usePreviewIdentity();
+  const { directory: members, logged } = usePreviewAccount();
+  const { directoryView: id } = usePreviewIdentity();
   const [category, select] = useState('全部成员');
   const [query, search] = useState('');
   const [page, go] = useState(1);
   const root = useRef<HTMLDivElement>(null);
   const previous = useRef<{ id: string; scroll: number }>(null);
-  const members = directory();
   const selected = members.find((item) => item.id === id);
   const { people, current, totalPages, total } = directoryPage(members, category, query, page);
 
@@ -126,12 +125,7 @@ export default function MembersPage() {
   return (
     <div ref={root}>
       {logged && selected ? (
-        <Profile
-          key={selected.id}
-          back={back}
-          visitor={selected.id !== member}
-          sample={id?.startsWith('traveler-') ? selected : undefined}
-        />
+        <Profile key={selected.id} memberId={selected.id} back={back} />
       ) : (
         <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
           <div className={[home.pageContent, s.page, lotteryTheme.cssVar.key].join(' ')}>

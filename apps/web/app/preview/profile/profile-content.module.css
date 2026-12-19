@@ -15,7 +15,29 @@
   padding: 0;
 }
 .content .tabs :global(.ant-tabs .ant-tabs-tab + .ant-tabs-tab) {
-  margin-left: clamp(1.5rem, 3vw, 3rem);
+  margin-left: clamp(0.75rem, 6cqi, 3rem);
+}
+.daily {
+  --card-gap: 1rem;
+  padding-block: 1rem;
+}
+.content .photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(45%, 7.5rem), 1fr));
+  gap: clamp(0.625rem, 2.5cqi, 1.25rem);
+  margin-block-start: 1rem;
+}
+.photos small {
+  display: block;
+  overflow: hidden;
+  margin-top: 0.35rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--artzoo-secondary);
+}
+.noPhotos {
+  padding-block: 2rem;
+  text-align: center;
+  color: var(--artzoo-secondary);
 }
 .note {
   position: relative;

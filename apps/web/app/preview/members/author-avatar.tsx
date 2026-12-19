@@ -1,0 +1,110 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject
+} from 'react';
+import PaperModal from '../../../components/ui/paper-modal';
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { profileDialog } from '../profile/profile-dialog';
+import styles from '../daily/daily-preview.module.css';
+
+const Profile = dynamic(() => import('../profile/profile'));
+type Trigger = RefObject<HTMLButtonElement | null>;
+type Visit = { id: string; token: string; trigger: Trigger };
+const Profiles = createContext<{ displayed?: string; visit(id: string, trigger: Trigger): void } | null>(
+  null
+);
+
+function subscribe(back: () => void) {
+  window.addEventListener('popstate', back);
+  return () => window.removeEventListener('popstate', back);
+}
+
+// Keep the original path, open notice, editor and scroll position beneath the profile.
+// Nested visits get separate entries, so Back never closes the underlying notice.
+function visits(): string[] {
+  return window.history.state?.astraAuthors ?? [];
+}
+
+// The source post can be deleted from the profile. Keep the dialog with the feed.
+export function AuthorProfiles({ displayed, children }: { displayed?: string; children: ReactNode }) {
+  const { logged } = usePreviewAccount();
+  const { loginFor } = usePreviewIdentity();
+  const [current, show] = useState<Visit>();
+  const open = useSyncExternalStore(
+    subscribe,
+    () => !!current && visits().includes(current.token),
+    () => false
+  );
+
+  function visit(id: string, trigger: Trigger) {
+    function enter() {
+      const token = crypto.randomUUID();
+      window.history.pushState({ astraAuthors: [...visits(), token] }, '', window.location.href);
+      show({ id, token, trigger });
+    }
+    if (logged) enter();
+    else loginFor('成员主页', enter);
+  }
+
+  return (
+    <Profiles.Provider value={{ displayed, visit }}>
+      {children}
+      {current && logged && (
+        <PaperModal
+          {...profileDialog}
+          key={current.token}
+          title="个人主页"
+          width={1120}
+          open={open}
+          destroyOnHidden
+          footer={null}
+          focusable={{ focusTriggerAfterClose: false }}
+          afterClose={() => current.trigger.current?.focus({ preventScroll: true })}
+          onCancel={() => {
+            if (visits().at(-1) === current.token) window.history.back();
+          }}
+        >
+          <div data-pause-page-wheel="" className={styles.visit}>
+            <Profile memberId={current.id} embedded />
+          </div>
+        </PaperModal>
+      )}
+    </Profiles.Provider>
+  );
+}
+
+export default function AuthorAvatar({ id, src }: { id?: string; src?: string }) {
+  const { community } = usePreviewAccount();
+  const { displayed, visit } = useContext(Profiles)!;
+  const trigger = useRef<HTMLButtonElement>(null);
+  const member = community.find((person) => person.id === id);
+  const image = src && <Image unoptimized src={src} alt="" width={44} height={44} />;
+  if (!member || member.id === displayed)
+    return (
+      <span className={styles.avatar} aria-hidden="true">
+        {image}
+      </span>
+    );
+  return (
+    <button
+      ref={trigger}
+      className={styles.avatar}
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={member.name + '的个人主页'}
+      onClick={() => visit(member.id, trigger)}
+    >
+      {image}
+    </button>
+  );
+}

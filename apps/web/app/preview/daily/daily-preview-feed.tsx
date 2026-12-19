@@ -2,7 +2,7 @@
 
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
-import Image from 'next/image';
+import AuthorAvatar, { AuthorProfiles } from '../members/author-avatar';
 import { Deliveries } from '../messages/received';
 import { useLocalPhotos } from '../preview-photos';
 import {
@@ -60,14 +60,22 @@ const samplePosts: readonly PreviewPost[] = [
   {
     id: 'sample-sunset',
     author: '松枝',
+    authorId: 'writer-pine',
     createdAt: '2026-11-21T18:40:00+08:00',
     body: '海都的晚霞，今天也赶上了。',
     photos: scenery('sunset', 'bay'),
     replies: [
-      { id: 'sunset-1', author: '浅湾', createdAt: '2026-11-21T18:43:00+08:00', body: '今天的云特别好看。' },
+      {
+        id: 'sunset-1',
+        author: '浅湾',
+        authorId: 'writer-inlet',
+        createdAt: '2026-11-21T18:43:00+08:00',
+        body: '今天的云特别好看。'
+      },
       {
         id: 'sunset-2',
         author: '栗子',
+        authorId: 'writer-chestnut',
         createdAt: '2026-11-21T18:51:00+08:00',
         body: '下次我也去码头等晚霞！'
       }
@@ -77,6 +85,7 @@ const samplePosts: readonly PreviewPost[] = [
   {
     id: 'sample-walk',
     author: '浅湾',
+    authorId: 'writer-inlet',
     createdAt: '2026-11-21T17:20:00+08:00',
     title: '海都散步拍摄手记',
     body: '从码头走到上层甲板，记下三个适合看日落的地方。',
@@ -85,6 +94,7 @@ const samplePosts: readonly PreviewPost[] = [
       {
         id: 'walk-1',
         author: '澄叶',
+        authorId: 'writer-leaf',
         createdAt: '2026-11-21T17:35:00+08:00',
         body: '记下了，下次从码头走一遍。'
       }
@@ -94,28 +104,43 @@ const samplePosts: readonly PreviewPost[] = [
   {
     id: 'sample-treasure',
     author: '澄叶',
+    authorId: 'writer-leaf',
     createdAt: '2026-11-21T16:05:00+08:00',
     body: '今晚有人一起挖宝吗？',
     replies: [
-      { id: 'treasure-1', author: '松枝', createdAt: '2026-11-21T16:12:00+08:00', body: '我来，晚一点上线。' }
+      {
+        id: 'treasure-1',
+        author: '松枝',
+        authorId: 'writer-pine',
+        createdAt: '2026-11-21T16:12:00+08:00',
+        body: '我来，晚一点上线。'
+      }
     ],
     likes: 21
   },
   {
     id: 'sample-lamp',
     author: '栗子',
+    authorId: 'writer-chestnut',
     createdAt: '2026-11-21T14:30:00+08:00',
     title: '给部队房换了一盏灯',
     body: '试了几种灯光，最后把窗边留给了那盏暖色小灯。',
     photos: scenery('welcome'),
     replies: [
-      { id: 'lamp-1', author: '浅湾', createdAt: '2026-11-21T14:44:00+08:00', body: '暖色小灯和窗边很搭。' }
+      {
+        id: 'lamp-1',
+        author: '浅湾',
+        authorId: 'writer-inlet',
+        createdAt: '2026-11-21T14:44:00+08:00',
+        body: '暖色小灯和窗边很搭。'
+      }
     ],
     likes: 18
   },
   {
     id: 'sample-market',
     author: '浅湾',
+    authorId: 'writer-inlet',
     createdAt: '2026-11-21T12:15:00+08:00',
     body: '中午去了一趟格里达尼亚，顺手拍了市集旁的小路。',
     photos: scenery('flowers'),
@@ -125,6 +150,7 @@ const samplePosts: readonly PreviewPost[] = [
   {
     id: 'sample-fishing',
     author: '澄叶',
+    authorId: 'writer-leaf',
     createdAt: '2026-11-21T10:50:00+08:00',
     body: '在湾边钓到一条新鱼，终于补齐了这一页图鉴。',
     replies: [],
@@ -146,7 +172,13 @@ const samplePosts: readonly PreviewPost[] = [
         createdAt: '2026-11-21T19:10:00+08:00',
         body: comment
       },
-      { id: 'coast-cloud', author: '浅湾', createdAt: '2026-11-20T19:00:00+08:00', body: '好漂亮！' }
+      {
+        id: 'coast-cloud',
+        author: '浅湾',
+        authorId: 'writer-inlet',
+        createdAt: '2026-11-20T19:00:00+08:00',
+        body: '好漂亮！'
+      }
     ]
   }
 ];
@@ -229,7 +261,7 @@ function PostContent({
 
   return (
     <div className={styles.copy}>
-      <Avatar src={post.avatar} />
+      <AuthorAvatar id={post.authorId} src={post.avatar} />
       <PostByline {...post} />
       {text &&
         (detail ? (
@@ -248,14 +280,6 @@ function PostContent({
         ))}
       {actions}
     </div>
-  );
-}
-
-function Avatar({ src }: { src?: string }) {
-  return (
-    <span className={styles.avatar} aria-hidden="true">
-      {src && <Image unoptimized src={src} alt="" width={44} height={44} />}
-    </span>
   );
 }
 
@@ -370,7 +394,7 @@ function ReplyItem({
       style={{ '--reply-depth': depth } as CSSProperties}
       data-reply-id={reply.id}
     >
-      <Avatar src={reply.avatar} />
+      <AuthorAvatar id={reply.authorId} src={reply.avatar} />
       <div className={styles.replyCopy}>
         <div className={`${styles.replyMenu} ${controlStyles.menu}`}>
           <PreviewManagementMenu
@@ -704,13 +728,13 @@ export function DailySession({ children }: { children: ReactNode }) {
 
 type DailyNotice = { postId: string; replyId?: string; close(): void };
 
-export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
+export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyNotice; memberId?: string }) {
   const { notify, contextHolder } = useFeedbackMessage();
   const { state, setState, sequenceRef, media, dispatch } = useContext(Session)!;
   const { access, community } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
   const identity = access.accountId;
-  const posts = postsFor(state.posts, identity, community);
+  const posts = postsFor(state.posts, identity, community, memberId);
   const [requestedPage, setPage] = useState(1);
   const [query, setQuery] = useState('');
   const [keyword, setKeyword] = useState('');
@@ -831,7 +855,7 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
     const target = deleteReturnFocus.current;
     deleteReturnFocus.current = null;
     if (target?.isConnected) target.focus();
-    else postsListRef.current?.closest<HTMLElement>('[data-preview-page="daily"]')?.focus();
+    else postsListRef.current?.closest<HTMLElement>('[role="dialog"], [data-preview-page]')?.focus();
   }
 
   function remove(postId: string, ids?: Set<string>) {
@@ -859,7 +883,7 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
     dispatch({ kind: 'like', postId, replyId });
   }
 
-  const feed = (
+  const heading = (
     <>
       <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
         <div className={homeStyles.hero + ' ' + styles.hero}>
@@ -905,6 +929,11 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
       <span className={styles.visuallyHidden} role="status">
         {publishedCount > 0 ? `已发布到列表顶部，本次共发布 ${publishedCount} 条分享。` : ''}
       </span>
+    </>
+  );
+  const feed = (
+    <>
+      {!memberId && heading}
       <ul ref={postsListRef} className={styles.posts} aria-label="分享列表">
         {visiblePosts.map((post) => (
           <li key={post.id}>
@@ -925,7 +954,9 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
         ))}
       </ul>
       {matchingPosts.length === 0 && (
-        <p className={styles.emptyPosts}>{keyword ? '没有找到匹配的分享' : '暂无分享'}</p>
+        <p className={styles.emptyPosts}>
+          {keyword ? '没有找到匹配的分享' : memberId ? '还没有发布日常' : '暂无分享'}
+        </p>
       )}
       <span className={styles.visuallyHidden} role="status">
         {keyword ? `找到 ${matchingPosts.length} 条分享。` : ''}
@@ -936,12 +967,14 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
-        getScrollContainer={(navigation) => navigation.closest<HTMLElement>('[data-preview-page="daily"]')}
+        getScrollContainer={(navigation) =>
+          navigation.closest<HTMLElement>('.ant-modal-body, [data-preview-page]')
+        }
       />
     </>
   );
   return (
-    <>
+    <AuthorProfiles displayed={memberId}>
       {contextHolder}
       {!notice && feed}
       <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
@@ -973,6 +1006,6 @@ export default function DailyPreviewFeed({ notice }: { notice?: DailyNotice }) {
           menuDisabled={deleteOpen || !!dialog}
         />
       )}
-    </>
+    </AuthorProfiles>
   );
 }

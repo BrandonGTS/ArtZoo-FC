@@ -8,36 +8,50 @@ import { usePersonalActivities } from '../activities/preview-activity-registrati
 import { myActivitiesPath } from '../preview-pages';
 import activityStyles from '../activities/activities-preview.module.css';
 import album from '../album/album-preview.module.css';
-import profile from './profile.module.css';
+import DailyPreviewFeed from '../daily/daily-preview-feed';
+import ProfilePhotos from './profile-photos';
 import s from './profile-content.module.css';
 
-const tabs = ['心愿', '活动'].map((label) => ({ key: label, label }));
+const tabs = ['心愿', '活动', '日常', '照片'].map((label) => ({ key: label, label }));
 
-export default function ProfileContent({ visitor, noWishes }: { visitor: boolean; noWishes?: boolean }) {
-  // The return marker belongs to this history entry, not every subsequent profile visit.
-  const [tab, select] = useState(() =>
-    typeof window !== 'undefined' && typeof window.history.state?.astraProfileScroll === 'number'
-      ? '活动'
-      : '心愿'
-  );
+export default function ProfileContent({
+  visitor,
+  memberId,
+  embedded
+}: {
+  visitor: boolean;
+  memberId: string;
+  embedded: boolean;
+}) {
+  const [tab, select] = useState(() => {
+    if (embedded) return '日常';
+    // A return from My Activities applies only to the signed-in member's own page.
+    if (
+      !visitor &&
+      typeof window !== 'undefined' &&
+      typeof window.history.state?.astraProfileScroll === 'number'
+    )
+      return '活动';
+    return '心愿';
+  });
   return (
     <section className={s.content}>
-      {visitor ? (
-        <div className={profile.heading}>
-          <h2>心愿</h2>
-        </div>
-      ) : (
-        <CollectionTabs
-          className={album.categories + ' ' + s.tabs}
-          tabs={tabs}
-          activeKey={tab}
-          onTabChange={select}
-        />
-      )}
-      <div hidden={!visitor && tab !== '心愿'}>
-        {noWishes ? <p className={s.empty}>还没有发布心愿</p> : <WishPapers cardTemplate={<WishCard />} />}
+      <CollectionTabs
+        className={album.categories + ' ' + s.tabs}
+        tabs={visitor ? tabs.filter(({ key }) => key !== '活动') : tabs}
+        activeKey={tab}
+        onTabChange={select}
+      />
+      <div hidden={tab !== '心愿'}>
+        <WishPapers memberId={memberId} cardTemplate={<WishCard />} />
       </div>
       {!visitor && tab === '活动' && <Activities />}
+      {tab === '日常' && (
+        <div className={s.daily}>
+          <DailyPreviewFeed memberId={memberId} />
+        </div>
+      )}
+      {tab === '照片' && <ProfilePhotos memberId={memberId} />}
     </section>
   );
 }

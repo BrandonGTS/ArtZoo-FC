@@ -318,6 +318,38 @@
   background: var(--line);
 }
 
+button.avatar {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+button.avatar:is(:hover, :focus-visible) {
+  outline: 2px solid var(--cover);
+  outline-offset: 2px;
+}
+
+.visit {
+  flex-shrink: 0;
+  padding-block: 1rem;
+  font: 1rem/1.5 var(--artzoo-body-font);
+  overflow-wrap: anywhere;
+}
+
+.visit ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visit :is(h2, h3) {
+  font-weight: 750;
+  line-height: 1.2;
+}
+
 .publisherFooter,
 .publisherTools,
 .publisherActions {

@@ -17,6 +17,7 @@ const ratios = [1.5, 0.75, 1, 16 / 9, 2 / 3];
 
 type AlbumSample = {
   artwork?: string;
+  sampleUploader?: string;
   name: string;
   category: (typeof albumCategories)[number];
   date: { month: number; day: number };
@@ -59,6 +60,7 @@ const samples: AlbumSample[] = [
     color: 'var(--photo)',
     creator: '白桃乌龙',
     creatorId: 'owner',
+    sampleUploader: 'owner',
     artwork: '/artzoo/preview/profile/sunset.webp',
     visibility: 'PUBLIC',
     uploadMode: 'creator'
@@ -158,8 +160,13 @@ const samples: AlbumSample[] = [
     creator: '南枝'
   },
   { ...publicAlbum('庭院里的午后', '椿', 12, 'guild-courtyard'), category: '日常', count: 6 },
-  publicAlbum('星空下的约定', '松枝', 6, 'stargazing'),
-  { ...publicAlbum('海钓之夜', '浅湾', 28, 'night-fishing'), uploadMode: 'activity', activityId: 'fishing' }
+  { ...publicAlbum('星空下的约定', '松枝', 6, 'stargazing'), sampleUploader: 'writer-pine' },
+  {
+    ...publicAlbum('海钓之夜', '浅湾', 28, 'night-fishing'),
+    sampleUploader: 'writer-inlet',
+    uploadMode: 'activity',
+    activityId: 'fishing'
+  }
 ];
 
 export type PreviewPhoto = { id: string; uploader?: string } & (
@@ -173,34 +180,54 @@ export function previewPhotoName(photo: PreviewPhoto, index: number) {
 const scenery = ['pier', 'bay', 'flowers', 'wave', 'welcome'];
 
 export function createPreviewAlbums() {
-  return samples.map(({ count, visibility = 'MEMBERS', uploadMode = 'community', ...sample }, index) => {
-    const photos: PreviewPhoto[] = Array.from({ length: count }, (_, index) => {
-      const id = String(index + 1);
-      if (index === 0 && sample.artwork) return { id, name: sample.name, url: sample.artwork };
-      const picture = visibility === 'PUBLIC' && scenery[index - 1];
-      if (picture) return { id, name: `第 ${id} 张照片`, url: `/artzoo/preview/profile/${picture}.webp` };
+  return samples.map(
+    ({ count, sampleUploader, visibility = 'MEMBERS', uploadMode = 'community', ...sample }, index) => {
+      const photos: PreviewPhoto[] = Array.from({ length: count }, (_, index) => {
+        const id = String(index + 1);
+        if (index === 0 && sample.artwork)
+          return { id, uploader: sampleUploader, name: sample.name, url: sample.artwork };
+        const picture = visibility === 'PUBLIC' && scenery[index - 1];
+        if (picture)
+          return {
+            id,
+            uploader: sampleUploader,
+            name: `第 ${id} 张照片`,
+            url: `/artzoo/preview/profile/${picture}.webp`
+          };
+        return {
+          id,
+          color: index === 0 ? sample.color : (colors[index % colors.length] ?? sample.color),
+          ratio: ratios[index % ratios.length] ?? 1
+        };
+      });
       return {
-        id,
-        color: index === 0 ? sample.color : (colors[index % colors.length] ?? sample.color),
-        ratio: ratios[index % ratios.length] ?? 1
+        ...sample,
+        id: 'sample-' + index,
+        description: '',
+        uploadsClosed: false,
+        hasContributors: false,
+        date: formatPreviewMonthDay(sample.date),
+        visibility,
+        uploadMode,
+        coverPhotoId: photos[0]?.id ?? null,
+        photos
       };
-    });
-    return {
-      ...sample,
-      id: 'sample-' + index,
-      description: '',
-      uploadsClosed: false,
-      hasContributors: false,
-      date: formatPreviewMonthDay(sample.date),
-      visibility,
-      uploadMode,
-      coverPhotoId: photos[0]?.id ?? null,
-      photos
-    };
-  });
+    }
+  );
 }
 
 export type Album = ReturnType<typeof createPreviewAlbums>[number];
+
+// Only photos from albums already visible to the viewer. Sample IDs are local to each album.
+export function memberPhotos(albums: Album[], memberId: string) {
+  return albums.flatMap((album) =>
+    album.photos.flatMap((photo) =>
+      'url' in photo && photo.uploader === memberId
+        ? [{ ...photo, id: album.id + ':' + photo.id, albumName: album.name }]
+        : []
+    )
+  );
+}
 
 export function albumActivity(rows: PersonalActivity[], id?: string) {
   const linked = rows.find(({ activity }) => activity.id === id)?.activity;

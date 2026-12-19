@@ -152,3 +152,21 @@ test('photo-only comments are valid, empty inputs, absent threads and visitors c
   assert.equal(like(original, b, 'gone'), original);
   assert.equal(like(empty, b), empty);
 });
+
+test('profile daily list filters the posts by author and still treats the reader as the actor', () => {
+  const state = write(like(first, b), 'other', b, '同名作者的分享');
+  const profile = postsFor(state.posts, b, people, a);
+  assert.deepEqual(
+    profile.map((p) => p.id),
+    ['post']
+  );
+  assert.equal(profile[0].mine, false);
+  assert.equal(profile[0].liked, true);
+  assert.equal(profile[0].replies[0].mine, true);
+  assert.equal(profile[0].replies[0].authorId, b);
+  assert.deepEqual(postsFor(state.posts, b, people, c), []);
+  assert.deepEqual(
+    postsFor(state.posts, b, people).map((p) => p.id),
+    ['other', 'post']
+  );
+});

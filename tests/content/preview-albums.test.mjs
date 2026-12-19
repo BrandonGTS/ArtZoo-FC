@@ -7,6 +7,7 @@ import {
   appendPhotos,
   createPreviewAlbums,
   linkableActivities,
+  memberPhotos,
   saveAlbum,
   visibleAlbums
 } from '../../apps/web/app/preview/album/album-preview-data.ts';
@@ -155,4 +156,28 @@ test('a series album accepts another active date of the same series only', () =>
   assert.equal(albumActivity([active], 'missing').registered, false);
   const other = { ...second, period: { ...second.period, seriesId: 'other' } };
   assert.equal(albumActivity([canceled, { ...active, activity: other }], 'a').registered, false);
+});
+
+test('personal photos follow uploader, album visibility and removals without leaking other contributions', () => {
+  const album = create(actor, { ...basic, uploadMode: 'community' });
+  const own = appendPhotos(album, [photo], actor, false);
+  const both = appendPhotos(own, [{ ...photo, id: 'q', name: '朋友的照片' }], peer, false);
+  const other = { ...both, id: 'other', visibility: 'PUBLIC', name: '另一本相册' };
+  const albums = [both, other];
+  const photos = memberPhotos(visibleAlbums(albums, true), actor.accountId);
+  assert.deepEqual(
+    photos.map((p) => p.name),
+    ['散步', '散步']
+  );
+  assert.notEqual(photos[0].id, photos[1].id);
+  assert.deepEqual(memberPhotos(visibleAlbums(albums, false), actor.accountId), [photos[1]]);
+  assert.equal(photos[1].albumName, other.name);
+  assert.deepEqual(
+    memberPhotos([both], peer.accountId).map((p) => p.name),
+    ['朋友的照片']
+  );
+  assert.deepEqual(memberPhotos([own], peer.accountId), []);
+  assert.deepEqual(memberPhotos(origin, actor.accountId), []);
+  assert.equal(memberPhotos(origin, 'writer-pine').length, 3);
+  assert.ok(memberPhotos(origin, 'owner').every((p) => p.url));
 });

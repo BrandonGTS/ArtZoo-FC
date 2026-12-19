@@ -257,11 +257,19 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
   );
 }
 
-export default function TicketBook({ visitor, empty }: { visitor: boolean; empty?: string }) {
-  const { profile } = usePreviewIdentity();
-  const { shown, setShown, person } = usePreviewAccount();
+export default function TicketBook({
+  visitor,
+  empty,
+  memberId
+}: {
+  visitor: boolean;
+  empty?: string;
+  memberId: string;
+}) {
+  const { displays, setShown } = usePreviewAccount();
+  const sample = memberId === 'owner' || memberId === 'guest' || memberId === 'friend';
   const [editing, edit] = useState(false);
-  const wins = useRevealedSampleWins();
+  const wins = useRevealedSampleWins(memberId);
   const collection: Keepsake[] =
     empty === 'none'
       ? []
@@ -275,9 +283,9 @@ export default function TicketBook({ visitor, empty }: { visitor: boolean; empty
             stamps: row.minDays ?? undefined,
             imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
           })),
-          ...(person.accountId ? [] : archive)
+          ...(sample ? archive : [])
         ];
-  const visible = (shown ?? (empty === '1' || person.accountId ? [] : featured[profile]))
+  const visible = (displays[memberId] ?? (empty === '1' || !sample ? [] : featured[memberId]))
     .flatMap((id) => collection.filter((item) => item.id === id))
     .slice(0, slots.length);
   const close = () => edit(false);

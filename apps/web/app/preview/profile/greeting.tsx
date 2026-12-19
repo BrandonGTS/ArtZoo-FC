@@ -41,13 +41,14 @@ export function useGreetingExchange() {
     return () => window.clearTimeout(timer);
   }, [active]);
   return {
-    conversation(recipient: string) {
+    conversation(sender: string, recipient: string) {
+      const key = sender + '/' + recipient;
       return {
-        exchange: exchanges[recipient],
+        exchange: exchanges[key],
         setExchange(value: Exchange) {
           const sentAt = value.sentAt ?? Date.now();
           const day = value.day ?? beijingDateKey(sentAt);
-          update((all) => ({ ...all, [recipient]: { ...value, day, sentAt } }));
+          update((all) => ({ ...all, [key]: { ...value, day, sentAt } }));
         }
       };
     }

@@ -377,10 +377,14 @@ export function mountWishBoard(root, { showDetail, overlay, wishes, onPublish, o
       !sheet?.contains(event.target) ||
       event.defaultPrevented ||
       event.isComposing ||
-      root.ownerDocument.querySelector('.ant-modal-wrap:not([style*="display: none"]), .ant-select-open')
+      root.ownerDocument.querySelector('.ant-select-open') ||
+      (!detailHost.closest('.ant-modal-wrap') &&
+        root.ownerDocument.querySelector('.ant-modal-wrap:not([style*="display: none"])'))
     )
       return;
     if (event.target.closest('[role="menu"]')) return;
+    // An embedded wish owns its focus loop and Escape, even inside a profile dialog.
+    if (event.key === 'Escape' || event.key === 'Tab') event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
       if (selected) void closeDetail();

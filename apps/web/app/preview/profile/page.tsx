@@ -10,7 +10,7 @@ export default async function ProfilePage({
     <Profile
       key={visitor === '1' ? 'visit' : member === 'guest' || member === 'friend' ? member : 'owner'}
       empty={empty}
-      visitor={visitor === '1'}
+      memberId={visitor === '1' ? 'owner' : undefined}
     />
   );
 }

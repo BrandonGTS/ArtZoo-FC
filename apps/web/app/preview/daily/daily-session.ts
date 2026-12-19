@@ -43,7 +43,12 @@ export function mentionOptions(people: DailyMember[]) {
   }));
 }
 
-export function postsFor(posts: readonly PreviewPost[], viewer: string, people: DailyMember[]) {
+export function postsFor(
+  posts: readonly PreviewPost[],
+  viewer: string,
+  people: DailyMember[],
+  memberId?: string
+) {
   const profiles = new Map(people.map((p) => [p.id, p]));
   function view<T extends Contribution>(entry: T) {
     const person = entry.authorId && profiles.get(entry.authorId);
@@ -57,7 +62,8 @@ export function postsFor(posts: readonly PreviewPost[], viewer: string, people: 
       location: person ? person.location.join('·') : undefined
     };
   }
-  return posts.map((post) => ({ ...view(post), replies: post.replies.map(view) }));
+  const selected = memberId ? posts.filter((post) => post.authorId === memberId) : posts;
+  return selected.map((post) => ({ ...view(post), replies: post.replies.map(view) }));
 }
 
 function excerpt(entry: PreviewReply | PreviewPost) {
