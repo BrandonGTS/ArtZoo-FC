@@ -31,7 +31,7 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
         ))}
       </div>
       <AlbumPhotoViewer
-        daily
+        origin="日常"
         album={{ name: '日常图片', photos }}
         open={open}
         index={index}

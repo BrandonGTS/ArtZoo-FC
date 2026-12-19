@@ -20,7 +20,7 @@ import { sendAdjustment, useEnrolledMember } from '../management/preview-invitat
 import { useCheckin } from '../lotteries/checkin';
 import { bindingFor, type Bindings } from '../account/preview-binding';
 import { canManageContacts, type PreviewLogin } from '../contact/preview-contact';
-import { directorySamples } from '../members/directory';
+import { directorySamples, dailyWriters, memberDirectory } from '../members/directory';
 import { PreviewRoles } from './preview-comparison';
 import { previewAccess } from './preview-access';
 import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
@@ -32,7 +32,7 @@ import { usePreviewIdentity, type Member } from './preview-identity';
 import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, greetings, type Greeting, useGreetingExchange } from './greeting';
-import { greetingInbox } from './greeting-inbox';
+import { greetingNotices } from './greeting-inbox';
 import MenuIcon from './menu-icon';
 import {
   deliveredNotices,
@@ -114,7 +114,6 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
     setProfiles((all) => ({ ...all, [number]: { ...initial, ...details, accountId } }));
     return true;
   }
-  const [displays, setDisplays] = useState<Record<string, string[]>>({});
   const [views, setViews] = useState<Record<string, typeof initialView>>({});
   const inbox = {
     marks: useState<Record<string, Status>>({}),
@@ -132,10 +131,6 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
     accounts: () => Object.values(profiles).map((p) => ({ ...withMembership(p), id: p.accountId ?? id })),
     blocked,
     setPerson,
-    shown: displays[accountId],
-    setShown(ids: string[]) {
-      setDisplays((current) => ({ ...current, [accountId]: ids }));
-    },
     inbox,
     signIn,
     registerProfile,
@@ -147,7 +142,8 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
 function useDemoAccount() {
   const identity = usePreviewIdentity();
   const router = useRouter();
-  const { member, profile, logged, setLogged, viewer: active } = identity;
+  const { member, logged, setLogged, viewer: active } = identity;
+  const [displays, setDisplays] = useState<Record<string, string[]>>({});
   const page = usePathname() + '?' + useSearchParams();
   const [settingsAt, setSettingsAt] = useState<string>();
   if (settingsAt && settingsAt !== page) setSettingsAt(undefined);
@@ -177,31 +173,26 @@ function useDemoAccount() {
   const role =
     !logged || changes[accountId]?.disabled ? 'NONE' : duty?.id === accountId ? duty.role : assigned;
   const access = previewAccess(active, viewer.membership, role, accountId);
-  const management = useManagement(access, viewer.name, managementDemo, [owner, guest, ...directorySamples]);
+  const management = useManagement(access, viewer.name, managementDemo, [
+    owner,
+    guest,
+    ...directorySamples,
+    ...dailyWriters
+  ]);
   const reviews = useReviews(logged ? accountId : null, access.admin, viewer.name, managementDemo);
   const contacts = usePreviewContacts(active, access.admin, viewer.name, managementDemo);
   const profiles = memberIds.flatMap((id) => members[id].accounts());
-  function directory(allAccounts = false) {
-    // A profile slot may have switched back to its example after an invited member submitted an appeal.
-    const people =
-      allAccounts && access.admin ? profiles : memberIds.map((id) => ({ ...members[id].person, id }));
-    return [
-      ...people,
-      ...directorySamples
-        .slice(1)
-        .map((m) => ({ ...m, membership: changes[m.id]?.membership ?? m.membership }))
-    ];
-  }
+  const directory = memberDirectory(profiles, changes);
   function roster() {
     const invited = management.enrolled.map((p) => ({
       ...(p.membership === '正式成员' ? owner : friend),
       ...p
     }));
-    return memberRoster([...directory(true), ...invited], access.superAdmin, accountId, changes);
+    return memberRoster([...directory, ...invited], access.superAdmin, accountId, changes);
   }
   return {
     management,
-    community: [...profiles, ...directorySamples.slice(1)].map(({ id, name, location, avatar }) => ({
+    community: directory.map(({ id, name, location, avatar }) => ({
       id,
       name,
       location,
@@ -258,7 +249,11 @@ function useDemoAccount() {
     },
     wishes,
     reviews,
-    ...members[profile],
+    ...members[member],
+    displays,
+    setShown(ids: string[]) {
+      setDisplays((current) => ({ ...current, [accountId]: ids }));
+    },
     settings: {
       ...settings,
       open: settingsAt === page,
@@ -417,25 +412,7 @@ export function useInbox() {
   const [pinned, pin] = inbox.pinned;
   const feedback = useFeedbackMessage();
   const notice = useSearchParams().get('notice');
-  const items: Notice[] = [];
-  for (const id of memberIds) {
-    if (id === member) continue;
-    const sender = account[id];
-    const live = greetingInbox(conversation(id + '/' + member), conversation(member + '/' + id));
-    for (const m of live.greetings)
-      items.push({
-        ...m,
-        id: m.kind + ':' + id + ':' + m.day,
-        createdAt: m.createdAt,
-        type: '打招呼',
-        name: sender.name,
-        avatar: sender.avatar,
-        time: '刚刚',
-        day: 0,
-        respond: m.kind === 'greeting' ? live.respond : undefined,
-        answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
-      });
-  }
+  const items = greetingNotices(account.access.accountId, account.community, conversation);
   const incoming = useContext(Received);
   const now = useInboxClock(contacts.hasNotices || reviews.results.length > 0 || incoming.length > 0);
   const examples =

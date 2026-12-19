@@ -55,6 +55,42 @@ export const directorySamples = samples.map(([name, bio, jobs, friend], i) => ({
 }));
 export type DirectoryMember = Omit<(typeof directorySamples)[number], 'jobs'> & { jobs: string[] };
 
+// These authors already appear in the sample feed. A nickname is never a profile key.
+export const dailyWriters: DirectoryMember[] = (
+  [
+    ['pine', '松枝', '喜欢傍晚的光线和风景。', 'sunset'],
+    ['inlet', '浅湾', '带上相机在海都散步。', 'pier'],
+    ['leaf', '澄叶', '钓鱼、挖宝和收集图鉴。', 'flowers'],
+    ['chestnut', '栗子', '在部队小屋布置温暖的角落。', 'welcome']
+  ] as const
+).map(([id, name, bio, image], index) => ({
+  id: 'writer-' + id,
+  name,
+  bio,
+  avatar: '/artzoo/preview/profile/' + image + '.webp',
+  cover: assets + 'cover-' + (index + 1) + '.webp',
+  location: ['莫古力', '神拳痕'],
+  membership: '正式成员',
+  jobs: []
+}));
+
+export function memberDirectory(
+  accounts: DirectoryMember[],
+  changes: Record<string, { membership: string }>
+) {
+  const people = [...accounts, ...directorySamples.slice(1), ...dailyWriters];
+  return people.map(({ id, name, avatar, cover, location, membership, jobs, bio }) => ({
+    id,
+    name,
+    avatar,
+    cover,
+    location,
+    jobs,
+    bio,
+    membership: changes[id]?.membership ?? membership
+  }));
+}
+
 export const categories = ['全部成员', '正式成员', '其他亲友'].map((label) => ({ key: label, label }));
 export function directoryPage(members: DirectoryMember[], category: string, query: string, page: number) {
   const term = query.trim().toLowerCase();

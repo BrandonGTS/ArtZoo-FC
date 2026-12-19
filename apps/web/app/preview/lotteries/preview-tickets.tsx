@@ -91,8 +91,8 @@ export function useSealedTicket(example?: (typeof samples)[number]) {
 }
 
 // A sealed result must stay private even in the simulated account's collection.
-export function useRevealedSampleWins() {
-  const { accountId, players } = usePreviewAccount();
+export function useRevealedSampleWins(accountId: string) {
+  const { players } = usePreviewAccount();
   const { state } = useContext(GuestTickets)!;
   const { rows, seen } = playerTickets(state, players.find((p) => p.id === accountId) ?? visitor);
   return rows.filter((row) => row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id));

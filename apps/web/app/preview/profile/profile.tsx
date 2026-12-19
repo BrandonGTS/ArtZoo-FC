@@ -10,8 +10,6 @@ import { JOBS } from '../../../components/members/job-catalog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import PreviewHeader from '../preview-header';
-import type { DirectoryMember } from '../members/directory';
-import { usePreviewIdentity } from './preview-identity';
 import { Icon, usePreviewAccount } from './preview-account';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, type Greeting } from './greeting';
@@ -22,31 +20,35 @@ import home from '../home/home-preview.module.css';
 import s from './profile.module.css';
 
 export default function Profile({
-  visitor,
+  memberId,
   empty,
-  sample,
-  back
+  back,
+  embedded = false
 }: {
-  visitor: boolean;
+  memberId?: string;
   empty?: string;
-  sample?: DirectoryMember;
   back?(): void;
+  embedded?: boolean;
 }) {
-  const { profile, member } = usePreviewIdentity();
-  const { logged, person: current, conversation } = usePreviewAccount();
-  const person = sample ?? current;
-  const { exchange, setExchange } = conversation(member + '/' + (sample?.id ?? profile));
+  const { logged, viewerId, directory, community, conversation } = usePreviewAccount();
+  const id = memberId ?? viewerId;
+  const person = directory.find((entry) => entry.id === id);
+  const visitor = viewerId !== id;
+  const available = community.some((entry) => entry.id === id && entry.active);
+  const { exchange, setExchange } = conversation(viewerId, id);
   const [floating, setFloating] = useState<Greeting>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-      <div className={home.pageContent + ' ' + s.page}>
-        <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
-          <h1 className={home.visuallyHidden}>个人主页</h1>
-        </PreviewHeader>
-        {!logged ? (
-          <p>请先登录后再查看个人主页。</p>
+      <div className={embedded ? s.page : home.pageContent + ' ' + s.page}>
+        {!embedded && (
+          <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
+            <h1 className={home.visuallyHidden}>个人主页</h1>
+          </PreviewHeader>
+        )}
+        {!logged || !person ? (
+          <p>{logged ? '找不到这位成员。' : '请先登录后再查看个人主页。'}</p>
         ) : (
           <>
             <div className={s.cover} ref={coverRef}>
@@ -109,7 +111,7 @@ export default function Profile({
                 </div>
               </div>
               {visitor ? (
-                exchange ? (
+                !available ? null : exchange ? (
                   <button
                     type="button"
                     className={s.sent}
@@ -154,9 +156,9 @@ export default function Profile({
             <span className={home.visuallyHidden} role="status">
               {visitor && exchange && '已向' + person.name + '发送' + exchange.sent.label}
             </span>
-            <div className={s.columns}>
-              <ProfileContent visitor={visitor} noWishes={!!sample} />
-              <TicketBook visitor={visitor} empty={sample ? 'none' : empty} />
+            <div className={s.columns} key={id}>
+              <ProfileContent visitor={visitor} memberId={id} embedded={embedded} />
+              <TicketBook visitor={visitor} memberId={id} empty={empty} />
             </div>
             {editor === 'profile' && <ProfileEditor close={() => setEditor(undefined)} />}
             {editor === 'cover' && <CoverEditor cover={coverRef} close={() => setEditor(undefined)} />}

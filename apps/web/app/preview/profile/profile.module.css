@@ -2,7 +2,7 @@
   --preview-content-bottom-gap: 1rem;
   --portrait: clamp(8rem, 14vw, 13rem);
 }
-.page header {
+.page > header {
   margin-bottom: clamp(1rem, 1.5vw, 1.4rem);
 }
 .cover {

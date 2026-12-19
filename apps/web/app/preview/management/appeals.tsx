@@ -8,8 +8,7 @@ import ReviewDialog from './review-dialog';
 import s from './management.module.css';
 
 export default function Appeals() {
-  const { reviews, directory } = usePreviewAccount();
-  const people = directory(true);
+  const { reviews, directory: people } = usePreviewAccount();
   const { selected, open, success, contextHolder } = usePanel<Review>();
   const applicant = (r: Review) => people.find((p) => p.id === r.member);
   return (
