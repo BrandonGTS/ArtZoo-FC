@@ -41,26 +41,25 @@ export default function WishBoard(page: BoardPage) {
 type PaperView = { page: BoardPage; cardTemplate?: never } | { page?: never; cardTemplate: ReactElement };
 
 export function WishPapers(props: PaperView) {
-  const { viewer, profile } = usePreviewIdentity();
-  return <Papers key={props.page ? 'board' : viewer + profile} {...props} />;
+  const { profile } = usePreviewIdentity();
+  const { access, person } = usePreviewAccount();
+  return <Papers key={props.page ? 'board' : access.accountId + (person.accountId ?? profile)} {...props} />;
 }
 function Papers({ page, cardTemplate }: PaperView) {
-  const { viewer, profile } = usePreviewIdentity();
-  const { wishes, owner, guest, friend, access } = usePreviewAccount();
+  const { profile } = usePreviewIdentity();
+  const { wishes, names, person, access, owner, guest, friend } = usePreviewAccount();
+  const viewer = access.accountId;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const controller = useRef<ReturnType<typeof mountWishBoard> | null>(null);
   const [selected, select] = useState<string>();
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const editorId = useId();
-  const names = { owner: owner.name, guest: guest.name, friend: friend.name };
-  const list = () => wishes.list(viewer, names, page ? undefined : profile);
+  const list = () => wishes.list(viewer, names, page ? undefined : (person.accountId ?? profile));
   const wish = selected ? list().find((item) => item.id === selected) : undefined;
   const discussion = wish && wishes.discussion(wish.id, viewer, names);
   const cards = useEffectEvent(list);
-  const publish = useEffectEvent((item: Wish) => {
-    if (access.canPublishWish) wishes.publish(item, viewer);
-  });
+  const publish = useEffectEvent((item: Wish) => wishes.publish(item, access));
   const remove = useEffectEvent((id: string) => wishes.remove(id, viewer, access.superAdmin));
   useLayoutEffect(() => {
     if (!root) return;
@@ -80,7 +79,7 @@ function Papers({ page, cardTemplate }: PaperView) {
   // Keep the open paper and its scroll position when login changes who is reading it.
   useLayoutEffect(() => {
     controller.current?.changeViewer(cards());
-  }, [viewer, profile, owner.name, guest.name, friend.name]);
+  }, [viewer, profile, owner.name, guest.name, friend.name, access.canPublishWish]);
   const ink = { '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties;
   const papers = <div className={page ? 'wb-papers' : styles.cards} data-papers />;
   const detail = (

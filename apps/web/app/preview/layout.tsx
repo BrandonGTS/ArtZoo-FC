@@ -5,7 +5,6 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import ActivitiesPreviewContent from './activities/activities-preview-content';
 import { PreviewActivityPlanningProvider } from './activities/preview-activity-planning';
-import { PreviewActivityRegistrationProvider } from './activities/preview-activity-registrations';
 import { PreviewAlbums } from './album/preview-albums';
 import AlbumPreviewContent from './album/album-preview-content';
 import { DailySession } from './daily/daily-preview-feed';
@@ -18,20 +17,18 @@ export default function PreviewLayout({ children }: { children: ReactNode }) {
   if (process.env.NODE_ENV !== 'development') notFound();
 
   const preview = (
-    <PreviewActivityRegistrationProvider>
-      <PreviewActivityPlanningProvider>
-        <PreviewNavigation
-          placeholder={<PreviewContent incoming />}
-          pagePreviews={{
-            daily: <DailyPreviewContent />,
-            activities: <ActivitiesPreviewContent />,
-            album: <AlbumPreviewContent />
-          }}
-        >
-          {children}
-        </PreviewNavigation>
-      </PreviewActivityPlanningProvider>
-    </PreviewActivityRegistrationProvider>
+    <PreviewActivityPlanningProvider>
+      <PreviewNavigation
+        placeholder={<PreviewContent incoming />}
+        pagePreviews={{
+          daily: <DailyPreviewContent />,
+          activities: <ActivitiesPreviewContent />,
+          album: <AlbumPreviewContent />
+        }}
+      >
+        {children}
+      </PreviewNavigation>
+    </PreviewActivityPlanningProvider>
   );
   return (
     <PreviewIdentityProvider>

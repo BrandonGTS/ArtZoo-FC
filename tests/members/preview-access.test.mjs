@@ -126,7 +126,7 @@ test('wishes stay readable, guest writes are ignored, and a friend can join the 
   const entry = { interested: true, replies: [{ id: 'reply', mine: true, text: '一起去' }] };
   board.update('public', 'anonymous', entry);
   board.remove('public', 'anonymous', true);
-  board.publish({ ...wish, id: 'other' }, 'friend');
+  board.publish({ ...wish, id: 'other' }, friend);
   assert.deepEqual(board.discussion('public', 'anonymous', names), { interested: false, replies: [] });
   assert.equal(board.list('anonymous', names).length, 1);
   board.update('public', 'friend', entry);

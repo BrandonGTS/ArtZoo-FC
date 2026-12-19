@@ -9,12 +9,11 @@ import { checkinChanged } from '../../../components/checkin/checkin-events';
 import { useLotteryList, useLotteryResource } from '../../../components/lottery/lottery-browser';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import type { CheckinSummary } from '../../../server/checkin/contract';
-import { useViewerState } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
 import SampleSession from '../lotteries/sample-session';
 import { useAuthSession } from '../../../components/auth-session';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
-import { drawSample } from '../lotteries/sample-tickets';
 import Ticket from '../lotteries/ticket';
 import { PendingTicket } from '../lotteries/ticket-history';
 import ticket from '../lotteries/tickets.module.css';
@@ -41,7 +40,10 @@ function FeaturedTicket() {
 const path = (page: number) => `/api/lotteries?page=${page}&category=ongoing`;
 function TicketDeck({ owner }: { owner?: string }) {
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
-  const [result, show] = useViewerState<string | undefined>(() => undefined);
+  const { access } = usePreviewAccount();
+  const [results, setResults] = useState<Record<string, string | undefined>>({});
+  const result = results[access.accountId];
+  const show = (id?: string) => setResults((prev) => ({ ...prev, [access.accountId]: id }));
   const deck = useRef<HTMLDivElement>(null);
   const gesture = useRef({ x: 0, y: 0 });
   type Page = ReturnType<typeof useLotteryList>['data'];
@@ -49,7 +51,7 @@ function TicketDeck({ owner }: { owner?: string }) {
   // Keep the moving tickets mounted while the next API page refreshes.
   const [buffer, keep] = useState<Page[]>([]);
   const list = usePreviewTickets(path(page), true);
-  const { examples, setExamples, reload, busy, change, contextHolder } = list;
+  const { examples, draw, reload, busy, change, contextHolder } = list;
   const cached = buffer.find((item) => item?.page === page) ?? null;
   const data = list.data ?? (list.loading ? cached : null);
   const open = owner ? (data?.items ?? []) : examples.filter((row) => row.state === 'OPEN');
@@ -128,7 +130,7 @@ function TicketDeck({ owner }: { owner?: string }) {
         <PendingTicket
           compact
           id={result}
-          key={result}
+          key={access.accountId + result}
           owner={owner}
           example={example(result)}
           seen={list.seen.get(result)}
@@ -158,8 +160,7 @@ function TicketDeck({ owner }: { owner?: string }) {
               join={() => void change(row.id, 'join')}
               open={(view) => setDetail({ id: row.id, view })}
               drawn={() => {
-                setExamples((items) => items.map((item) => (item.id === row.id ? drawSample(item) : item)));
-                scratch(row.id);
+                if (draw(row.id)) scratch(row.id);
               }}
               revealed={false}
               reveal={(time) => list.reveal(row.id, time)}

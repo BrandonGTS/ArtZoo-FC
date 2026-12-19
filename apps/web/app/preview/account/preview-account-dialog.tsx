@@ -2,13 +2,15 @@
 
 import { ConfigProvider } from 'antd';
 import dynamic from 'next/dynamic';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import PaperModal from '../../../components/ui/paper-modal';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { usePreviewIdentity, type AccountEntry } from '../profile/preview-identity';
 import home from '../home/home-preview.module.css';
 import AccountForm, { type FormMode } from './account-form';
+import { requestInvitation } from '../management/preview-invitations';
+import type { InviteResult } from '../management/desk';
 import s from './account-dialog.module.css';
 
 const GuestContact = dynamic(() => import('../contact/guest-contact'), { ssr: false });
@@ -25,19 +27,43 @@ type Screen = keyof typeof headings;
 
 export default function PreviewAccountDialog() {
   const hydrated = useHydrated();
-  const { dialog, logged } = usePreviewIdentity();
+  const { dialog, logged, invitationToken } = usePreviewIdentity();
   return (
     <>
       {!logged && (
         <link rel={dialog && dialog !== 'contact' ? 'preload' : 'prefetch'} as="image" href={welcome} />
       )}
       {!logged && hydrated && <GuestContact />}
-      {dialog && dialog !== 'contact' && hydrated && <AccountDialog key={dialog} entry={dialog} />}
+      {dialog &&
+        dialog !== 'contact' &&
+        hydrated &&
+        (dialog === 'issued' && invitationToken ? (
+          <IssuedInvitation key={invitationToken} token={invitationToken} />
+        ) : (
+          dialog !== 'issued' && <AccountDialog key={dialog} entry={dialog} />
+        ))}
     </>
   );
 }
 
-function AccountDialog({ entry }: { entry: AccountEntry }) {
+function IssuedInvitation({ token }: { token: string }) {
+  const [result, setResult] = useState<InviteResult>();
+  useEffect(() => {
+    let active = true;
+    void requestInvitation(token).then((value) => {
+      if (active) setResult(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  if (!result) return null;
+  const entry =
+    result.status === '可使用' ? (result.membership === '正式成员' ? 'member' : 'friend') : 'expired';
+  return <AccountDialog entry={entry} token={token} reason={result.status} />;
+}
+
+function AccountDialog({ entry, token, reason }: { entry: AccountEntry; token?: string; reason?: string }) {
   const { finishLogin, closeAccount, origin } = usePreviewIdentity();
   // A native activity dialog makes body portals inert. Keep the same login sheet above it.
   const [native] = useState(() => !!document.querySelector('dialog:modal'));
@@ -45,6 +71,8 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
   const invitation = entry === 'member' || entry === 'friend';
   const membership = entry === 'friend' ? '其他亲友' : '正式成员';
   const [screen, setScreen] = useState<Screen>(invitation ? 'register' : entry);
+  const [invalid, setInvalid] = useState(reason);
+  const [pending, setPending] = useState(false);
   const [phone, setPhone] = useState('');
   const [closed, setClosed] = useState<'cancel' | 'login'>();
   const panel = useRef<HTMLDivElement>(null);
@@ -88,7 +116,9 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
         transitionName=""
         maskTransitionName=""
         footer={null}
-        onCancel={() => setClosed('cancel')}
+        onCancel={() => {
+          if (!pending) setClosed('cancel');
+        }}
         afterClose={() => {
           if (closed === 'login') finishLogin();
           closeAccount();
@@ -118,6 +148,19 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
                 phone={phone}
                 setPhone={setPhone}
                 membership={membership}
+                invitation={
+                  screen === 'register' && token
+                    ? {
+                        token,
+                        pending,
+                        setPending,
+                        expire(status) {
+                          setInvalid(status);
+                          setScreen('expired');
+                        }
+                      }
+                    : undefined
+                }
                 switchTo={setScreen}
                 complete={complete}
               />
@@ -125,7 +168,13 @@ function AccountDialog({ entry }: { entry: AccountEntry }) {
               <>
                 <p role="status" className={s.note}>
                   {screen === 'expired'
-                    ? '请向部队管理员获取新的邀请链接。'
+                    ? invalid === '已使用'
+                      ? '这条邀请链接已使用，请向部队管理员获取新的链接。'
+                      : invalid === '已过期'
+                        ? '这条邀请链接已过期，请向部队管理员获取新的链接。'
+                        : token
+                          ? '请在同一浏览器中保留创建邀请的预览页，或重新获取邀请链接。'
+                          : '请向部队管理员获取新的邀请链接。'
                     : screen === 'registered'
                       ? '欢迎加入 ArtZoo！请使用刚刚注册的手机号登录。'
                       : '请使用新密码重新登录。'}

@@ -5,6 +5,13 @@ import { previewCodeState } from '../../apps/web/app/preview/account/preview-cod
 const sent = { purpose: 'register', time: 1000, attempts: 0 };
 const at = (elapsed, mode = 'register', code = sent) => previewCodeState(code, mode, sent.time + elapsed);
 
+test('registration codes are bound to one invitation without resetting the phone cooldown', () => {
+  const code = { ...sent, token: 'one' };
+  assert.deepEqual(previewCodeState(code, 'register', 4000, 'one'), { remaining: 57, active: true });
+  assert.deepEqual(previewCodeState(code, 'register', 4000, 'two'), { remaining: 57, active: false });
+  assert.equal(at(3000, 'register', code).active, false);
+});
+
 test('preview registration and recovery share a resend timer but cannot reuse each other’s codes', () => {
   assert.deepEqual(previewCodeState(undefined, 'reset', 0), { remaining: 0, active: false });
   assert.deepEqual(at(0), { remaining: 60, active: true });

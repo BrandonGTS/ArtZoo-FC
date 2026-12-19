@@ -15,7 +15,7 @@ import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
-import { drawSample, publishedSample } from './sample-tickets';
+import { publishedSample } from './sample-tickets';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
 import { localPage, participated } from './ticket-state';
@@ -83,7 +83,7 @@ function Catalog() {
   }
   const path = `/api/lotteries?page=${page}&category=${category}&search=${encodeURIComponent(search)}`;
   const tickets = usePreviewTickets(scratching ? null : path, ongoing);
-  const { data, error: listError, loading: fetching, revision, reload, examples, setExamples } = tickets;
+  const { data, error: listError, loading: fetching, revision, reload, examples, draw } = tickets;
   const { busy, change, notify, contextHolder, seen } = tickets;
   const draws = useLotteryResource<{ id: string; title: string }[]>(
     '/api/lotteries?view=my-draws',
@@ -129,8 +129,7 @@ function Catalog() {
 
   function previewDraw(ticket: (typeof examples)[number]) {
     if (!access.canEnterLottery(ticket.audience)) return;
-    setExamples((items) => [drawSample(ticket), ...items.filter((item) => item.id !== ticket.id)]);
-    goScratch(ticket.id);
+    if (draw(ticket.id)) goScratch(ticket.id);
   }
 
   const problem = actor ? (scratching ? draws.error : listError) : error;
@@ -203,7 +202,7 @@ function Catalog() {
         <div className={styles.grid + ' ' + styles.palette}>
           {waiting.items.map(({ id }) => (
             <PendingTicket
-              key={access.viewer + id}
+              key={access.accountId + id}
               id={id}
               focus={id === target}
               example={actor ? undefined : examples.find((row) => row.id === id)}
@@ -262,7 +261,7 @@ function Catalog() {
       {creating && canCreate && session && !error && (
         <div data-pause-page-wheel>
           <CreateLotteryDialog
-            key={access.viewer}
+            key={access.accountId}
             close={closeCreator}
             published={(sample) => {
               closeCreator();

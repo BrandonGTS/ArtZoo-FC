@@ -9,13 +9,15 @@ import {
   type ReactNode,
   type SetStateAction
 } from 'react';
-import type { AdminRole, Membership } from '@artzoo/domain';
+import type { AdminRole, Membership, Identity } from '@artzoo/domain';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';
+import { sendAdjustment, useEnrolledMember } from '../management/preview-invitations';
+import { useCheckin } from '../lotteries/checkin';
 import { bindingFor, type Bindings } from '../account/preview-binding';
 import { canManageContacts, type PreviewLogin } from '../contact/preview-contact';
 import { directorySamples } from '../members/directory';
@@ -32,7 +34,16 @@ import AccountDropdown from './account-dropdown';
 import { GreetingPicker, greetings, type Greeting, useGreetingExchange } from './greeting';
 import { greetingInbox } from './greeting-inbox';
 import MenuIcon from './menu-icon';
-import { initialView, samples, setStatus, visibleNotices, type Status, type Notice } from '../messages/inbox';
+import {
+  deliveredNotices,
+  initialView,
+  samples,
+  setStatus,
+  visibleNotices,
+  type Status,
+  type Notice
+} from '../messages/inbox';
+import { Received } from '../messages/received';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
@@ -96,14 +107,14 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
   }
   function registerProfile(
     number: string,
-    details: Pick<typeof initial, 'name' | 'location' | 'membership'>
+    details: Pick<typeof initial, 'name' | 'location' | 'membership'>,
+    accountId: string = crypto.randomUUID()
   ) {
     if (hasProfile(number)) return false;
-    const accountId = crypto.randomUUID();
     setProfiles((all) => ({ ...all, [number]: { ...initial, ...details, accountId } }));
     return true;
   }
-  const [shown, setShown] = useState<string[]>();
+  const [displays, setDisplays] = useState<Record<string, string[]>>({});
   const inbox = {
     marks: useState<Record<string, Status>>({}),
     example: useState<Greeting>(),
@@ -117,8 +128,10 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
     accounts: () => Object.values(profiles).map((p) => ({ ...withMembership(p), id: p.accountId ?? id })),
     blocked,
     setPerson,
-    shown,
-    setShown,
+    shown: displays[accountId],
+    setShown(ids: string[]) {
+      setDisplays((current) => ({ ...current, [accountId]: ids }));
+    },
     inbox,
     signIn,
     registerProfile,
@@ -129,6 +142,7 @@ function useMember(id: Member, initial: typeof owner & { accountId?: string }, c
 }
 function useDemoAccount() {
   const identity = usePreviewIdentity();
+  const router = useRouter();
   const { member, profile, logged, setLogged, viewer: active } = identity;
   const page = usePathname() + '?' + useSearchParams();
   const [settingsAt, setSettingsAt] = useState<string>();
@@ -142,6 +156,14 @@ function useDemoAccount() {
     friend: useMember('friend', friend, changes)
   };
   const { person: viewer, inbox, settings, accountId } = members[member];
+  const listen = useEnrolledMember((id, next) => {
+    setChanges((current) => ({ ...current, [id]: next }));
+    if (next.disabled && logged && id === accountId) {
+      setSettingsAt(undefined);
+      setLogged(false);
+      if (getStandalonePage(window.location.pathname)) router.replace('/preview/home');
+    }
+  });
   const registered = (phone: string) => memberIds.find((id) => members[id].hasProfile(phone));
   const [login, setLogin] = useState<PreviewLogin>();
   const [duty, setDuty] = useState<{ id: string; role: AdminRole } | undefined>(
@@ -150,16 +172,15 @@ function useDemoAccount() {
   const assigned = changes[accountId]?.role ?? (canManageContacts(active, login) ? 'ADMIN' : 'NONE');
   const role =
     !logged || changes[accountId]?.disabled ? 'NONE' : duty?.id === accountId ? duty.role : assigned;
-  const access = previewAccess(active, viewer.membership, role);
-  const management = useManagement(access, viewer.name, managementDemo);
+  const access = previewAccess(active, viewer.membership, role, accountId);
+  const management = useManagement(access, viewer.name, managementDemo, [owner, guest, ...directorySamples]);
   const reviews = useReviews(logged ? accountId : null, access.admin, viewer.name, managementDemo);
   const contacts = usePreviewContacts(active, access.admin, viewer.name, managementDemo);
+  const profiles = memberIds.flatMap((id) => members[id].accounts());
   function directory(allAccounts = false) {
     // A profile slot may have switched back to its example after an invited member submitted an appeal.
     const people =
-      allAccounts && access.admin
-        ? memberIds.flatMap((id) => members[id].accounts())
-        : memberIds.map((id) => ({ ...members[id].person, id }));
+      allAccounts && access.admin ? profiles : memberIds.map((id) => ({ ...members[id].person, id }));
     return [
       ...people,
       ...directorySamples
@@ -168,10 +189,21 @@ function useDemoAccount() {
     ];
   }
   function roster() {
-    return memberRoster(directory(true), access.superAdmin, accountId, changes);
+    const invited = management.enrolled.map((p) => ({
+      ...(p.membership === '正式成员' ? owner : friend),
+      ...p
+    }));
+    return memberRoster([...directory(true), ...invited], access.superAdmin, accountId, changes);
   }
   return {
     management,
+    names: Object.fromEntries(profiles.map(({ id, name }) => [id, name])),
+    players: profiles.map(({ id, name, membership }): Identity => ({
+      id,
+      displayName: name,
+      membership: membership === '正式成员' ? 'MEMBER' : 'FRIEND',
+      active: !changes[id]?.disabled
+    })),
     directory,
     roster,
     viewerId: accountId,
@@ -180,7 +212,10 @@ function useDemoAccount() {
       const actor = all.find((m) => m.id === accountId);
       const target = all.find((m) => m.id === id);
       if (!actor || !target) return;
-      setChanges((current) => updateMember(current, actor, target, next));
+      const updated = updateMember(changes, actor, target, next);
+      if (updated === changes) return;
+      setChanges(updated);
+      if (management.enrolled.some((person) => person.id === id)) sendAdjustment(id, next);
     },
     switchDemo(target: Member | null, next?: AdminRole) {
       if (!managementDemo || (target && changes[target]?.disabled)) return;
@@ -229,9 +264,16 @@ function useDemoAccount() {
       setLogin({ member: target, ...account });
       return true;
     },
-    registerProfile(number: string, details: Parameters<typeof members.owner.registerProfile>[1]) {
+    registered,
+    registerProfile(
+      number: string,
+      details: Parameters<typeof members.owner.registerProfile>[1],
+      id?: string
+    ) {
       const target = details.membership === '其他亲友' ? 'friend' : 'owner';
-      return !registered(number) && members[target].registerProfile(number, details);
+      const added = !registered(number) && members[target].registerProfile(number, details, id);
+      if (added && id) listen(id);
+      return added;
     },
     codes,
     setCodes,
@@ -383,10 +425,18 @@ export function useInbox() {
         answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
       });
   }
-  const now = useInboxClock(contacts.hasNotices || reviews.results.length > 0);
-  const examples = member === 'friend' ? [] : samples(visitor, greetings, answer, reply, now);
+  const incoming = useContext(Received);
+  const now = useInboxClock(contacts.hasNotices || reviews.results.length > 0 || incoming.length > 0);
+  const examples =
+    member === 'friend' || account.viewerId !== member ? [] : samples(visitor, greetings, answer, reply, now);
   const messages = visibleNotices(
-    [...contacts.notices(now), ...reviews.notices(now), ...items, ...examples],
+    [
+      ...deliveredNotices(incoming, account.access.accountId, now),
+      ...contacts.notices(now),
+      ...reviews.notices(now),
+      ...items,
+      ...examples
+    ],
     marks
   );
   const unread = messages.filter((m) => m.fresh);
@@ -581,6 +631,7 @@ function MessageList({
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const { logged, setLogged, viewer: person, settings, access } = usePreviewAccount();
+  const checkin = useCheckin();
   const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
@@ -651,6 +702,21 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
             >
               <MenuIcon name="profile" />
               {visiting ? '切回本人视角' : '个人主页'}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-label="签到记录"
+              aria-haspopup="dialog"
+              onClick={() => {
+                close();
+                checkin.show();
+              }}
+            >
+              <MenuIcon name="calendar" />
+              签到记录
+              <small className={s.checkin}>{checkin.done ? '今日已签到' : '去签到'}</small>
             </button>
             <button
               type="button"

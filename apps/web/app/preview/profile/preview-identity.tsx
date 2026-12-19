@@ -13,7 +13,11 @@ export type Viewer = Member | 'anonymous';
 
 export type AccountEntry = 'login' | 'reset' | 'member' | 'friend' | 'expired';
 
-function previewEntry(account: string | null, invite: string | null): AccountEntry | 'contact' | null {
+function previewEntry(
+  account: string | null,
+  invite: string | null
+): AccountEntry | 'issued' | 'contact' | null {
+  if (invite && /^[a-f0-9]{32}[.][a-f0-9]{32}$/.test(invite)) return 'issued';
   if (invite !== null) return invite === 'member' || invite === 'friend' ? invite : 'expired';
   return account === 'login' || account === 'reset' || account === 'contact' ? account : null;
 }
@@ -99,6 +103,7 @@ function useIdentity() {
     home,
     visiting,
     dialog,
+    invitationToken: params.get('invite'),
     origin,
     openLogin: () => loginFor(''),
     loginFor,
@@ -121,19 +126,4 @@ export function PreviewIdentityProvider({ children }: { children: ReactNode }) {
 }
 export function usePreviewIdentity() {
   return useContext(Identity)!;
-}
-
-// Preserve each demo member's edits across changes of perspective, only within this preview.
-export function useViewerState<T>(initial: () => T) {
-  const { viewer } = usePreviewIdentity();
-  return useViewerStates(initial)[viewer];
-}
-
-export function useViewerStates<T>(initial: () => T) {
-  return {
-    owner: useState(initial),
-    guest: useState(initial),
-    friend: useState(initial),
-    anonymous: useState(initial)
-  };
 }

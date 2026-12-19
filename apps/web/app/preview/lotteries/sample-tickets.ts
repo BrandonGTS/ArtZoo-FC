@@ -73,7 +73,7 @@ function sample(
       membership: 'MEMBER',
       eligible: !monthly,
       reason: monthly ? '签到未满 15 天' : null,
-      count: monthly ? 12 : null,
+      count: monthly ? 0 : null,
       prize: null,
       state: 'NONE',
       source: null,
@@ -84,16 +84,21 @@ function sample(
 
 export function ticketForViewer(row: LotteryView, access: PreviewAccess): LotteryView {
   const membership = access.membership ?? '';
-  if (access.canEnterLottery(row.audience)) return { ...row, mine: { ...row.mine, membership } };
+  const allowed = access.canEnterLottery(row.audience);
+  const result =
+    (allowed && row.mine.prize) || row.id !== 'winter'
+      ? row.result
+      : row.result && {
+          ...row.result,
+          winners: row.result.winners.map((winner) =>
+            winner.gameNickname === '你' ? { ...winner, gameNickname: '白桃乌龙' } : winner
+          )
+        };
+  if (allowed) return { ...row, result, mine: { ...row.mine, membership } };
   return {
     ...row,
     isCreator: access.signed && row.isCreator,
-    result: row.result && {
-      ...row.result,
-      winners: row.result.winners.map((winner) =>
-        winner.gameNickname === '你' ? { ...winner, gameNickname: '白桃乌龙' } : winner
-      )
-    },
+    result,
     mine: {
       membership,
       gameNickname: '',
@@ -108,14 +113,11 @@ export function ticketForViewer(row: LotteryView, access: PreviewAccess): Lotter
   };
 }
 
-export function enterSample(row: LotteryView): LotteryView {
-  const count = row.kind === 'MONTHLY' ? (row.mine.count ?? 0) + 1 : null;
-  if (count && count < row.minDays!) return { ...row, mine: { ...row.mine, count } };
+function enterSample(row: LotteryView): LotteryView {
   return {
     ...row,
     mine: {
       ...row.mine,
-      count,
       eligible: true,
       reason: null,
       state: 'ACTIVE',
@@ -125,8 +127,8 @@ export function enterSample(row: LotteryView): LotteryView {
   };
 }
 
-export function drawSample(row: LotteryView): LotteryView {
-  const won = ['potion', 'coins', 'winter'].includes(row.id);
+function drawSample(row: LotteryView): LotteryView {
+  const won = row.id === 'winter';
   const names = [
     won ? '你' : '云间月',
     '小明',

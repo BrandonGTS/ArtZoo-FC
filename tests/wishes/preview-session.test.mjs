@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWishSession } from '../../apps/web/app/preview/wishes/wish-session.ts';
+import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 
 const names = { owner: '白桃乌龙', guest: '月下团子' };
 const sample = {
@@ -17,7 +18,7 @@ const sample = {
 
 test('board and profiles use the same wishes and only the author can remove a wish', () => {
   const session = createWishSession([]);
-  session.publish(sample, 'owner');
+  session.publish(sample, previewAccess('owner', '正式成员', 'NONE'));
   assert.equal(session.list('owner', names)[0].mine, true);
   assert.equal(session.list('guest', names, 'guest').length, 0);
   assert.equal(session.list('guest', names, 'owner')[0].author, names.owner);
@@ -26,6 +27,26 @@ test('board and profiles use the same wishes and only the author can remove a wi
   session.remove(sample.id, 'owner');
   assert.deepEqual(session.list('owner', names), []);
   assert.deepEqual(session.list('guest', names, 'owner'), []);
+});
+
+test('publishing follows current membership and attributes posts to the signed-in account', () => {
+  const session = createWishSession([]);
+  const promoted = previewAccess('friend', '正式成员', 'NONE');
+  const demoted = previewAccess('owner', '其他亲友', 'SUPER_ADMIN');
+  const invited = previewAccess('friend', '正式成员', 'NONE', 'new-member');
+  assert.equal(session.publish(sample, demoted), false);
+  assert.equal(session.publish(sample, promoted), true);
+  assert.equal(session.publish(sample, invited), false);
+  const values = { ...names, friend: '山岚', 'new-member': '新成员' };
+  assert.equal(session.list('friend', values, 'friend')[0].mine, true);
+  assert.equal(session.list('new-member', values)[0].author, '山岚');
+  assert.equal(session.publish({ ...sample, id: 'another' }, invited), true);
+  session.remove('another', 'friend');
+  assert.equal(session.list('friend', values, 'new-member')[0].mine, false);
+  assert.equal(
+    session.publish({ ...sample, id: 'denied' }, previewAccess('friend', '其他亲友', 'NONE')),
+    false
+  );
 });
 
 test('interest follows the viewer, with the same total on the board and the profile', () => {

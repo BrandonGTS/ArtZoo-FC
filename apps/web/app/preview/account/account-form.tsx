@@ -12,6 +12,7 @@ import { Icon, usePreviewAccount } from '../profile/preview-account';
 import ServerPicker from '../profile/server-picker';
 import { profileDialog } from '../profile/profile-dialog';
 import { previewCodeState, type PreviewCode } from './preview-code';
+import { applicantFor, requestInvitation } from '../management/preview-invitations';
 import s from './account-dialog.module.css';
 
 export type FormMode = 'login' | 'reset' | 'register';
@@ -19,6 +20,12 @@ type EntryProps = {
   mode: FormMode;
   phone: string;
   membership: string;
+  invitation?: {
+    token: string;
+    pending: boolean;
+    setPending(value: boolean): void;
+    expire(reason: string): void;
+  };
   setPhone(phone: string): void;
   switchTo(mode: 'login' | 'reset'): void;
   complete(mode: FormMode): void;
@@ -64,11 +71,13 @@ type Failure = { field: string; message: string };
 
 export default function AccountForm(props: Props) {
   const { mode, phone } = props;
-  const { signIn, registerProfile, codes, setCodes } = usePreviewAccount();
+  const { signIn, registered, registerProfile, codes, setCodes } = usePreviewAccount();
+  const invitation = mode === 'register' ? props.invitation : undefined;
   const login = mode === 'login',
     register = mode === 'register',
     change = mode === 'change';
   const form = useRef<HTMLFormElement>(null);
+  const focusCode = useRef(false);
   const prefix = useId();
   const [location, setLocation] = useState<string[]>([]);
   const [failure, fail] = useState<Failure>();
@@ -77,7 +86,7 @@ export default function AccountForm(props: Props) {
   const [filled, setFilled] = useState(false);
   const number = change ? phone : mainlandPhoneDigits(phone);
   const sent = number ? codes[number] : undefined;
-  const { remaining, active } = previewCodeState(sent, mode, now);
+  const { remaining, active } = previewCodeState(sent, mode, now, invitation?.token);
   const expired = change && sent?.purpose === 'change' && !active;
   const error = expired && failure?.field === 'code' ? undefined : failure;
   const timing = !login && (remaining > 0 || active);
@@ -99,24 +108,37 @@ export default function AccountForm(props: Props) {
     target?.closest('[data-field]')?.scrollIntoView({ block: 'nearest' });
   }, [error]);
 
-  function send() {
-    if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
-    const time = Date.now();
-    if (login || previewCodeState(sent, mode, time).remaining) return;
-    fail(undefined);
-    setFilled(false);
-    saveCode(number, { purpose: mode, time, attempts: 0 });
-    tick(time);
+  // Invitation validation makes the form inert. Move focus only once React has re-enabled it.
+  useLayoutEffect(() => {
+    if (!focusCode.current || invitation?.pending) return;
+    focusCode.current = false;
     const input = form.current?.querySelector<HTMLInputElement>('input[name="code"]');
     if (input) {
       input.value = '';
       input.focus();
     }
+  }, [sent, invitation?.pending]);
+
+  async function send() {
+    if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
+    if (login || invitation?.pending || previewCodeState(sent, mode, Date.now()).remaining) return;
+    if (invitation) {
+      invitation.setPending(true);
+      const result = await requestInvitation(invitation.token).finally(() => invitation.setPending(false));
+      if (result.status !== '可使用') return invitation.expire(result.status);
+    }
+    const time = Date.now();
+    fail(undefined);
+    setFilled(false);
+    focusCode.current = true;
+    saveCode(number, { purpose: mode, time, attempts: 0, token: invitation?.token });
+    tick(time);
   }
 
   // Only validate the demo locally. Never persist a password or pass it to site auth.
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (invitation?.pending) return;
     const data = new FormData(event.currentTarget);
     const value = (key: Field) => String(data.get(key) ?? '');
     try {
@@ -125,7 +147,7 @@ export default function AccountForm(props: Props) {
       if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
       if (!login) {
         if (sent?.purpose !== mode) return fail({ field: 'code', message: '请先获取验证码' });
-        if (!previewCodeState(sent, mode, Date.now()).active)
+        if (!previewCodeState(sent, mode, Date.now(), invitation?.token).active)
           return fail({ field: 'code', message: '验证码已失效，请重新获取' });
         if (!/^\d{6}$/.test(value('code'))) return fail({ field: 'code', message: '请输入 6 位数字验证码' });
         if (value('code') !== demoCode) {
@@ -142,8 +164,22 @@ export default function AccountForm(props: Props) {
       }
       if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
       if (!login) validatePassword(value('password'), value('confirmPassword'));
-      if (register && !registerProfile(number, { name, location, membership: props.membership }))
-        return fail({ field: 'phone', message: '此手机号已注册，请登录' });
+      if (register) {
+        const duplicate = { field: 'phone', message: '此手机号已注册，请登录' };
+        if (registered(number)) return fail(duplicate);
+        if (invitation) {
+          invitation.setPending(true);
+          const result = await applicantFor(invitation.token, number, name, location)
+            .then((applicant) => requestInvitation(invitation.token, applicant))
+            .finally(() => invitation.setPending(false));
+          if (result.status === '手机号重复') return fail(duplicate);
+          if (result.status === '昵称重复')
+            return fail({ field: 'displayName', message: '该服务器已有同名角色' });
+          if (result.status !== '已注册') return invitation.expire(result.status);
+          registerProfile(number, { name, location, membership: result.member.membership }, result.member.id);
+        } else if (!registerProfile(number, { name, location, membership: props.membership }))
+          return fail(duplicate);
+      }
       if (login) {
         if (!signIn(number)) return fail({ field: 'phone', message: '此账号已停用，请联系管理员。' });
       } else if (sent) saveCode(number, { ...sent, purpose: 'used' });
@@ -225,6 +261,8 @@ export default function AccountForm(props: Props) {
 
   return (
     <form
+      inert={invitation?.pending}
+      aria-busy={invitation?.pending}
       noValidate
       autoComplete="off"
       ref={form}
@@ -304,7 +342,7 @@ export default function AccountForm(props: Props) {
                 placeholder={change ? '6 位验证码' : '请输入验证码'}
               />
             </div>
-            <button type="button" disabled={remaining > 0} onClick={send}>
+            <button type="button" disabled={remaining > 0 || invitation?.pending} onClick={send}>
               {remaining > 0
                 ? remaining + ' 秒后重发'
                 : change && sent?.purpose === 'change'
@@ -340,7 +378,7 @@ export default function AccountForm(props: Props) {
           </div>
         </>
       ) : (
-        <button type="submit" className={s.primary}>
+        <button type="submit" className={s.primary} disabled={invitation?.pending}>
           {login ? '登录' : register ? '完成注册' : '重置密码'}
         </button>
       )}

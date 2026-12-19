@@ -2,16 +2,22 @@ import { useState } from 'react';
 import type { PreviewAccess } from '../profile/preview-access';
 import {
   initialAnnouncements,
-  initialInvites,
   makeInvite,
   publish,
   setCurrent,
-  type InviteDraft
+  type InviteDraft,
+  type JoinedMember
 } from './desk';
+import { useInvitations } from './preview-invitations';
 
-export function useManagement(access: PreviewAccess, author: string, demo: boolean) {
+export function useManagement(
+  access: PreviewAccess,
+  author: string,
+  demo: boolean,
+  people: Pick<JoinedMember, 'name' | 'location'>[]
+) {
   const [board, update] = useState(() => initialAnnouncements(Date.now()));
-  const [invites, save] = useState(() => initialInvites(Date.now()));
+  const { invites, add, enrolled } = useInvitations(access.superAdmin, people);
   const [enabled, toggle] = useState(true);
   const current = board.items.find((item) => item.id === board.current);
   return {
@@ -25,7 +31,8 @@ export function useManagement(access: PreviewAccess, author: string, demo: boole
     display(id: string | null) {
       update((prev) => setCurrent(prev, access.admin, id));
     },
-    invites: access.superAdmin ? invites : [],
+    invites,
+    enrolled,
     create(draft: InviteDraft) {
       const invite = makeInvite(draft, access.superAdmin, {
         id: crypto.randomUUID().slice(0, 8),
@@ -33,8 +40,7 @@ export function useManagement(access: PreviewAccess, author: string, demo: boole
         createdAt: Date.now()
       });
       if (!invite) return;
-      save((prev) => [invite, ...prev]);
-      return invite;
+      return add(invite);
     },
     enabled: access.superAdmin && enabled,
     notifyGroup(value: boolean) {
