@@ -3,7 +3,6 @@
 import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
-import { useSearchParams } from 'next/navigation';
 import { useId, useState, useLayoutEffect, useRef } from 'react';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
@@ -15,15 +14,7 @@ import MenuIcon from '../profile/menu-icon';
 import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
 import { usePreviewAccount, type InboxShortcut } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
-import {
-  categories,
-  filterRecords,
-  penalties,
-  previewScenario,
-  submitAppeal,
-  type RecordItem,
-  type Standing
-} from './penalties';
+import { categories, filterRecords, type RecordItem, type Standing } from './penalties';
 import AppealDialog from './appeal-dialog';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
@@ -37,12 +28,12 @@ const announcement = '部队合照请提前到海雾村的部队小屋集合。'
 
 export default function ActivityPenaltiesPage() {
   const { viewer, logged } = usePreviewIdentity();
-  const scenario = previewScenario(useSearchParams().get('state'));
+  const { scenario } = usePreviewAccount().reviews;
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={[home.pageContent, lotteryTheme.cssVar.key, shared.page].join(' ')}>
         {logged ? (
-          <PenaltyList key={viewer + scenario} scenario={scenario} />
+          <PenaltyList key={viewer + scenario} />
         ) : (
           <div>
             <PreviewHeader announcement={announcement} />
@@ -133,21 +124,19 @@ function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
   );
 }
 
-function PenaltyList({ scenario }: { scenario: ReturnType<typeof previewScenario> }) {
-  const {
-    appeals: [submissions, update]
-  } = usePreviewAccount();
+function PenaltyList() {
+  const { reviews } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
   const [category, select] = useState('全部');
   const [selected, view] = useState<RecordItem | 'rules' | 'attendance'>();
   const dismiss = useRef<() => void>(null);
   const { activities } = usePreviewActivityPlanning();
   const visit = activities.find((a) => a.id === 'preview-attendance-correction');
-  const standing = penalties(scenario, submissions);
+  const standing = reviews.standing;
   const rows = filterRecords(standing.items, category);
   // Local links leave the shared inbox's messages, pagination and read counts unchanged.
   const shortcuts: InboxShortcut[] = [];
-  const result = standing.items.find((item) => item.appeal?.decidedAt);
+  const result = standing.items.find((item) => item.appeal?.decidedAt && !reviews.last(item.id)?.notifiedAt);
   if (result)
     shortcuts.push({
       name: result.activity.title,
@@ -178,7 +167,7 @@ function PenaltyList({ scenario }: { scenario: ReturnType<typeof previewScenario
     select(key);
   }
   function submit(item: RecordItem, reason: string) {
-    update((current) => submitAppeal(current, item, reason));
+    reviews.submit(item, reason);
     dismiss.current = notify('success', '申诉已提交，可在「已申诉」中查看');
     if (category === '可申诉') scroll.current?.focus({ preventScroll: true });
   }

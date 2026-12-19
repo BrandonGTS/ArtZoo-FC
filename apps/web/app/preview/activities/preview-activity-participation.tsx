@@ -39,8 +39,17 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   const confirmation = useRef<HTMLDialogElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const { roster, registration, registeredCount, withdrawn, freeWithdrawal, register, move, withdraw } =
-    usePreviewActivityRegistration(source);
+  const {
+    roster,
+    registration,
+    registeredCount,
+    withdrawn,
+    freeWithdrawal,
+    register,
+    move,
+    withdraw,
+    blocked
+  } = usePreviewActivityRegistration(source);
   const activity = source.mode === 'SERIES' && source.period.number > 1 ? source : roster;
   const status = previewRegistrationStatus(activity, registration);
   const withdrawal = previewWithdrawal(activity, freeWithdrawal);
@@ -101,7 +110,9 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   }
   const canConfirm = withdrawing
     ? withdrawal.allowed && pending.registration === registration
-    : draft !== null && (moving ? canMove : status === 'open') && isPreviewRegistrationValid(activity, draft);
+    : draft !== null &&
+      (moving ? canMove : status === 'open' && !blocked) &&
+      isPreviewRegistrationValid(activity, draft);
 
   function chooseSeat(seatNumber: number, seat: (typeof seats)[number]) {
     if (seat.occupied || ownSeat?.seatNumber === seatNumber) {
@@ -139,7 +150,11 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
       <h3>活动参与</h3>
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>
-        {!logged && status === 'open' ? null : message}
+        {status === 'open' && blocked
+          ? '当前记点已达 3 点，暂时无法报名新的游戏活动。'
+          : !logged && status === 'open'
+            ? null
+            : message}
       </p>
       {registration && !otherPeriod && !confirmed && (
         <>
@@ -185,7 +200,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
                     disabled={
                       !logged
                         ? seat.occupied || status !== 'open'
-                        : !seat.occupied && !mine && status !== 'open' && !canMove
+                        : !seat.occupied && !mine && (status !== 'open' || blocked) && !canMove
                     }
                     onClick={() => chooseSeat(seatNumber, seat)}
                   >

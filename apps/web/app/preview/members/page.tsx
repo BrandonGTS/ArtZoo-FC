@@ -16,7 +16,7 @@ import { usePreviewIdentity } from '../profile/preview-identity';
 import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
-import { categories, directoryPage, directorySamples, type DirectoryMember } from './directory';
+import { categories, directoryPage, type DirectoryMember } from './directory';
 import s from './members.module.css';
 
 const href = '/preview/members';
@@ -87,19 +87,14 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
 }
 
 export default function MembersPage() {
-  const { owner, guest, friend, logged } = usePreviewAccount();
+  const { directory, logged } = usePreviewAccount();
   const { member, directoryView: id } = usePreviewIdentity();
   const [category, select] = useState('全部成员');
   const [query, search] = useState('');
   const [page, go] = useState(1);
   const root = useRef<HTMLDivElement>(null);
   const previous = useRef<{ id: string; scroll: number }>(null);
-  const members = [
-    { id: 'owner', ...owner },
-    { id: 'guest', ...guest },
-    { ...friend, id: 'friend' },
-    ...directorySamples.slice(1)
-  ];
+  const members = directory();
   const selected = members.find((item) => item.id === id);
   const { people, current, totalPages, total } = directoryPage(members, category, query, page);
 
@@ -135,7 +130,7 @@ export default function MembersPage() {
           key={selected.id}
           back={back}
           visitor={selected.id !== member}
-          sample={directorySamples.find((item) => item.id === id)}
+          sample={id?.startsWith('traveler-') ? selected : undefined}
         />
       ) : (
         <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>

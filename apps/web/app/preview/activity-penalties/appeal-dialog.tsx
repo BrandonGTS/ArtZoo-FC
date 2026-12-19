@@ -7,7 +7,7 @@ import { profileDialog } from '../profile/profile-dialog';
 import { reasonError, type RecordItem, type Standing } from './penalties';
 import s from './penalties.module.css';
 
-function Rules({ points, total, revoked, completed }: Standing) {
+function Rules({ points, total, revoked, completed, adjustment }: Standing) {
   return (
     <>
       {total > 0 && (
@@ -15,6 +15,11 @@ function Rules({ points, total, revoked, completed }: Standing) {
           <strong>当前 {points} 点</strong>
           <p>
             共记 {total} 点，{revoked > 0 && '申诉撤销 ' + revoked + ' 点，'}正常完成活动减 {completed} 点。
+            {!!adjustment && (
+              <>
+                到场更正{adjustment > 0 ? '增加' : '撤销'} {Math.abs(adjustment)} 点。
+              </>
+            )}
           </p>
         </section>
       )}
@@ -99,17 +104,19 @@ function Details({ item, editing }: { item: RecordItem; editing: boolean }) {
 
 export default function AppealDialog({
   selected,
+  startEditing,
   standing,
   onClose,
   onSubmit
 }: {
   selected: RecordItem | 'rules';
+  startEditing?: boolean;
   standing: Standing;
   onClose(): void;
   onSubmit(item: RecordItem, reason: string): void;
 }) {
   const item = selected === 'rules' ? null : selected;
-  const [editing, edit] = useState(Boolean(item?.canAppeal && !item.appeal));
+  const [editing, edit] = useState(Boolean(item?.canAppeal && (!item.appeal || startEditing)));
   const [reason, change] = useState('');
   const [open, show] = useState(true);
   const error = item && editing && reasonError(item, reason);

@@ -21,7 +21,7 @@ export type Notice = {
   icon?: 'reply' | 'calendar' | 'heart' | 'ticket' | 'bell' | 'mail';
   summary?: string;
   picture?: string;
-  target?: 'comment' | 'like' | 'fishing' | 'treasure-maps' | 'prize' | 'coins' | 'contact';
+  target?: 'comment' | 'like' | 'fishing' | 'treasure-maps' | 'prize' | 'coins' | 'contact' | 'appeal';
   processed?: boolean;
   sticker?: Greeting;
   answer?: string;
@@ -47,7 +47,7 @@ export function setStatus(current: Record<string, Status>, ids: string[], status
 export function visibleNotices(items: Notice[], status: Record<string, Status>) {
   const visible = items.filter((m) => status[m.id] !== 'deleted');
   // Merge live requests with greetings before truncating the bell or paginating the inbox.
-  if (visible.some((item) => item.target === 'contact')) {
+  if (visible.some((item) => item.target === 'contact' || item.target === 'appeal')) {
     visible.sort((a, b) => a.day - b.day || (b.createdAt ?? 0) - (a.createdAt ?? 0));
   }
   return visible.map((m) => ({ ...m, fresh: status[m.id] ? status[m.id] === 'unread' : !!m.fresh }));

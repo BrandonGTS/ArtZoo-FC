@@ -1,0 +1,89 @@
+'use client';
+
+import { ConfigProvider } from 'antd';
+import { useState } from 'react';
+import { CollectionTabs } from '../../../components/collection-controls';
+import { lotteryTheme } from '../lotteries/preview-tickets';
+import PreviewHeader from '../preview-header';
+import { usePreviewAccount } from '../profile/preview-account';
+import MenuIcon from '../profile/menu-icon';
+import Appeals from './appeals';
+import Letters from './letters';
+import Members from './member-list';
+import Announcements from './announcements';
+import Robot from './robot';
+import home from '../home/home-preview.module.css';
+import members from '../members/members.module.css';
+import shared from '../my-activities/my-activities.module.css';
+import album from '../album/album-preview.module.css';
+import s from './management.module.css';
+
+const sections = [
+  { key: 'appeals', label: '申诉处理', View: Appeals },
+  { key: 'letters', label: '访客留言', View: Letters },
+  { key: 'members', label: '成员与邀请', View: Members, superOnly: true },
+  { key: 'announcements', label: '公告管理', View: Announcements },
+  { key: 'robot', label: 'QQ 机器人', View: Robot, superOnly: true }
+];
+
+export default function ManagementPage() {
+  const { access, viewerId } = usePreviewAccount();
+  return (
+    <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+      <div className={[home.pageContent, lotteryTheme.cssVar.key, shared.page, s.page].join(' ')}>
+        {access.admin ? (
+          <Desk key={viewerId + access.superAdmin} superAdmin={access.superAdmin} />
+        ) : (
+          <div>
+            <PreviewHeader announcement="部队合照请提前到海雾村的部队小屋集合。" />
+            <p role="status">{access.signed ? '当前账号没有管理权限。' : '请先登录管理员账号。'}</p>
+          </div>
+        )}
+      </div>
+    </ConfigProvider>
+  );
+}
+
+function Desk({ superAdmin }: { superAdmin: boolean }) {
+  const [section, choose] = useState('appeals');
+  const visible = sections.filter((item) => superAdmin || !item.superOnly);
+  const { View, key, label } = visible.find((item) => item.key === section) ?? visible[0]!;
+  return (
+    <>
+      <div className={members.page}>
+        <PreviewHeader announcement="本周六 20:00 部队合照，请提前到海雾村集合。" />
+        <div className={members.toolbar + ' ' + s.toolbar}>
+          <div className={members.heading}>
+            <h1>管理中心</h1>
+          </div>
+          <CollectionTabs
+            className={album.categories + ' ' + s.tabs}
+            tabs={visible}
+            activeKey={key}
+            onTabChange={choose}
+          />
+          <label className={s.select}>
+            {label}
+            <MenuIcon name="down" />
+            <select aria-label="管理栏目" value={key} onChange={(event) => choose(event.target.value)}>
+              {visible.map((item) => (
+                <option key={item.key} value={item.key}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div
+        key={key}
+        role="region"
+        aria-label={label}
+        data-management-list
+        className={[shared.list, home.previewScrollbar, s.list].join(' ')}
+      >
+        <View />
+      </div>
+    </>
+  );
+}

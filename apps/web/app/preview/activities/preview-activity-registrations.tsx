@@ -4,18 +4,16 @@ import { ACTIVITY_JOBS, activityStatus, activityWithdrawalPenalty, jobMeetsSeat 
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity, useViewerStates } from '../profile/preview-identity';
 import { createContext, type ReactNode, useContext } from 'react';
-import { previewToday } from './activities-preview-data';
-import type {
-  PreviewActivity,
-  PreviewActivitySeat,
-  PreviewGameActivity,
-  PreviewRegistration
-} from './activities-preview-data';
+import { previewActivitySeats, previewToday } from './activities-preview-data';
+import type { PreviewActivity, PreviewGameActivity, PreviewRegistration } from './activities-preview-data';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
+
+export { previewActivitySeats };
 
 type RegistrationRecord = { selection: PreviewRegistration; withdrawn?: true; freeWithdrawal?: true };
 type RegistrationRecords = Readonly<Record<string, RegistrationRecord | undefined>>;
 type RegistrationStore = {
+  gameRestricted: boolean;
   records: RegistrationRecords;
   roster(activity: PreviewActivity): PreviewActivity;
   register(activity: PreviewActivity, registration: PreviewRegistration): void;
@@ -61,16 +59,6 @@ export function previewActivityStatus(activity: PreviewActivity, registeredCount
     now,
     full,
     activity.registrationClosesAt ? new Date(activity.registrationClosesAt) : undefined
-  );
-}
-
-export function previewActivitySeats(activity: PreviewGameActivity): readonly PreviewActivitySeat[] {
-  return (
-    activity.registrationSeats ??
-    Array.from({ length: activity.capacity }, (_, index) => ({
-      requirement: { kind: 'ANY' },
-      occupied: index < activity.registeredCount
-    }))
   );
 }
 
@@ -148,6 +136,7 @@ export function isPreviewRegistrationValid(activity: PreviewActivity, registrati
 export function PreviewActivityRegistrationProvider({ children }: { children: ReactNode }) {
   const { logged, viewer } = usePreviewIdentity();
   const people = usePreviewAccount();
+  const gameRestricted = people.reviews.standing.restricted;
   const states = useViewerStates<RegistrationRecords>(() => ({}));
   const [records, setRecords] = states[viewer];
 
@@ -180,7 +169,7 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
   }
 
   function register(activity: PreviewActivity, registration: PreviewRegistration) {
-    if (!logged) return;
+    if (!logged || (activity.scene === 'GAME' && gameRestricted)) return;
     const key = registrationKey(activity);
     setRecords((current) => {
       if (previewRegistrationStatus(activity, activeRegistration(activity, current[key])) !== 'open')
@@ -231,7 +220,7 @@ export function PreviewActivityRegistrationProvider({ children }: { children: Re
 
   return (
     <PreviewActivityRegistrations.Provider
-      value={{ records, roster, register, move, withdraw, allowFreeWithdrawal }}
+      value={{ records, roster, register, move, withdraw, allowFreeWithdrawal, gameRestricted }}
     >
       {children}
     </PreviewActivityRegistrations.Provider>
@@ -321,6 +310,7 @@ function registrationFor(
     roster,
     registration,
     wasRegistered: Boolean(selection || withdrawn),
+    blocked: store.gameRestricted && activity.scene === 'GAME' && !registration,
     registeredCount: activity.canceled ? 0 : roster.registeredCount + Number(Boolean(registration)),
     withdrawn,
     freeWithdrawal: record?.freeWithdrawal === true,

@@ -12,14 +12,16 @@ import {
 import type { PreviewActivityTemplate } from './preview-activity-draft';
 
 const ActivityPlanning = createContext<{
+  gameRestricted: boolean;
   activities: readonly PreviewActivity[];
-  saveActivities(items: readonly PreviewActivity[], correction?: boolean): void;
+  saveActivities(items: readonly PreviewActivity[]): void;
   template: PreviewActivityTemplate | undefined;
   saveTemplate(template: PreviewActivityTemplate): void;
 } | null>(null);
 
 export function PreviewActivityPlanningProvider({ children }: { children: ReactNode }) {
-  const { access, viewer } = usePreviewAccount();
+  const { access, viewer, reviews } = usePreviewAccount();
+  const gameRestricted = reviews.standing.restricted;
   const host = access.canHost ? (viewer.accountId ?? access.viewer) : null;
   const [all, setActivities] = useState<readonly PreviewActivity[]>(() => [
     ...previewActivities,
@@ -31,19 +33,17 @@ export function PreviewActivityPlanningProvider({ children }: { children: ReactN
     <ActivityPlanning.Provider
       value={{
         activities,
+        gameRestricted,
         template: host ? template : undefined,
         saveTemplate: (value) => host && saveTemplate(value),
-        saveActivities: (items, correction) =>
+        saveActivities: (items) =>
           host &&
           setActivities((current) => {
             const byId = new Map(current.map((activity) => [activity.id, activity]));
             for (const item of items) {
               const prior = byId.get(item.id);
+              if (!prior && item.scene === 'GAME' && gameRestricted) continue;
               if (!prior || ownsActivity(prior, host)) byId.set(item.id, { ...item, creatorId: host });
-              else if (correction && 'attendance' in item) {
-                if (prior.scene === 'GAME' && prior.mode === 'SINGLE')
-                  byId.set(item.id, { ...prior, attendance: item.attendance });
-              }
             }
             return Array.from(byId.values());
           })

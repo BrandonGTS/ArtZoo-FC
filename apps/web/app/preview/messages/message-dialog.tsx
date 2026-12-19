@@ -10,7 +10,8 @@ import DailyPreviewFeed from '../daily/daily-preview-feed';
 import LotteryDialog from '../lotteries/lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
 import SampleSession from '../lotteries/sample-session';
-import { useInbox } from '../profile/preview-account';
+import { useInbox, usePreviewAccount } from '../profile/preview-account';
+import ReviewDialog from '../management/review-dialog';
 import { PrizeNotice } from '../profile/ticket-book';
 import { closeNotice } from './inbox';
 
@@ -42,6 +43,7 @@ function DrawNotice({ close }: { close(): void }) {
 
 export default function MessageDialog() {
   const { active, now } = useInbox();
+  const { reviews } = usePreviewAccount();
   const { activities } = usePreviewActivityPlanning();
   const mounted = useRef(false);
   useLayoutEffect(() => {
@@ -59,6 +61,10 @@ export default function MessageDialog() {
     if (mounted.current) closeNotice(active.id);
   };
   if (source === 'contact') return <ContactDetail id={active.id} now={now} close={close} />;
+  if (source === 'appeal') {
+    const review = reviews.results.find((r) => r.id === active.id);
+    return review && <ReviewDialog review={review} close={close} />;
+  }
   if (source === 'comment' || source === 'like') return <DailyPreviewFeed notice={{ source, close }} />;
   if (source === 'prize' || source === 'coins')
     return (

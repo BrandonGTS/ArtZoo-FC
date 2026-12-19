@@ -1,4 +1,5 @@
 import { AccountActions, type InboxShortcut } from './profile/preview-account';
+import PreviewAnnouncement from './management/preview-announcement';
 import type { ReactNode } from 'react';
 import styles from './home/home-preview.module.css';
 
@@ -40,7 +41,9 @@ export default function PreviewHeader({
       </div>
       <dl className={styles.announcement}>
         <dt>公告</dt>
-        <dd>{announcement}</dd>
+        <dd>
+          <PreviewAnnouncement fallback={announcement} />
+        </dd>
       </dl>
       {children}
     </header>

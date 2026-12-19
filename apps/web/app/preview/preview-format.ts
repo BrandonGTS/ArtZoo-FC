@@ -1,4 +1,4 @@
-import { toBeijingParts } from '@artzoo/domain';
+import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 
 type Instant = Parameters<typeof toBeijingParts>[0];
 
@@ -16,4 +16,20 @@ export function formatPreviewDateTime(instant: Instant) {
 export function formatPreviewWeekDateTime(instant: Instant, showTime = true): string {
   const { date, time, weekday } = formatPreviewDateTime(instant);
   return `${date} 周${weekday} ${showTime ? time : '--:--'}`;
+}
+
+export function formatRelativeTime(at: number, now: number) {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return minutes + ' 分钟前';
+  return formatPreviewDateTime(at).label;
+}
+
+export function noticeTimestamp(createdAt: number, now: number) {
+  const date = beijingDateKey(createdAt);
+  return {
+    createdAt,
+    day: date === beijingDateKey(now) ? 0 : date === beijingDateKey(now - 86400000) ? 1 : 2,
+    time: formatRelativeTime(createdAt, now)
+  };
 }
