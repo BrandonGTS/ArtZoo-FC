@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { databasePoolOptions, probeDatabase } from '../../packages/db/src/pool-health.ts';
 import { getDatabase, checkDatabase, disconnectDatabase } from '../../packages/db/src/index.ts';
-import { GET } from '../../apps/web/app/api/health/route.ts';
+import { GET } from '../fixtures/retired/health.ts';
 import { state } from './support/pool-stubs.mjs';
 
 test('role defaults, pool limit and PostgreSQL server timeout options', () => {

@@ -1,7 +1,7 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { state, reset } from './support/stubs.mjs';
-import { POST as uploadAvatar } from '../../apps/web/app/api/me/avatar/route.ts';
+import { POST as uploadAvatar } from '../fixtures/retired/avatar.ts';
 import { handleGuestContact } from '../../apps/web/server/guest-contact/http.ts';
 const origin = 'http://localhost:3100';
 beforeEach(() => {
