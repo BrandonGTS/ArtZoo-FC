@@ -2,16 +2,17 @@
 
 import { useListScroll, useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CollectionTabs, ListPagination } from '../../../components/collection-controls';
-import { usePersonalActivities } from '../activities/preview-activity-registrations';
+import { usePersonalActivities } from './use-personal-activities';
+import PersonalDetail, { PersonalState } from './personal-detail';
 import { activityStatusLabels } from '../activities/preview-activity-status-tag';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import PreviewHeader from '../preview-header';
 import MenuIcon from '../profile/menu-icon';
 import PersonalActivityRow from '../profile/personal-activity-row';
 import { usePreviewAccount } from '../profile/preview-account';
-import { categories, personalActivityPage } from './activity-list';
+import { categories } from './activity-list';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
 import members from '../members/members.module.css';
@@ -43,18 +44,30 @@ function MyActivities() {
   const [category, select] = useListState('category', '全部');
   const [history, setHistory] = useListState('history', false);
   const [requested, go] = useListState('requested', 1);
-  const items = usePersonalActivities(history);
-  const { rows, total, totalPages, page } = personalActivityPage(items, category, history, requested);
   const scroll = useRef<HTMLDivElement>(null);
+  const { list, loading, error, refresh, open, close, selectedId } = usePersonalActivities(
+    scroll,
+    'mine',
+    history,
+    category,
+    requested
+  );
+  const [paging, keepPages] = useState(0);
+  const page = list?.page ?? requested;
+  const totalPages = list?.totalPages ?? (loading ? paging : 0);
+  useEffect(() => {
+    if (!selectedId && page !== requested) go(page);
+  }, [selectedId, page, requested, go]);
   const [pages] = useListState('pages', () => new Map<string, number>());
   const view = category + history;
   const period = history ? '历史' : '当前';
   const all = category === '全部';
-  useListScroll(scroll, view);
+  useListScroll(scroll, list ? view : 'pending');
 
   function filter(next: string, past: boolean) {
     if (category === next && history === past) return;
     pages.set(view, page);
+    keepPages(0);
     select(next);
     setHistory(past);
     go(pages.get(next + past) ?? 1);
@@ -67,7 +80,7 @@ function MyActivities() {
         <div className={members.toolbar + ' ' + s.bar}>
           <div className={members.heading}>
             <h1>我的活动</h1>
-            <span role="status">共 {total} 场</span>
+            <span role="status">{list && <>共 {list.total} 场</>}</span>
           </div>
           <CollectionTabs
             variant="secondary"
@@ -104,12 +117,22 @@ function MyActivities() {
         role="region"
         aria-label="我的活动列表"
       >
-        {rows.length ? (
+        {!list ? (
+          <div className={[members.empty, messages.sheet, s.empty].join(' ')}>
+            <PersonalState loading={loading} error={error} refresh={refresh} />
+          </div>
+        ) : list.rows.length ? (
           <div className={[profile.content, messages.sheet, s.sheet].join(' ')}>
-            {rows.map((item) => {
+            {list.rows.map((item) => {
               const { activity, registration, status } = item;
               return (
-                <PersonalActivityRow key={activity.id} item={item} className={s.row} past={history}>
+                <PersonalActivityRow
+                  key={activity.id}
+                  item={item}
+                  open={open}
+                  className={s.row}
+                  past={history}
+                >
                   <div className={s.status} data-canceled={activity.canceled || undefined}>
                     <strong>{activityStatusLabels[status]}</strong>
                     {!history && registration?.scene === 'GAME' && (
@@ -127,7 +150,11 @@ function MyActivities() {
           <div className={[members.empty, messages.sheet, s.empty].join(' ')} role="status">
             <MenuIcon name="activities" />
             <p>暂无{all ? period : category}活动</p>
-            <button type="button" onClick={() => filter('全部', all ? !history : history)}>
+            <button
+              type="button"
+              data-activity-fallback=""
+              onClick={() => filter('全部', all ? !history : history)}
+            >
               查看{all ? (history ? '当前' : '历史') : '全部'}活动
             </button>
           </div>
@@ -138,9 +165,14 @@ function MyActivities() {
           getScrollContainer={() => scroll.current}
           page={page}
           totalPages={totalPages}
-          onPageChange={go}
+          loading={loading}
+          onPageChange={(next) => {
+            keepPages(totalPages);
+            go(next);
+          }}
         />
       </div>
+      {selectedId && <PersonalDetail key={selectedId} id={selectedId} close={close} />}
     </>
   );
 }

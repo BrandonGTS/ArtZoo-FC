@@ -7,8 +7,7 @@ import { useAstra } from '../client';
 import { useOffline } from '../use-offline';
 import { readNotice, inboxRows, focusInboxRow } from './inbox-client';
 import PaperModal from '../../../components/ui/paper-modal';
-import ActivityDetailDialog from '../activities/activity-detail-dialog';
-import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
+import PersonalDetail from '../my-activities/personal-detail';
 import ContactDetail from '../contact/contact-detail';
 import DailyPreviewFeed from '../daily/daily-preview-feed';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
@@ -71,7 +70,6 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
 export default function MessageDialog({ notice }: { notice: string }) {
   const { now, mark, busy } = useInbox();
   const { reviews, viewerId } = usePreviewAccount();
-  const { activities } = usePreviewActivityPlanning();
   const offline = useOffline();
   const path = isUuid(notice) ? 'inbox/notice?id=' + notice.toLowerCase() : null;
   const { data: active, loading, error, code, refresh } = useAstra(path, viewerId, 30000, readNotice);
@@ -162,7 +160,7 @@ export default function MessageDialog({ notice }: { notice: string }) {
         <DrawNotice key={active.id} id={active.subjectId} prize={source === 'prize'} close={close} />
       </ConfigProvider>
     );
-  const activity =
-    source === 'activity' && active.subjectId && activities.find((row) => row.id === active.subjectId);
-  return activity ? <ActivityDetailDialog activity={activity} openedFromNotice={close} /> : unavailable;
+  if (source === 'activity' && active.subjectId && isUuid(active.subjectId))
+    return <PersonalDetail key={active.id} id={active.subjectId} close={close} />;
+  return unavailable;
 }
