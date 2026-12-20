@@ -83,6 +83,35 @@ test('deep links and administrator shortcuts preserve approved context only', ()
   assert.equal(resolveRoute('/wishes/' + id + '/activity').path, '/wishes/' + id + '/activity');
   assert.equal(resolveRoute('/activities/' + id + '/activity'), null);
 });
+test('相册旧路径与编号组合直达、登录回跳保留照片，丢弃身份和多余字段', () => {
+  const photoId = 'c536116c-63e7-40fb-ae50-4bc80f4ddce8';
+  for (const path of ['/albums', '/preview/albums', '/album', '/preview/album']) {
+    const query = { albumId: id.toUpperCase(), photoId: photoId.toUpperCase(), as: 'owner', unused: 's' };
+    const target = '/album/' + id + '?photoId=' + photoId;
+    assert.deepEqual(resolveRoute(path, query), { path: '/album/' + id, redirect: target });
+    assert.equal(safeDestination(path + '?' + new URLSearchParams(query)), target);
+    assert.equal(resolveRoute(path, { albumId: 'invalid' }).path, '/album');
+  }
+  assert.equal(safeDestination('/albums?albumId=' + id + '&albumId=' + id), '/');
+  assert.equal(resolveRoute('/albums/' + id, { albumId: photoId }).redirect, '/album/' + id);
+});
+test('详情页统一 UUID 大小写，保留私密邀请的原始大小写', () => {
+  const upper = id.toUpperCase();
+  for (const name of ['activities', 'daily', 'album', 'wishes', 'lotteries', 'profile']) {
+    const next = '/' + name + '/' + id;
+    assert.deepEqual(resolveRoute('/' + name + '/' + upper), { path: next, redirect: next });
+    assert.equal(safeDestination('/' + name + '/' + upper), next);
+    assert.deepEqual(resolveRoute(next), { path: next });
+  }
+  const album = '/album/' + id;
+  assert.equal(resolveRoute(album, { photoId: upper }).redirect, album + '?photoId=' + id);
+  assert.deepEqual(resolveRoute(album, { photoId: id }), { path: album });
+  assert.equal(resolveRoute('/members/' + upper + '/photos').redirect, '/profile/' + id + '?tab=photos');
+  assert.equal(safeDestination('/profile/' + upper + '?tab=photos'), '/profile/' + id + '?tab=photos');
+  const invitation = '/invite/' + 'Ab_'.repeat(14) + 'X';
+  assert.deepEqual(resolveRoute(invitation), { path: invitation });
+});
+
 test('a detail opened here consumes exactly one entry, a direct link stays on site', () => {
   const entries = [{ url: new URL('http://localhost/daily?tag=source'), state: { astraList: 'visit' } }];
   const browser = {

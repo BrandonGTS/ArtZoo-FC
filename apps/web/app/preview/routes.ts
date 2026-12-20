@@ -24,6 +24,7 @@ const tabs = new Map([
 ]);
 const main = [...previewPages, ...standalonePages];
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const publicIds = ['notice', 'commentId', 'photoId', 'periodActivityId'];
 const child = /^\/(daily|activities|album|wishes|lotteries|profile)\/([^/]+)(?:\/(edit|activity))?$/;
 const token = /^\/invite\/[A-Za-z0-9_-]{43}$/;
 const create = new Set(['wishes', 'activities', 'lotteries']);
@@ -43,9 +44,9 @@ function validPage(path: string) {
 function target(url: string, query: Query) {
   const dest = new URL(url, 'https://astra.invalid');
   const path = dest.pathname;
-  for (const key of ['notice', 'commentId', 'photoId', 'periodActivityId']) {
+  for (const key of publicIds) {
     const value = query[key];
-    if (typeof value === 'string' && uuid.test(value)) dest.searchParams.set(key, value);
+    if (typeof value === 'string' && uuid.test(value)) dest.searchParams.set(key, value.toLowerCase());
   }
   if (path === '/lotteries' && query.category === 'completed') dest.searchParams.set('category', 'completed');
   if (path.startsWith('/profile') && query.tab === 'photos') dest.searchParams.set('tab', 'photos');
@@ -75,13 +76,28 @@ export function resolveRoute(path: string, query: Query = {}): { path: string; r
   else if (member && uuid.test(member[1]!)) next = '/profile/' + member[1] + (member[2] ? '?tab=photos' : '');
   else if (next === '/members' && typeof query.view === 'string' && uuid.test(query.view))
     next = '/profile/' + query.view;
-  else if (next === '/album' && typeof query.albumId === 'string' && uuid.test(query.albumId))
+  else if (
+    (next === '/album' || next === '/albums') &&
+    typeof query.albumId === 'string' &&
+    uuid.test(query.albumId)
+  )
     next = '/album/' + query.albumId;
   else if (next === '/lotteries' && query.create === '1') next = '/lotteries/new';
   else next = aliases.get(next) ?? next.replace(/^\/albums(?=\/|$)/, '/album');
-  const canonical = next.split(/[?#]/)[0]!;
-  if (!validPage(canonical)) return null;
-  if (path === next) return { path: canonical };
+  const page = next.split(/[?#]/)[0]!;
+  if (!validPage(page)) return null;
+  // All accepted page names are lowercase. Only their UUIDs accept capitals.
+  // Invite tokens and login destinations have already been handled separately.
+  const canonical = page.toLowerCase();
+  next = canonical + next.slice(page.length);
+  if (
+    path === next &&
+    !publicIds.some((key) => {
+      const value = query[key];
+      return typeof value === 'string' && uuid.test(value) && value !== value.toLowerCase();
+    })
+  )
+    return { path: canonical };
   const redirect = target(next, query);
   return { path: canonical, redirect };
 }
