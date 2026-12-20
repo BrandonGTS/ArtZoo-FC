@@ -71,6 +71,23 @@ BEGIN
 END;
 $function$
 
+### astra_display_ticket()
+CREATE OR REPLACE FUNCTION public.astra_display_ticket()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM "LotteryTicket" t JOIN "Lottery" l ON t."lotteryId"=l."id"
+    WHERE t."id"=NEW."ticketId" AND t."accountId"=NEW."accountId"
+      AND t."prizeId" IS NOT NULL AND l."state"='DRAWN' AND l."removedAt" IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Ticket cannot be displayed' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+
 ### astra_draw_committed()
 CREATE OR REPLACE FUNCTION public.astra_draw_committed()
  RETURNS trigger
@@ -128,6 +145,25 @@ BEGIN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'Published lottery is immutable' USING ERRCODE = '23514';
+END;
+$function$
+
+### astra_reveal_ticket()
+CREATE OR REPLACE FUNCTION public.astra_reveal_ticket()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM "LotteryTicket" t
+    JOIN "LotteryDraw" d ON d."lotteryId"=t."lotteryId"
+    JOIN "Lottery" l ON l."id"=d."lotteryId"
+    WHERE t."id"=NEW."ticketId" AND l."removedAt" IS NULL
+      AND l."state"='DRAWN' AND NEW."seenAt">=d."processedAt"
+  ) THEN
+    RAISE EXCEPTION 'Ticket cannot be revealed' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
 END;
 $function$
 
@@ -634,6 +670,13 @@ $function$
   索引 CREATE INDEX "LotteryEntry_accountId_lotteryId_idx" ON public."LotteryEntry" USING btree ("accountId", "lotteryId")
   触发器 CREATE TRIGGER "LotteryEntry_open" BEFORE INSERT OR DELETE OR UPDATE ON "LotteryEntry" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
 
+### "LotteryGallery"
+  列 "accountId" uuid NOT NULL
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "LotteryGallery_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryGallery_pkey" PRIMARY KEY ("accountId")
+  约束 "LotteryGallery_version" CHECK (version > 0)
+
 ### "LotteryPrize"
   列 "id" uuid NOT NULL
   列 "lotteryId" uuid NOT NULL
@@ -648,11 +691,31 @@ $function$
   触发器 CREATE TRIGGER "LotteryPrize_append" BEFORE DELETE OR UPDATE ON "LotteryPrize" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
   触发器 CREATE TRIGGER "LotteryPrize_open" BEFORE INSERT ON "LotteryPrize" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
 
+### "LotteryReveal"
+  列 "ticketId" uuid NOT NULL
+  列 "seenAt" timestamp(3) with time zone NOT NULL
+  约束 "LotteryReveal_pkey" PRIMARY KEY ("ticketId")
+  约束 "LotteryReveal_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "LotteryTicket"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "LotteryReveal_seenAt_ticketId_idx" ON public."LotteryReveal" USING btree ("seenAt" DESC, "ticketId")
+  触发器 CREATE TRIGGER "LotteryReveal_append" BEFORE DELETE OR UPDATE ON "LotteryReveal" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+  触发器 CREATE TRIGGER "LotteryReveal_valid" BEFORE INSERT ON "LotteryReveal" FOR EACH ROW EXECUTE FUNCTION astra_reveal_ticket()
+
 ### "LotterySeal"
   列 "lotteryId" uuid NOT NULL
   约束 "LotterySeal_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "Lottery"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "LotterySeal_pkey" PRIMARY KEY ("lotteryId")
   触发器 CREATE TRIGGER "LotterySeal_append" BEFORE DELETE OR UPDATE ON "LotterySeal" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+
+### "LotterySlot"
+  列 "accountId" uuid NOT NULL
+  列 "position" integer NOT NULL
+  列 "ticketId" uuid NOT NULL
+  约束 "LotterySlot_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "LotteryGallery"("accountId") ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotterySlot_pkey" PRIMARY KEY ("accountId", "position")
+  约束 "LotterySlot_position" CHECK ("position" >= 1 AND "position" <= 3)
+  约束 "LotterySlot_ticketId_fkey" FOREIGN KEY ("ticketId") REFERENCES "LotteryReveal"("ticketId") ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE UNIQUE INDEX "LotterySlot_ticketId_key" ON public."LotterySlot" USING btree ("ticketId")
+  触发器 CREATE TRIGGER "LotterySlot_owned" BEFORE INSERT OR UPDATE ON "LotterySlot" FOR EACH ROW EXECUTE FUNCTION astra_display_ticket()
 
 ### "LotteryTicket"
   列 "id" uuid NOT NULL

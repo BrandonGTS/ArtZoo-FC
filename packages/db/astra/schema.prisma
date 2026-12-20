@@ -54,6 +54,7 @@ enum AdminRole {
 /// Account_cover_position bounds both cover coordinates to percentages.
 /// Account_origin captures creation. Account_eligibility counts every actual eligibility change.
 model Account {
+  gallery            LotteryGallery?
   eligibilityUpdates Int                 @default(0)
   origin             AccountOrigin?
   tickets            LotteryTicket[]
@@ -903,6 +904,7 @@ model LotteryDraw {
 /// LotteryTicket_fields requires distinct, numbered prize units and valid check-in counts.
 /// LotteryTicket_open and LotteryTicket_append freeze the eligible roster when the draw is sealed.
 model LotteryTicket {
+  reveal     LotteryReveal?
   id         String           @id @default(uuid()) @db.Uuid
   lotteryId  String           @db.Uuid
   draw       LotteryDraw      @relation(fields: [lotteryId], references: [lotteryId], onDelete: Restrict)
@@ -933,4 +935,35 @@ model LotteryDelivery {
 
   @@id([lotteryId, accountId])
   @@index([sentAt, skippedAt, lotteryId])
+}
+
+/// LotteryReveal_valid restricts reveals to sealed, visible draws at or after processing.
+/// LotteryReveal_append preserves the first reveal across retries and devices.
+model LotteryReveal {
+  ticketId String        @id @db.Uuid
+  ticket   LotteryTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  seenAt   DateTime      @db.Timestamptz(3)
+  display  LotterySlot?
+
+  @@index([seenAt(sort: Desc), ticketId])
+}
+
+/// LotteryGallery_version requires a positive version for saved displays.
+model LotteryGallery {
+  accountId String        @id @db.Uuid
+  account   Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version   Int           @default(1)
+  slots     LotterySlot[]
+}
+
+/// LotterySlot_position restricts each profile to three slots, with position one as the cover.
+/// LotterySlot_owned disallows displaying unauthorised, unpublished, or unawarded tickets.
+model LotterySlot {
+  accountId String         @db.Uuid
+  gallery   LotteryGallery @relation(fields: [accountId], references: [accountId], onDelete: Restrict)
+  position  Int
+  ticketId  String         @unique @db.Uuid
+  reveal    LotteryReveal  @relation(fields: [ticketId], references: [ticketId], onDelete: Restrict)
+
+  @@id([accountId, position])
 }
