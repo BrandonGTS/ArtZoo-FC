@@ -91,7 +91,7 @@ export default function Appeals() {
           applicant={applicant(selected)}
           close={() => open(undefined)}
           onDecision={(approved, note) => {
-            reviews.resolve(selected, approved, note);
+            if (!reviews.resolve(selected, approved, note)) return;
             open(undefined);
             success(
               (approved ? ('seat' in selected.record ? '已更正到场记录' : '已撤销处罚') : '已驳回申诉') +

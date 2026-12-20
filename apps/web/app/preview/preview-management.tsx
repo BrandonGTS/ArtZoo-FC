@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { usePreviewAccount } from './profile/preview-account';
 import OperationMenu from '../../components/operation-menu';
 import PaperModal from '../../components/ui/paper-modal';
-import { artzooTheme } from '../../components/providers';
+import { artzooTheme } from '../../components/astra-theme';
 import PreviewOperationIcon from './preview-operation-icon';
 import homeStyles from './home/home-preview.module.css';
 import styles from './daily/daily-preview.module.css';
@@ -124,11 +124,7 @@ export function PreviewDeleteDialog({
       className={homeStyles.previewDialog}
       styles={{ container: { background: 'var(--cream)' } }}
     >
-      <p>
-        {kind === '回复'
-          ? '这条回复及其跟帖将从当前预览中移除。'
-          : '这条' + kind + '及其回复将从当前预览中移除。'}
-      </p>
+      <p>{kind === '回复' ? '这条回复及其跟帖将移除。' : '这条' + kind + '及其回复将移除。'}</p>
     </PaperModal>
   );
 }

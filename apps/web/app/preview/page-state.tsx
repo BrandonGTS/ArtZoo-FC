@@ -149,9 +149,19 @@ export function PreviewPageBody({ children }: { children: ReactNode }) {
   const path = usePathname();
 
   const { access } = usePreviewAccount();
-  const { openLogin, openContact, interruption } = usePreviewIdentity();
+  const { openLogin, openContact, interruption, ready, unavailable, refresh } = usePreviewIdentity();
   const section = getStandalonePage(path);
   const gate = previewRestriction(path, access, interruption);
+  if (gate && !ready) return <LoadingState />;
+  if (gate && unavailable)
+    return (
+      <StateCard
+        heading={['Please', 'Retry']}
+        title="暂时无法确认登录状态"
+        message="账号服务暂时不可用，请稍后重试。"
+        action={<Action onClick={() => void refresh()}>重试</Action>}
+      />
+    );
   if (gate === 'disabled') {
     return (
       <StateCard

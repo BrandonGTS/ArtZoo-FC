@@ -12,11 +12,11 @@ type Selection = 'create' | { item: Announcement; confirm?: boolean };
 export default function Announcements() {
   const { management } = usePreviewAccount();
   const { current, announcements } = management;
-  const { selected, open, success, contextHolder } = usePanel<Selection>();
+  const { selected, open, success, failure, contextHolder } = usePanel<Selection>();
   const [text, change] = useState('');
   const error = announcementError(text);
   const close = () => open(undefined);
-  const active = (item: Announcement) => current === item;
+  const active = (item: Announcement) => current?.id === item.id;
   const status = (item: Announcement) => (
     <Tag tone={active(item) ? 'good' : 'muted'}>{active(item) ? '展示中' : '已结束'}</Tag>
   );
@@ -77,8 +77,9 @@ export default function Announcements() {
               <Button
                 type="primary"
                 disabled={!!error}
-                onClick={() => {
-                  management.publish(text);
+                onClick={async () => {
+                  const problem = await management.publish(text);
+                  if (problem) return failure(problem);
                   close();
                   success('公告已发布');
                 }}
@@ -120,8 +121,9 @@ export default function Announcements() {
                 <Button
                   type="primary"
                   danger={active(selected.item)}
-                  onClick={() => {
-                    management.display(active(selected.item) ? null : selected.item.id);
+                  onClick={async () => {
+                    const problem = await management.display(active(selected.item) ? null : selected.item.id);
+                    if (problem) return failure(problem);
                     close();
                     success(active(selected.item) ? '公告已停止展示' : '公告已重新展示');
                   }}

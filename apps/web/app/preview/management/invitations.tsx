@@ -1,4 +1,5 @@
 import { toBeijingParts, toBeijingPicker } from '@artzoo/domain';
+import { errorDetail } from '../client';
 import { Button } from 'antd';
 import { useRef, useState, type ReactNode } from 'react';
 import { useInboxClock } from '../contact/use-preview-contacts';
@@ -25,6 +26,8 @@ function Create({ now, close, created }: { now: number; close(): void; created(i
   const [draft, change] = useState<InviteDraft>({ membership: '其他亲友', mode: '单次使用', expires: '' });
   const [quick, select] = useState<number>();
   const [expired, fail] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const [busy, setBusy] = useState(false);
   const valid = inviteExpiry(draft.expires, now) && !expired;
   function date(expires: string, days?: number) {
     change({ ...draft, expires });
@@ -41,10 +44,17 @@ function Create({ now, close, created }: { now: number; close(): void; created(i
           <Button
             type="primary"
             disabled={!valid}
-            onClick={() => {
-              const item = management.create(draft);
-              if (!item) return fail(true);
-              created(item);
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              setProblem(undefined);
+              try {
+                created(await management.create(draft));
+              } catch (e) {
+                setProblem(errorDetail(e).message);
+              } finally {
+                setBusy(false);
+              }
             }}
           >
             创建链接
@@ -107,6 +117,11 @@ function Create({ now, close, created }: { now: number; close(): void; created(i
             </Button>
           ))}
         </div>
+        {problem && (
+          <p role="alert" className={p.error}>
+            {problem}
+          </p>
+        )}
         {draft.expires && !valid && (
           <p className={p.error} role="alert">
             请选择晚于当前时间的有效期。
@@ -164,7 +179,10 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
   );
   const close = () => open(undefined);
   const current =
-    selected && selected !== 'create' ? invites.find((i) => i.token === selected.item.token) : undefined;
+    selected && selected !== 'create'
+      ? (invites.find((i) => i.token === selected.item.token) ??
+        (selected.created ? selected.item : undefined))
+      : undefined;
   return (
     <>
       {contextHolder}

@@ -1,7 +1,8 @@
 'use client';
 
 import { ConfigProvider } from 'antd';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { replaceListParam } from '../list-navigation';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import PreviewHeader from '../preview-header';
@@ -35,7 +36,7 @@ export default function ManagementPage() {
           <Desk key={viewerId + access.superAdmin} superAdmin={access.superAdmin} />
         ) : (
           <div>
-            <PreviewHeader announcement="部队合照请提前到海雾村的部队小屋集合。" />
+            <PreviewHeader />
             <p role="status">{access.signed ? '当前账号没有管理权限。' : '请先登录管理员账号。'}</p>
           </div>
         )}
@@ -45,13 +46,17 @@ export default function ManagementPage() {
 }
 
 function Desk({ superAdmin }: { superAdmin: boolean }) {
-  const [section, choose] = useState('appeals');
+  const section = useSearchParams().get('tab');
+  const { management } = usePreviewAccount();
+  function choose(tab: string) {
+    replaceListParam('tab', tab);
+  }
   const visible = sections.filter((item) => superAdmin || !item.superOnly);
   const { View, key, label } = visible.find((item) => item.key === section) ?? visible[0]!;
   return (
     <>
       <div className={members.page}>
-        <PreviewHeader announcement="本周六 20:00 部队合照，请提前到海雾村集合。" />
+        <PreviewHeader />
         <div className={members.toolbar + ' ' + s.toolbar}>
           <div className={members.heading}>
             <h1>管理中心</h1>
@@ -82,6 +87,11 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
         data-management-list
         className={[shared.list, home.previewScrollbar, s.list].join(' ')}
       >
+        {management.errors.length > 0 && (
+          <p role="alert">
+            部分管理数据暂不可用。<button onClick={management.retry}>重试</button>
+          </p>
+        )}
         <View />
       </div>
     </>

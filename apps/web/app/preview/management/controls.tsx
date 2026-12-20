@@ -22,7 +22,16 @@ export function usePanel<T>() {
     dismiss.current?.();
     dismiss.current = notify('success', text);
   }
-  return { selected, open, contextHolder, success };
+  return {
+    selected,
+    open,
+    contextHolder,
+    success,
+    failure(text: string) {
+      dismiss.current?.();
+      dismiss.current = notify('error', text);
+    }
+  };
 }
 
 export function Chevron() {

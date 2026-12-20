@@ -163,7 +163,7 @@ export default function Members() {
   const { roster, adjust, viewerId } = usePreviewAccount();
   const [view, choose] = useState('成员身份');
   const [query, search] = useState('');
-  const { selected, open, success, contextHolder } = usePanel<ManagedMember>();
+  const { selected, open, success, failure, contextHolder } = usePanel<ManagedMember>();
   const members = searchMembers(roster(), query);
   const tabs = <Choices label="成员与邀请" options={['邀请链接', '成员身份']} value={view} choose={choose} />;
   if (view === '邀请链接') return <Invitations tabs={tabs} />;
@@ -217,8 +217,9 @@ export default function Members() {
         <EditMember
           member={selected}
           close={() => open(undefined)}
-          save={(next) => {
-            adjust(next.id, next);
+          save={async (next) => {
+            const problem = await adjust(next.id, next);
+            if (problem) return failure(problem);
             open(undefined);
             success('已更新' + next.name + '的成员信息');
           }}

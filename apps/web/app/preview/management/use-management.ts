@@ -1,50 +1,55 @@
-import { useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { apiWrite, errorDetail, useAstra } from '../client';
 import type { PreviewAccess } from '../profile/preview-access';
-import {
-  initialAnnouncements,
-  makeInvite,
-  publish,
-  setCurrent,
-  type InviteDraft,
-  type JoinedMember
-} from './desk';
-import { useInvitations } from './preview-invitations';
+import { managementPath } from '../preview-pages';
+import type { Announcement, Invitation, InviteDraft } from './desk';
+import type { ManagedMember, MemberSettings } from './members';
 
-export function useManagement(
-  access: PreviewAccess,
-  author: string,
-  demo: boolean,
-  people: Pick<JoinedMember, 'name' | 'location'>[]
-) {
-  const [board, update] = useState(() => initialAnnouncements(Date.now()));
-  const { invites, add, enrolled } = useInvitations(access.superAdmin, people);
-  const [enabled, toggle] = useState(true);
-  const current = board.items.find((item) => item.id === board.current);
+export function useManagement(access: PreviewAccess) {
+  const active = usePathname() === managementPath;
+  const staff = active && access.admin;
+  const owner = active && access.superAdmin;
+  const scope = access.accountId;
+  const board = useAstra<{ current: Announcement | null; items: Announcement[]; version: number }>(
+    staff ? 'management/announcements' : 'announcement',
+    scope
+  );
+  const invitations = useAstra<Invitation[]>(owner ? 'management/invitations' : null, scope);
+  const accounts = useAstra<ManagedMember[]>(owner ? 'management/members' : null, scope);
+  const groups = useAstra<{ name: string; enabled: boolean }[]>(owner ? 'management/groups' : null, scope);
+  const errors = [staff && board.error, invitations.error, accounts.error, groups.error].filter(Boolean);
+  async function submit(path: string, body: object, refresh: () => void) {
+    try {
+      await apiWrite('management/' + path, body);
+      refresh();
+    } catch (error) {
+      return errorDetail(error).message;
+    }
+  }
   return {
-    current,
-    changed: board.changed || demo,
-    announcements: access.admin ? board.items : [],
-    publish(text: string) {
-      const post = { id: crypto.randomUUID(), author, createdAt: Date.now(), text };
-      update((prev) => publish(prev, access.admin, post));
+    current: board.data?.current,
+    announcements: board.data?.items ?? [],
+    publish: (text: string) =>
+      submit('announcements/publish', { text, version: board.data?.version }, board.refresh),
+    display: (id: string | null) =>
+      submit('announcements/display', { id, version: board.data?.version }, board.refresh),
+    invites: invitations.data ?? [],
+    async create(draft: InviteDraft) {
+      const created = await apiWrite<Invitation>('management/invitations/create', draft);
+      invitations.refresh();
+      return created;
     },
-    display(id: string | null) {
-      update((prev) => setCurrent(prev, access.admin, id));
-    },
-    invites,
-    enrolled,
-    create(draft: InviteDraft) {
-      const invite = makeInvite(draft, access.superAdmin, {
-        id: crypto.randomUUID().slice(0, 8),
-        author,
-        createdAt: Date.now()
-      });
-      if (!invite) return;
-      return add(invite);
-    },
-    enabled: access.superAdmin && enabled,
-    notifyGroup(value: boolean) {
-      if (access.superAdmin) toggle(value);
+    roster: () => accounts.data ?? [],
+    adjust: (id: string, next: MemberSettings) => submit('members/update', { id, ...next }, accounts.refresh),
+    groups: groups.data ?? [],
+    notifyGroup: (name: string, enabled: boolean) =>
+      submit('groups/notify', { name, enabled }, groups.refresh),
+    errors,
+    retry() {
+      board.refresh();
+      invitations.refresh();
+      accounts.refresh();
+      groups.refresh();
     }
   };
 }

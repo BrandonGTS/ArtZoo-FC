@@ -26,11 +26,10 @@ export function PreviewPageTitle({
 }
 
 export default function PreviewHeader({
-  announcement,
   shortcuts,
   children
 }: {
-  announcement: string;
+  announcement?: string;
   shortcuts?: InboxShortcut[];
   children?: ReactNode;
 }) {
@@ -42,7 +41,7 @@ export default function PreviewHeader({
       <dl className={styles.announcement}>
         <dt>公告</dt>
         <dd>
-          <PreviewAnnouncement fallback={announcement} />
+          <PreviewAnnouncement />
         </dd>
       </dl>
       {children}

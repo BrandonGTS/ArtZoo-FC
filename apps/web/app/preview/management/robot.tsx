@@ -22,28 +22,35 @@ const templates = [
 
 export default function Robot() {
   const { management } = usePreviewAccount();
-  const { selected: template, open: show, success, contextHolder } = usePanel<(typeof templates)[number]>();
+  const {
+    selected: template,
+    open: show,
+    success,
+    failure,
+    contextHolder
+  } = usePanel<(typeof templates)[number]>();
   return (
     <>
       {contextHolder}
       <div className={s.tools}>
         <h2>群设置</h2>
       </div>
-      <Records label="群设置" items={['ArtZoo 部队群']}>
-        {(name) => (
+      <Records label="群设置" items={management.groups}>
+        {({ name, enabled }) => (
           <div key={name} className={s.row}>
             <SectionIcon name="members" />
             <span className={s.text}>
               <strong>{name}</strong>
-              <span>演示群 · 不会发送真实消息</span>
+              <span>群内活动消息</span>
             </span>
             <label className={s.line}>
               群通知
               <Switch
                 aria-label="群通知"
-                checked={management.enabled}
-                onChange={(value) => {
-                  management.notifyGroup(value);
+                checked={enabled}
+                onChange={async (value) => {
+                  const problem = await management.notifyGroup(name, value);
+                  if (problem) return failure(problem);
                   success(value ? '群通知已开启' : '群通知已关闭');
                 }}
               />

@@ -7,7 +7,7 @@ import {
   previewPages
 } from '../../apps/web/app/preview/preview-pages.ts';
 import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
-import { memberRoster, searchMembers, updateMember } from '../../apps/web/app/preview/management/members.ts';
+import { memberRoster, searchMembers, updateMember } from '../fixtures/management/members.ts';
 import {
   announcementError,
   createInviteDesk,
@@ -18,7 +18,7 @@ import {
   makeInvite,
   publish,
   setCurrent
-} from '../../apps/web/app/preview/management/desk.ts';
+} from '../fixtures/management/desk.ts';
 
 const now = Date.parse('2026-12-18T07:00:00Z');
 const admin = previewAccess('guest', '其他亲友', 'ADMIN');

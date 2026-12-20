@@ -68,7 +68,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const highlightRef = useRef<HTMLSpanElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
-  const visit = useListVisit(pathname, accountId, screenRef);
+  const visit = useListVisit(standalone ? pathname : page.href, accountId, screenRef);
   const incomingRef = useRef<HTMLDivElement>(null);
   const navigation = useRef<{
     destination: PreviewPage;

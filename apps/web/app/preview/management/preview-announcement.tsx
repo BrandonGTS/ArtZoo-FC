@@ -1,25 +1,21 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { usePathname } from 'next/navigation';
 import { useState } from 'react';
-import { managementPath } from '../preview-pages';
 import { usePreviewAccount } from '../profile/preview-account';
 import home from '../home/home-preview.module.css';
 
 const Reading = dynamic(() => import('./announcement-dialog'));
 
-export default function PreviewAnnouncement({ fallback }: { fallback: string }) {
+export default function PreviewAnnouncement() {
   const {
-    management: { current, changed }
+    management: { current }
   } = usePreviewAccount();
-  const path = usePathname();
   const [trigger, show] = useState<HTMLButtonElement>();
   function close() {
     show(undefined);
     requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
   }
-  if (!changed && path !== managementPath) return fallback;
   if (!current) return '暂无公告';
   const excerpt = current.text.length > 120 ? [...current.text].slice(0, 120).join('') + '…' : current.text;
   return (
