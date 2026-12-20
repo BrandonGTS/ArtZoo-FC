@@ -2,13 +2,50 @@ import { containsMention } from '../../../apps/web/server/daily/contract';
 import { stickerLabelText } from '../../../apps/web/components/stickers/sticker-codec';
 import type { Delivery } from '../../../apps/web/app/preview/messages/inbox';
 import type { LocalPhoto } from '../../../apps/web/app/preview/preview-photos';
-import {
-  mentionOptions,
-  type DailyMember,
-  type PreviewReply,
-  type PreviewPost
-} from '../../../apps/web/app/preview/daily/daily-session';
-export { mentionOptions, postsFor } from '../../../apps/web/app/preview/daily/daily-session';
+import { mentionOptions, type DailyMember } from '../../../apps/web/app/preview/daily/daily-session';
+export { mentionOptions };
+type Contribution = {
+  id: string;
+  author: string;
+  authorId?: string;
+  createdAt: string;
+  photos?: LocalPhoto[];
+  likedBy?: string[];
+  avatar?: string;
+  location?: string;
+  liked?: boolean;
+  mine?: boolean;
+};
+export type PreviewReply = Contribution & { body: string; parentId?: string };
+export type PreviewPost = Contribution & {
+  title?: string;
+  body?: string;
+  replies: readonly PreviewReply[];
+  likes: number;
+};
+
+export function postsFor(
+  posts: readonly PreviewPost[],
+  viewer: string,
+  people: DailyMember[],
+  memberId?: string
+) {
+  const profiles = new Map(people.map((p) => [p.id, p]));
+  function view<T extends Contribution>(entry: T) {
+    const person = entry.authorId && profiles.get(entry.authorId);
+    const mine = viewer !== 'anonymous' && entry.authorId === viewer;
+    return {
+      ...entry,
+      mine,
+      liked: entry.likedBy?.includes(viewer) ?? entry.liked ?? false,
+      author: mine ? '我' : person ? person.name : entry.author,
+      avatar: person ? person.avatar : entry.avatar,
+      location: person ? person.location.join('·') : entry.location
+    };
+  }
+  const selected = memberId ? posts.filter((post) => post.authorId === memberId) : posts;
+  return selected.map((post) => ({ ...view(post), replies: post.replies.map(view) }));
+}
 
 export type DailyState = { posts: readonly PreviewPost[]; receipts: Delivery[] };
 export type Submission = { body: string; photos: LocalPhoto[]; mentions: string[] };

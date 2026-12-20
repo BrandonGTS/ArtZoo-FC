@@ -43,6 +43,11 @@ export function useDailyReplies(
   const [result, display] = useState<Result>({});
   const { rows, error } = result;
   const loading = request !== result.request;
+  const [owner, changeOwner] = useState(viewer);
+  if (owner !== viewer) {
+    changeOwner(viewer);
+    load({ direction: 'locate', cursor: locate ?? rows?.items[0]?.id });
+  }
   useDailyChanges(viewer, (change) => {
     if (change.postId !== postId || !change.replyId) return;
     const mine = change.action === 'publish' && change.source === source;

@@ -1038,7 +1038,19 @@ button.avatar:is(:hover, :focus-visible) {
   inline-size: 100%;
   block-size: 100%;
 }
-.missing {
-  grid-column: 2;
+.requestState {
   color: var(--artzoo-secondary);
+  padding-block: 0.75rem;
+  text-align: center;
+}
+
+.replyItem:focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: 0.125rem;
+}
+
+.cardAction[aria-busy='true'],
+.cancelButton:disabled {
+  cursor: progress;
+  opacity: 0.65;
 }
