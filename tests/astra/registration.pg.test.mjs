@@ -12,7 +12,7 @@ import {
   randomPhone,
   request
 } from '../_shared/astra-api.mjs';
-import { installTestSender } from '../../apps/web/server/astra/auth/sms.ts';
+import { installTestSender } from '../fixtures/astra-sms.mjs';
 
 let isolated, db, owner, admin, restore;
 const deliveries = [];

@@ -13,7 +13,7 @@ import {
   request
 } from '../_shared/astra-api.mjs';
 import { phoneKey } from '../../apps/web/server/astra/auth/password.ts';
-import { installTestSender } from '../../apps/web/server/astra/auth/sms.ts';
+import { installTestSender } from '../fixtures/astra-sms.mjs';
 import { fingerprint } from '../../apps/web/server/astra/service.ts';
 
 let db, isolated;

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAliyunSms, signAliyunRpcRequest } from '../../apps/web/server/auth/aliyun-sms.ts';
+import {
+  createAliyunSms,
+  signAliyunRpcRequest,
+  productionSender
+} from '../../apps/web/server/astra/auth/pnvs.ts';
 // Synthetic values only. Every send uses injected transport; never read environment credentials.
 const options = {
   accessKeyId: 'syntheticId',
@@ -9,7 +13,7 @@ const options = {
   registerTemplateCode: '100001',
   resetTemplateCode: '100003'
 };
-const input = { phone: '+8613800000001', code: '123456', purpose: 'REGISTER' };
+const input = { phone: '+8613800000001', code: '123456', purpose: 'register' };
 const accepted = () => Response.json({ Code: 'OK', Success: true });
 const signedNames = 'host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version';
 
@@ -60,8 +64,9 @@ test('ACS3 RFC3986 encodes Unicode, JSON, spaces and reserved characters without
 });
 
 for (const [purpose, template] of [
-  ['REGISTER', '100001'],
-  ['RESET_PASSWORD', '100003']
+  ['register', '100001'],
+  ['reset', '100003'],
+  ['change', '100003']
 ]) {
   test(
     'PNVS ' + purpose + ': fixed HTTPS POST, explicit flags, local code/min and no redirects',
@@ -266,11 +271,108 @@ test('PNVS invalid configuration, unsupported purpose, phone and payload fail be
     { code: 123456 },
     { purpose: 'LOGIN' },
     { purpose: 'toString' },
-    { phone: '+12025550123' }
+    { phone: '+12025550123' },
+    { phone: '13800000001' },
+    { purpose: 'REGISTER' }
   ])
     await assert.rejects(
       () => sender.send({ ...input, ...patch }),
       (error) => error.code === 'SMS_UNAVAILABLE'
     );
   assert.equal(calls, 0);
+});
+
+const production = {
+  ARTZOO_DEPLOYMENT_ENV: 'production',
+  ASTRA_DATABASE_URL: 'postgresql://fixture@db.invalid/astra_community'
+};
+const config = {
+  ASTRA_SMS_PROVIDER: 'aliyun-pnvs',
+  ASTRA_SMS_ACCESS_KEY_ID: 'syntheticId',
+  ASTRA_SMS_ACCESS_KEY_SECRET: 'syntheticSecret!$#',
+  ASTRA_SMS_SIGN_NAME: '测试签名',
+  ASTRA_SMS_REGISTER_TEMPLATE_CODE: '100001',
+  ASTRA_SMS_RESET_TEMPLATE_CODE: '100003'
+};
+const neverSend = async () => {
+  throw Error('Unexpected transport invocation');
+};
+
+test('disabled, old, local or test configuration cannot select a real sender', () => {
+  let calls = 0;
+  const transport = async () => {
+    calls++;
+    return accepted();
+  };
+  for (const env of [
+    {},
+    production,
+    { ...production, ARTZOO_SMS_PROVIDER: 'aliyun-pnvs' },
+    { ...production, ...config, ARTZOO_DEPLOYMENT_ENV: 'local' },
+    { ...production, ...config, ASTRA_DATABASE_URL: 'postgresql://fixture@db.invalid/astra_test_ui' },
+    { ...production, ...config, ASTRA_DATABASE_URL: 'postgresql://fixture@db.invalid/astra_local' },
+    { ...production, ...config, ASTRA_DATABASE_URL: 'postgresql://fixture@db.invalid/artzoo' }
+  ])
+    assert.throws(
+      () => productionSender(env, transport),
+      (e) => e.status === 503 && e.code === 'SMS_UNAVAILABLE'
+    );
+  assert.equal(calls, 0);
+});
+test('explicit production adapter with an injected transport has no implicit I/O or public credentials', async () => {
+  let calls = 0;
+  const adapter = productionSender({ ...production, ...config }, async (url) => {
+    calls++;
+    const params = new URL(url).searchParams;
+    assert.equal(params.get('TemplateCode'), '100003');
+    assert.equal(JSON.parse(params.get('TemplateParam')).code, input.code);
+    return accepted();
+  });
+  assert.equal(calls, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(adapter)), { mode: 'aliyun-pnvs' });
+  await adapter.send({ ...input, purpose: 'change' });
+  assert.equal(calls, 1);
+});
+test('SMS missing fields, implicit credentials, unknown modes and mock modes fail closed', () => {
+  const cases = Object.keys(config).map((key) => ({ ...config, [key]: '' }));
+  cases.push({ ...config, ASTRA_SMS_PROVIDER: 'unconfigured' });
+  for (const NODE_ENV of ['production', 'development', 'test'])
+    cases.push({ ...config, NODE_ENV, ASTRA_SMS_PROVIDER: 'mock' });
+  cases.push({ ...config, ASTRA_SMS_PROVIDER: 'other' });
+  for (const env of cases)
+    assert.throws(
+      () => productionSender({ ...production, ...env }, neverSend),
+      (error) => error.code === 'SMS_UNAVAILABLE' && !JSON.stringify(error).includes('synthetic')
+    );
+});
+test('SMS values reject whitespace/control characters, invalid template and oversized values without leaking them', () => {
+  const cases = Object.keys(config)
+    .filter((key) => key !== 'ASTRA_SMS_PROVIDER')
+    .flatMap((key) =>
+      [' leading', 'trailing ', 'line\nsecret', '\0secret', 'x'.repeat(300)].map((value) => ({
+        ...config,
+        [key]: value
+      }))
+    );
+  cases.push({ ...config, ASTRA_SMS_REGISTER_TEMPLATE_CODE: 'not-a-template' });
+  for (const env of cases)
+    assert.throws(
+      () => productionSender({ ...production, ...env }, neverSend),
+      (error) =>
+        error.code === 'SMS_UNAVAILABLE' && error.message === '短信配置不完整或无效，请由本机操作者检查配置'
+    );
+});
+test('SMS unknown provider, swapped and other gifted templates are rejected', () => {
+  const cases = [
+    { ...config, ASTRA_SMS_PROVIDER: 'aliyun' },
+    { ...config, ASTRA_SMS_REGISTER_TEMPLATE_CODE: 'SMS_123456' },
+    { ...config, ASTRA_SMS_REGISTER_TEMPLATE_CODE: '100003', ASTRA_SMS_RESET_TEMPLATE_CODE: '100001' },
+    { ...config, ASTRA_SMS_RESET_TEMPLATE_CODE: '100002' }
+  ];
+  for (const env of cases)
+    assert.throws(
+      () => productionSender({ ...production, ...env }, neverSend),
+      (error) =>
+        error.code === 'SMS_UNAVAILABLE' && error.message === '短信配置不完整或无效，请由本机操作者检查配置'
+    );
 });

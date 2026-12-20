@@ -4,6 +4,7 @@ import { getDatabase, lock, type Tx } from '@artzoo/db/astra';
 import { AccountError, beijingDateKey } from '@artzoo/domain';
 import { choice, reject, signed, type Context, type Registry } from '../contract';
 import { chargeIn } from '../service';
+import { deliveryMs, productionSender } from './pnvs';
 import { requireInvitation } from './invitations';
 import { hash, normalizePhone, phoneKey, unseal } from './password';
 
@@ -12,17 +13,17 @@ type Sender = (message: { phone: string; code: string; purpose: Purpose }) => Pr
 
 // Test runners inject an in-memory receiver. HTTP and environment variables cannot supply a code.
 const local = globalThis as typeof globalThis & { astraTestSender?: Sender };
-export function installTestSender(sender: Sender) {
-  const previous = local.astraTestSender;
-  local.astraTestSender = sender;
-  return () => {
-    if (local.astraTestSender === sender) local.astraTestSender = previous;
-  };
-}
 function unavailable(): never {
   return reject('SMS_UNAVAILABLE', '短信服务暂不可用，请稍后再试。', 503);
 }
 function receiver(): Sender {
+  if (process.env.ARTZOO_DEPLOYMENT_ENV === 'production') {
+    try {
+      return productionSender(process.env).send;
+    } catch {
+      unavailable();
+    }
+  }
   const db = URL.parse(process.env.ASTRA_DATABASE_URL ?? '');
   const sender = local.astraTestSender;
   if (
@@ -58,8 +59,9 @@ async function prepareCode(ctx: Context) {
   const start = performance.now();
   const recipient = await target(ctx, purpose);
   const send = receiver();
+  const privacyWindow = process.env.ARTZOO_DEPLOYMENT_ENV === 'production' ? deliveryMs + 1002 : 1002;
   const code = randomInt(1000000).toString().padStart(6, '0');
-  return { ...recipient, purpose, start, send, code, codeHash: await hash(code) };
+  return { ...recipient, purpose, start, privacyWindow, send, code, codeHash: await hash(code) };
 }
 
 async function quota(tx: Tx, phoneHash: string) {
@@ -78,7 +80,7 @@ async function quota(tx: Tx, phoneHash: string) {
 }
 
 async function reserve(tx: Tx, ctx: Context) {
-  const { phone, phoneHash, purpose, start, send, code, codeHash } = ctx.prepared as Awaited<
+  const { phone, phoneHash, purpose, start, privacyWindow, send, code, codeHash } = ctx.prepared as Awaited<
     ReturnType<typeof prepareCode>
   >;
   const invitation = purpose === 'register' ? await requireInvitation(tx, ctx.body.token) : null;
@@ -125,7 +127,7 @@ async function reserve(tx: Tx, ctx: Context) {
         if (purpose !== 'reset') unavailable();
       }
     }
-    if (purpose === 'reset') await delay(Math.max(0, Math.ceil(start + 1002 - performance.now())));
+    if (purpose === 'reset') await delay(Math.max(0, Math.ceil(start + privacyWindow - performance.now())));
     return { sent: true };
   };
 }
