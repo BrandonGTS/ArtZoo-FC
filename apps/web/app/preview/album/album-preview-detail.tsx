@@ -10,7 +10,7 @@ import home from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import AlbumPhotos from './album-photos';
-import { PreviewModerationReason } from '../preview-management';
+import { PreviewModerationReason } from '../../../components/content-moderation-dialog';
 import { useSearchParams } from 'next/navigation';
 import { isMemberId } from '@artzoo/domain';
 import { ALBUM_VISIBILITY_LABELS } from '../../../content/album-publicity';

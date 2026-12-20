@@ -1,7 +1,7 @@
 import { FeatureBoundary } from '../page-state';
 import PreviewHeader from '../preview-header';
 import AlbumPreview from './album-preview';
-import EventPreview from './event-preview';
+import EventPreview from '../../../components/home-activities';
 import styles from './home-preview.module.css';
 import LotteryPreview from './lottery-preview';
 

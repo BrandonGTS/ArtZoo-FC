@@ -23,7 +23,7 @@ import { useHydrated } from '../../../components/account/use-hydrated';
 import { CollectionSearch, ListPagination } from '../../../components/collection-controls';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
-import { PreviewManagementMenu, PreviewDeleteDialog } from '../preview-management';
+import { PreviewManagementMenu, PreviewDeleteDialog } from '../../../components/content-moderation-dialog';
 import { artzooTheme } from '../../../components/astra-theme';
 import { stickerLabelText } from '../../../components/stickers/sticker-codec';
 import StickerText from '../../../components/stickers/sticker-text';

@@ -1,211 +1,112 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
+import PreviewImage from '../app/preview/preview-image';
 import Link from 'next/link';
-import { Button, Card, Empty } from 'antd';
-import { isAwaitingSeriesRoster } from '@artzoo/domain';
-import type { ActivityList, ActivitySummary } from '@artzoo/domain';
-import { useAuthSession } from './auth-session';
-import { accountRequest, errorDetail } from './account/api';
-import { ActivityAvatars, beijingDate, beijingFull, beijingTime } from './activities/activity-ui';
-import { ActivityTypeTag } from './activities/activity-type-tag';
-import HomeCardSurface, { HomeCardNavigationSurface } from './home-card-surface';
-import './home-activities.css';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { useHomeFocus, useHomeItem } from '../app/preview/home/use-home-position';
+import { activityLocation } from '../app/preview/activities/activities-preview-data';
+import { useActivityRead } from '../app/preview/activities/activity-client';
+import type { ActivityList } from '../app/preview/activities/activity-calendar';
+import { usePreviewAccount } from '../app/preview/profile/preview-account';
+import { PublisherFactIcon } from './activities/publisher-fact-icon';
+import activityStyles from '../app/preview/activities/activities-preview.module.css';
+import ActivityDetailDialog from '../app/preview/activities/activity-detail-dialog';
+import CardCarousel from '../app/preview/home/card-carousel';
+import { formatPreviewDateTime } from '../app/preview/preview-format';
+import styles from '../app/preview/home/home-preview.module.css';
 
-function monthDay(value: string, includeYear = false) {
-  const [year, month, day] = beijingDate(value).split('-');
-  return `${includeYear ? `${year}年` : ''}${Number(month)}月${Number(day)}日`;
-}
-
-function HomeActivityFactIcon({ kind }: { kind: 'period' | 'duty' | 'location' }) {
-  return (
-    <svg
-      className="home-activity-fact-icon"
-      aria-hidden="true"
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.67"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {kind === 'period' ? (
-        <>
-          <path d="M3 4h14v13H3zM6 2v4M14 2v4M3 8h14M7 11h6M7 14h4" />
-        </>
-      ) : null}
-      {kind === 'duty' ? (
-        <>
-          <path d="M3 17h14M5 17V6l5-3 5 3v11M8 17v-5h4v5M8 7h.01M12 7h.01" />
-        </>
-      ) : null}
-      {kind === 'location' ? (
-        <>
-          <path d="M16 8c0 4-6 9-6 9S4 12 4 8a6 6 0 1 1 12 0Z" />
-          <circle cx="10" cy="8" r="2" />
-        </>
-      ) : null}
-    </svg>
+export default function EventPreview({ empty }: { empty?: boolean }) {
+  const { data, error, loading, refresh } = useActivityRead<ActivityList>(
+    empty ? null : 'activities/upcoming'
   );
-}
-
-export function HomeActivityCard({
-  activity,
-  motion = true
-}: {
-  activity: ActivitySummary;
-  motion?: boolean;
-}) {
-  const sameDay = beijingDate(activity.startsAt) === beijingDate(activity.endsAt);
-  const crossYear = beijingDate(activity.startsAt).slice(0, 4) !== beijingDate(activity.endsAt).slice(0, 4);
-  const contentName = activity.scene === 'OFFLINE' ? activity.location : activity.duty?.name;
-  const participants = activity.participants.slice(0, 6);
-  const remaining = Math.max(0, activity.registeredCount - participants.length);
-  const card = (
-    <Card
-      variant="borderless"
-      classNames={{ root: 'paper-panel paper-activity home-activity-card', body: 'home-activity-card-body' }}
-    >
-      <div className="home-activity-title">
-        <ActivityTypeTag
-          type={activity.mode === 'SERIES' ? 'long-term' : 'single'}
-          scene={activity.scene}
-          mode={activity.mode}
-        />
-        <h3>
-          <Link data-home-card-link href={`/activities/${activity.id}`}>
-            {activity.title}
-          </Link>
-        </h3>
-      </div>
-      <p className="activity-note home-activity-fact">
-        <HomeActivityFactIcon kind="period" />
-        <span>
-          {activity.series ? (
-            <>
-              第{activity.series.periodNumber} / {activity.series.totalPeriods}期
-            </>
-          ) : (
-            '单次任务'
-          )}
-        </span>
-      </p>
-      {contentName ? (
-        <p className="activity-note home-activity-context home-activity-fact" title={contentName}>
-          <HomeActivityFactIcon kind={activity.scene === 'OFFLINE' ? 'location' : 'duty'} />
-          <span>{contentName}</span>
-        </p>
-      ) : null}
-      <p
-        className="home-activity-time"
-        title={`${beijingFull(activity.startsAt)} - ${beijingFull(activity.endsAt)}（北京时间）`}
+  const items = useMemo(() => data?.items.slice(0, 3) ?? [], [data]);
+  const ids = useMemo(() => items.map((item) => item.id), [items]);
+  const { index: first, select } = useHomeItem('event', ids);
+  const { leaving, retry } = useHomeFocus('event', !loading);
+  const now = data?.now ?? 0;
+  const { access } = usePreviewAccount();
+  const [prepared, setPrepared] = useState(0);
+  const prepareSlide = useCallback((index: number) => {
+    setPrepared((current) => Math.max(current, index));
+  }, []);
+  if (!empty && items.length) {
+    const markers = items.map((activity, i) => `显示第 ${i + 1} 场，${activity.title}`);
+    return (
+      <CardCarousel
+        key={ids.join('/')}
+        wheel
+        initialSlide={first}
+        onSlideChange={select}
+        cardName="近期活动"
+        onPrepareSlide={prepareSlide}
+        slideClassName={styles.event}
+        markerLabels={items.length > 1 ? markers : undefined}
       >
-        <Image src="/artzoo/icons/calendar-days.svg" alt="" width={20} height={20} unoptimized />
-        <span>
-          <time dateTime={activity.startsAt}>
-            {monthDay(activity.startsAt, crossYear)} · {beijingTime(activity.startsAt)}
-          </time>
-          {' - '}
-          <time dateTime={activity.endsAt}>
-            {!sameDay && `${monthDay(activity.endsAt, crossYear)} `}
-            {beijingTime(activity.endsAt)}
-          </time>
-        </span>
-      </p>
-      <div className="home-activity-participants">
-        <div className="home-activity-count">
-          <Image src="/artzoo/icons/users.svg" alt="" width={20} height={20} unoptimized />
-          <span>
-            {isAwaitingSeriesRoster(activity)
-              ? '待首期成团'
-              : activity.capacityUnlimited
-                ? `${activity.registeredCount} 人 · 不限人数`
-                : `${activity.registeredCount} / ${activity.capacity} 人`}
-          </span>
+        {items.map((activity, index) => {
+          const { date, time } = formatPreviewDateTime(activity.startsAt);
+          const today = beijingDateKey(activity.startsAt) === beijingDateKey(now);
+          const day = today ? (toBeijingParts(activity.startsAt).hour >= 18 ? '今晚' : '今天') : date;
+          const { artwork } = activity;
+          const location = activityLocation(activity, access.signed);
+          return (
+            <Fragment key={activity.id}>
+              <div className={styles.eventArt} aria-hidden="true">
+                {artwork && (index === first || index <= prepared) && (
+                  <PreviewImage hasBackdrop src={artwork} alt="" fill loading="eager" />
+                )}
+              </div>
+              <div className={styles.eventInfo}>
+                <div className={styles.cardHeader}>
+                  <strong>近期活动</strong>
+                  <time dateTime={activity.startsAt}>{day + ' ' + time}</time>
+                </div>
+                <h2 title={activity.title}>{activity.title}</h2>
+                <div
+                  className={styles.eventDetails}
+                  data-home-event={index === first ? '' : undefined}
+                  onClickCapture={(event) => {
+                    if (!(event.target instanceof Element) || !event.target.closest('button')) return;
+                    leaving();
+                  }}
+                >
+                  <span title={location}>
+                    <PublisherFactIcon kind="location" />
+                    <span>{location}</span>
+                  </span>
+                  <span>
+                    <i className={activityStyles.participantsIcon} aria-hidden="true" />
+                    {activity.registeredCount}
+                    {activity.capacity !== null && ` / ${activity.capacity}`} 人
+                  </span>
+                  <ActivityDetailDialog activity={activity} triggerClassName={styles.eventLink} />
+                </div>
+              </div>
+            </Fragment>
+          );
+        })}
+      </CardCarousel>
+    );
+  }
+  return (
+    <article className={styles.event}>
+      <div className={styles.eventArt} aria-hidden="true" />
+      <div className={styles.noEvent}>
+        <div>
+          <strong>公会活动</strong>
+          <h2 role="status">
+            {empty || data ? '暂无活动安排' : error ? '近期活动暂时无法显示' : '正在读取近期活动…'}
+          </h2>
+          {error && (
+            <button type="button" data-home-retry="event" disabled={loading} onClick={() => retry(refresh)}>
+              重试
+            </button>
+          )}
         </div>
-        {(participants.length > 0 || remaining > 0) && (
-          <div
-            className="home-activity-people"
-            aria-label={`已报名 ${activity.registeredCount} 人，显示 ${participants.length} 位成员`}
-          >
-            {participants.length > 0 && <ActivityAvatars participants={participants} />}
-            {remaining > 0 && (
-              <span className="home-activity-more" aria-label={`另有 ${remaining} 位已报名成员`}>
-                +{remaining}
-              </span>
-            )}
-          </div>
-        )}
+        <Link href="/activities" data-home-event="" prefetch={false}>
+          活动日历 <span className={styles.arrow} aria-hidden="true" />
+        </Link>
       </div>
-    </Card>
+    </article>
   );
-  return motion ? (
-    <HomeCardSurface>{card}</HomeCardSurface>
-  ) : (
-    <HomeCardNavigationSurface>{card}</HomeCardNavigationSurface>
-  );
-}
-
-const stateClasses = {
-  root: 'paper-panel paper-activity home-activities-state',
-  body: 'paper-panel-body home-activities-state-body'
-};
-
-export default function HomeActivities() {
-  const { session, loading, error: sessionError, openLogin } = useAuthSession();
-  const userId = session?.user?.id;
-  const [result, setResult] = useState<{ userId: string; data?: ActivityList; error?: string } | null>(null);
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    accountRequest<ActivityList>('/api/activities?upcoming=1', { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) setResult({ userId, data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setResult({ userId, error: errorDetail(error).message });
-      });
-    return () => controller.abort();
-  }, [userId]);
-  const current = result?.userId === userId ? result : null;
-  if (loading || (userId && !current))
-    return (
-      <Card variant="borderless" classNames={stateClasses}>
-        <p role="status">正在读取活动…</p>
-      </Card>
-    );
-  if (!userId)
-    return (
-      <Card variant="borderless" classNames={stateClasses}>
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={sessionError || '登录后查看近期活动'}>
-          {!sessionError && <Button onClick={() => openLogin('/')}>登录</Button>}
-        </Empty>
-      </Card>
-    );
-  if (current?.error)
-    return (
-      <Card variant="borderless" classNames={stateClasses}>
-        <p role="alert">{current.error}</p>
-      </Card>
-    );
-  const items =
-    current?.data?.items
-      .filter(
-        (item) =>
-          item.status === 'OPEN' &&
-          (!item.series || (item.series.periodNumber === 1 && item.series.state === 'RECRUITING'))
-      )
-      .slice(0, 3) ?? [];
-  if (!items.length)
-    return (
-      <Card variant="borderless" classNames={stateClasses}>
-        <p>
-          暂无可参与活动 · <Link href="/activities">查看正式活动</Link>
-        </p>
-      </Card>
-    );
-  return items.map((item) => <HomeActivityCard key={item.id} activity={item} />);
 }

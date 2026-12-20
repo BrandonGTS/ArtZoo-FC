@@ -1,90 +1,229 @@
-'use client';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import DailyComments from './daily/daily-comments';
-import { ListPagination } from './collection-controls';
-import type { DiscussionTransport } from './daily/discussion-transport';
-import './daily/daily.css';
-import './discussion-comments.css';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode
+} from 'react';
+import { mergeReplies } from '../app/preview/daily/daily-feed-client';
+import DailyActionIcon from './daily/daily-action-icon';
+import StickerText from './stickers/sticker-text';
+import { errorDetail } from '../app/preview/client';
+import type { DailyPreviewSubmission } from '../app/preview/daily/daily-publish';
+import DailyPreviewComposer from '../app/preview/daily/daily-preview-composer';
+import DailyPreviewEditor from '../app/preview/daily/daily-preview-editor';
+import { formatPreviewDateTime } from '../app/preview/preview-format';
+import PreviewImage from '../app/preview/preview-image';
+import { usePreviewIdentity } from '../app/preview/profile/preview-identity';
+import { readDiscussion, replyToWish, type Cursor } from '../app/preview/wishes/wish-discussion-client';
+import type { WishReply } from '../app/preview/wishes/wish-session';
+import control from '../app/preview/preview-icon-controls.module.css';
+import daily from '../app/preview/daily/daily-preview.module.css';
 
-export default function DiscussionComments({
-  scope,
-  id,
-  photoId,
-  commentId,
-  onChange,
-  compact = false,
-  onLockedChange,
-  composerActions
-}: {
-  scope: 'wish' | 'album';
-  id: string;
-  photoId?: string;
-  commentId?: string;
-  onChange?(): Promise<void> | void;
-  compact?: boolean;
-  onLockedChange?(locked: boolean): void;
-  composerActions?: ReactNode;
-}) {
-  const [page, setPage] = useState(1),
-    [pages, setPages] = useState(1),
-    [focused, setFocused] = useState(Boolean(commentId));
-  const [commentsLoading, setCommentsLoading] = useState(true);
-  const transport = useMemo<DiscussionTransport>(() => {
-    if (scope === 'wish') {
-      const params = new URLSearchParams({ rootPage: String(page) });
-      if (focused && commentId) params.set('commentId', commentId);
-      return {
-        listUrl: `/api/wishes/${id}/comments?${params}`,
-        createUrl: `/api/wishes/${id}/comments`,
-        uploadUrl: '/api/wishes/upload'
-      };
+type Thread = Awaited<ReturnType<typeof readDiscussion>>;
+type Result = { request?: Cursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
+
+export function useDiscussion(id: string, locate: string | undefined, enabled: boolean, revision: number) {
+  const [request, select] = useState<Cursor & { background?: boolean }>({ direction: 'locate', id: locate });
+  const [result, display] = useState<Result>({});
+  const { rows } = result;
+  const loading = request !== result.request;
+  const [seen, track] = useState(revision);
+  if (seen !== revision) {
+    track(revision);
+    if (rows && !loading) select({ direction: 'locate', id: locate ?? rows.items[0]?.id, background: true });
+  }
+  useEffect(() => {
+    if (!enabled || !loading) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function run() {
+      try {
+        const next = await readDiscussion(id, request, signal);
+        if (signal.aborted) return;
+        const focus =
+          request.direction === 'locate'
+            ? request.id
+            : request.direction === 'before'
+              ? next.items.at(-1)?.id
+              : next.items[0]?.id;
+        display({
+          request,
+          rows: mergeReplies(rows, next, request.direction),
+          focus: request.background ? undefined : focus
+        });
+      } catch (reason) {
+        if (signal.aborted) return;
+        const { code, message } = errorDetail(reason);
+        const reset = [
+          'NOT_FOUND',
+          'FORBIDDEN',
+          'UNAUTHENTICATED',
+          'ACCOUNT_DISABLED',
+          'SESSION_CHANGED'
+        ].includes(code);
+        display({ request, rows: reset ? undefined : rows, error: message, reset });
+      }
     }
-    const params = new URLSearchParams({ all: '1' });
-    if (photoId) params.set('photoId', photoId);
-    return {
-      listUrl: `/api/albums/${id}/comments?${params}`,
-      createUrl: `/api/albums/${id}/comments`,
-      uploadUrl: `/api/albums/${id}/comment-upload`,
-      scopeBody: { photoId: photoId ?? null },
-      removeMethod: 'PATCH',
-      removeUrl: (value) => `/api/album-comments/${value}`,
-      moderateUrl: (value) => `/api/album-comments/${value}`
-    };
-  }, [scope, id, photoId, page, focused, commentId]);
-  const pageInfo = useCallback((current: number, count: number) => {
-    setPage(current);
-    setPages(count);
-  }, []);
+    void run();
+    return () => controller.abort();
+  }, [id, enabled, request, loading, rows]);
+  function reload() {
+    display({});
+    select({ direction: 'locate', id: locate });
+  }
+  function retry() {
+    if (result.reset) reload();
+    else select({ ...request });
+  }
+  function more(direction: 'before' | 'after') {
+    const cursor = rows?.items.at(direction === 'before' ? 0 : -1)?.id;
+    if (cursor && !loading) select({ direction, id: cursor });
+  }
+  return { result, loading, more, retry, reload, show: (id: string) => select({ direction: 'locate', id }) };
+}
+
+export function Discussion({
+  id,
+  thread,
+  ready,
+  menu,
+  changed
+}: {
+  id: string;
+  thread: ReturnType<typeof useDiscussion>;
+  ready: boolean;
+  menu(reply: WishReply): ReactNode;
+  changed(): void;
+}) {
+  const heading = useId();
+  const { logged } = usePreviewIdentity();
+  const [target, replyTo] = useState<string>();
+  const replyButton = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const moved = useRef<Cursor>(undefined);
+  const { result, loading, more, retry, show } = thread;
+  const { rows, error, request, focus } = result;
+  const [located, highlight] = useState<string>();
+  useLayoutEffect(() => {
+    if (!ready || loading || !request || request === moved.current || !focus) return;
+    const target =
+      section.current?.querySelector<HTMLElement>('[data-reply-id="' + CSS.escape(focus) + '"]') ??
+      section.current?.querySelector<HTMLElement>('[data-missing]');
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      moved.current = request;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: request.direction === 'locate' ? 'center' : 'nearest' });
+      if (request.direction === 'locate') highlight(focus);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, loading, request, focus]);
+  async function publish(draft: DailyPreviewSubmission, parentId?: string) {
+    const key = await replyToWish(id, draft, parentId);
+    if (parentId) replyTo(undefined);
+    show(key);
+    changed();
+  }
   return (
-    <div className={'discussion-comments' + (compact ? ' discussion-comments-compact' : '')}>
-      <DailyComments
-        postId={id}
-        variant="home"
-        transport={transport}
-        composerMode={compact ? 'folding-bottom' : 'bottom'}
-        deferComposerUntilOpen={!compact}
-        composerActions={composerActions}
-        onPageInfo={pageInfo}
-        onLoadingChange={setCommentsLoading}
-        focusCommentId={focused ? commentId : undefined}
-        onChange={async () => {
-          await onChange?.();
-        }}
-        onLockedChange={onLockedChange}
-      />
-      {scope === 'wish' && pages > 1 ? (
-        <ListPagination
-          page={page}
-          totalPages={pages}
-          loading={commentsLoading}
-          onPageChange={(value) => {
-            setCommentsLoading(true);
-            setFocused(false);
-            setPage(value);
-          }}
-          label="心愿留言分页"
-        />
-      ) : null}
-    </div>
+    <section ref={section} className="wb-discussion" aria-labelledby={heading}>
+      <h3 id={heading}>
+        回复<span className="wb-discussion-count">{rows?.total}</span>
+      </h3>
+      {rows?.missing && (
+        <p role="status" tabIndex={-1} data-located data-missing>
+          这条回复已删除。
+        </p>
+      )}
+      {logged && <DailyPreviewComposer variant="reply" imageKind="wish-reply" onPublish={publish} />}
+      {rows && rows.earlier > 0 && (
+        <button className="wb-cancel" type="button" disabled={loading} onClick={() => more('before')}>
+          查看更早回复（还剩 {rows.earlier} 条）
+        </button>
+      )}
+      <ul className="wb-reply-list" aria-label="回复列表">
+        {rows?.items.map((reply) => (
+          <li
+            key={reply.id}
+            tabIndex={-1}
+            data-reply-id={reply.id}
+            data-located={located === reply.id || undefined}
+            className="wb-reply-item"
+            style={{ '--wb-reply-depth': reply.parentId ? 1 : 0 } as CSSProperties}
+          >
+            <span className="wb-reply-avatar" aria-hidden="true" />
+            <div className="wb-reply-copy">
+              <div className={'wb-reply-header ' + control.menu}>
+                <div className="wb-reply-byline">
+                  <b>{reply.author}</b>
+                  <time dateTime={reply.createdAt}>{formatPreviewDateTime(reply.createdAt).label}</time>
+                </div>
+                {menu(reply)}
+              </div>
+              {(reply.text || reply.replyTo) && (
+                <p>
+                  {reply.replyTo && '回复 ' + reply.replyTo + '：'}
+                  <StickerText text={reply.text} />
+                </p>
+              )}
+              {reply.images.map((src, i) => (
+                <picture key={src}>
+                  <PreviewImage
+                    src={src}
+                    alt={'第 ' + (i + 1) + ' 张回复图片'}
+                    width={128}
+                    height={128}
+                    style={{ height: 'auto' }}
+                  />
+                </picture>
+              ))}
+              {logged && (
+                <button
+                  ref={target === reply.id ? replyButton : undefined}
+                  type="button"
+                  className={daily.cardAction}
+                  aria-label={'回复 ' + reply.author}
+                  aria-expanded={target === reply.id}
+                  onClick={() => replyTo(target === reply.id ? undefined : reply.id)}
+                >
+                  <DailyActionIcon kind="reply" active={target === reply.id} />
+                </button>
+              )}
+              {logged && target === reply.id && (
+                <DailyPreviewEditor
+                  active
+                  variant="reply"
+                  imageKind="wish-reply"
+                  onPublish={(submission) => publish(submission, reply.id)}
+                  onCancel={() => {
+                    replyButton.current?.focus({ preventScroll: true });
+                    replyTo(undefined);
+                  }}
+                />
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {loading ? (
+        <p role="status">正在加载回复…</p>
+      ) : (
+        error && (
+          <p role="alert">
+            {error}{' '}
+            <button type="button" className="wb-cancel" onClick={retry}>
+              重试
+            </button>
+          </p>
+        )
+      )}
+      {rows && rows.later > 0 && (
+        <button className="wb-cancel" type="button" disabled={loading} onClick={() => more('after')}>
+          查看更多回复（还剩 {rows.later} 条）
+        </button>
+      )}
+    </section>
   );
 }
