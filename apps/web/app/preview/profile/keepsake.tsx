@@ -25,7 +25,6 @@ export function Print({ item, shine, miniature }: { item: Keepsake; shine?: bool
     >
       <TicketFace
         compact
-        example
         placeholder
         title={item.title}
         creator={item.creator}

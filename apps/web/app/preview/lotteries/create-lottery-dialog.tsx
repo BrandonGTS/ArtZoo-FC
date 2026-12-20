@@ -1,15 +1,24 @@
 'use client';
 
-import { useId } from 'react';
-import { Button, ConfigProvider, DatePicker, Form, Input, InputNumber, Select } from 'antd';
+import { useId, useState } from 'react';
+import Image from 'next/image';
+import { Button, ConfigProvider, DatePicker, Form, Input, InputNumber, Select, Upload } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs, { type Dayjs } from 'dayjs';
-import { beijingMonth, earliestMonthlyDrawAt, toBeijingPicker, type LotteryInput } from '@artzoo/domain';
+import {
+  beijingMonth,
+  earliestMonthlyDrawAt,
+  monthlyLotteryWindow,
+  prizeCount,
+  toBeijingPicker,
+  type LotteryInput
+} from '@artzoo/domain';
 import { beijingPickerTimestamp } from '../../../components/beijing-picker';
 import { offlineDraft, useOffline } from '../use-offline';
-import { useLotteryPublication } from '../../../components/lottery/lottery-publisher';
-import LotteryPrizeUpload from '../../../components/lottery/lottery-prize-upload';
-import { PUBLICATION_UNKNOWN } from '../../../components/lottery/publication-recovery';
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { displayPrizeImage } from './ticket-state';
 import PaperModal from '../../../components/ui/paper-modal';
 import { readPreviewImage } from '../preview-cover-input';
 import home from '../home/home-preview.module.css';
@@ -20,7 +29,39 @@ import { Stamps, TicketFace } from './ticket';
 import ticket from './tickets.module.css';
 import styles from './create-lottery-dialog.module.css';
 
-type Publication = ReturnType<typeof useLotteryPublication>;
+type Values = Omit<LotteryInput, 'idempotencyKey' | 'drawAt' | 'month'> & { month?: Dayjs; drawDate?: Dayjs };
+const initial: Values = {
+  title: '',
+  kind: 'ORDINARY',
+  mode: 'MANUAL',
+  audience: 'MEMBER',
+  minDays: null,
+  prizes: [{ name: '', quantity: 1 }]
+};
+
+function useDraft() {
+  const [form] = Form.useForm<Values>();
+  const values = Form.useWatch([], form) ?? initial;
+  const [calendarNow] = useState(() => new Date());
+  const [removePrize, setRemovePrize] = useState<number | null>(null);
+  const [reading, setReading] = useState(false);
+  const prizes = values.prizes?.length ? values.prizes : initial.prizes;
+  return {
+    form,
+    values,
+    prizes,
+    winners: prizeCount(prizes.map((p) => ({ ...p, quantity: p.quantity || 0 }))),
+    monthly: values.kind === 'MONTHLY',
+    monthMax: values.month ? monthlyLotteryWindow(values.month.format('YYYY-MM'), calendarNow).maxDays : 31,
+    calendarNow,
+    removePrize,
+    setRemovePrize,
+    locked: reading,
+    setReading
+  };
+}
+type Publication = ReturnType<typeof useDraft>;
+
 type Kind = LotteryInput['kind'];
 const kinds = [
   {
@@ -204,8 +245,56 @@ function Settings({ model }: { model: Publication }) {
   );
 }
 
+// Keep the selected file in the open form until a media service is available.
+function PrizeImage({
+  value,
+  onChange,
+  model
+}: {
+  value?: string;
+  onChange?(value: string): void;
+  model: Publication;
+}) {
+  const { notify, contextHolder } = useFeedbackMessage();
+  return (
+    <>
+      {contextHolder}
+      <Upload.Dragger
+        accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,image/tiff"
+        multiple={false}
+        disabled={model.locked}
+        showUploadList={false}
+        beforeUpload={async (file, files) => {
+          if (files.length !== 1 || !file.size || file.size > 30 * 1024 * 1024) {
+            if (file === files[0]) notify('error', '每项请选择一张不超过 30 MiB 的图片。');
+            return Upload.LIST_IGNORE;
+          }
+          model.setReading(true);
+          try {
+            const url = await readPreviewImage(file);
+            if (displayPrizeImage(url)) onChange?.(url);
+            else notify('error', '请选择支持的图片格式。');
+          } catch {
+            notify('error', '无法读取图片，请换一张图片重试。');
+          } finally {
+            model.setReading(false);
+          }
+          return Upload.LIST_IGNORE;
+        }}
+      >
+        <span className={home.visuallyHidden}>选择奖品图片（可选）</span>
+        {value ? (
+          <Image unoptimized src={value} width={64} height={64} alt="" />
+        ) : (
+          <span aria-hidden="true">＋</span>
+        )}
+      </Upload.Dragger>
+    </>
+  );
+}
+
 function Prizes({ model }: { model: Publication }) {
-  const { form, prizes, locked, owner, removePrize, setRemovePrize, setUploading, winners } = model;
+  const { form, prizes, locked, removePrize, setRemovePrize, winners } = model;
   return (
     <section className={activity.section}>
       <div className={activity.sectionHeading}>
@@ -219,11 +308,7 @@ function Prizes({ model }: { model: Publication }) {
               <div key={key} className={styles.prizeRow}>
                 <div className={styles.upload}>
                   <Form.Item name={[name, 'imageUrl']} noStyle>
-                    <LotteryPrizeUpload
-                      disabled={locked}
-                      readLocal={owner ? undefined : readPreviewImage}
-                      onBusyChange={(value) => setUploading((n) => Math.max(0, n + (value ? 1 : -1)))}
-                    />
+                    <PrizeImage model={model} />
                   </Form.Item>
                   {prizes[name]?.imageUrl && (
                     <button
@@ -312,19 +397,7 @@ function Prizes({ model }: { model: Publication }) {
 
 function Preview({ model }: { model: Publication }) {
   const offline = useOffline();
-  const {
-    values,
-    monthly,
-    owner,
-    session,
-    prizes,
-    winners,
-    uncertain,
-    busy,
-    uploading,
-    publishForm,
-    publishDisabled
-  } = model;
+  const { values, monthly, prizes, winners } = model;
   const date = values.drawDate;
   const target = monthly ? values.minDays : null;
   return (
@@ -333,14 +406,13 @@ function Preview({ model }: { model: Publication }) {
       <article className={ticket.ticket} data-kind={values.kind}>
         <TicketFace
           title={values.title?.trim() || '抽奖标题'}
-          creator={session?.user?.displayName || '你'}
+          creator="你"
           prizes={prizes.map((p) => ({
             ...p,
             name: p.name?.trim() || '奖品名称',
             quantity: p.quantity || 0
           }))}
           monthly={monthly}
-          example={!owner}
         >
           {target && target > 0 ? <Stamps target={Math.min(31, target)} count={0} /> : null}
         </TicketFace>
@@ -381,47 +453,51 @@ function Preview({ model }: { model: Publication }) {
           {offlineDraft}
         </p>
       )}
-      {uncertain && (
-        <p role="alert" className={styles.error}>
-          {PUBLICATION_UNKNOWN}
-        </p>
-      )}
-      <button
-        type="button"
-        onClick={publishForm}
-        disabled={offline || publishDisabled || (!uncertain && winners > 1000)}
-        className={detail.register + ' ' + activity.publish}
-      >
-        {busy
-          ? '发布中…'
-          : uploading
-            ? '图片上传中…'
-            : uncertain
-              ? '重试本次发布'
-              : owner
-                ? '发布抽奖'
-                : '创建示例抽奖'}
+      <button type="submit" disabled className={detail.register + ' ' + activity.publish}>
+        发布抽奖
       </button>
-      <p className={activity.caption}>
-        {owner ? '每人最多中奖一次，开奖后结果不可更改。' : '仅在本页预览，刷新后清除。'}
-      </p>
+      <p className={activity.caption}>抽奖暂时无法发布，关闭后不会保存草稿。</p>
     </aside>
   );
 }
 
-export default function CreateLotteryDialog({
-  close,
-  published
-}: {
-  close(): void;
-  published(sample?: LotteryInput): void;
-}) {
-  const model = useLotteryPublication({ onPublished: () => published(), onExample: published });
-  const { contextHolder, busy, removePrize, form, submit, startingValues, locked, owner, canCreate } = model;
+export default function CreateLotteryDialog({ close }: { close(): void }) {
+  const { access } = usePreviewAccount();
+  const { loginFor, dialog } = usePreviewIdentity();
+  const secondary = !!dialog;
+  if (!access.canCreateLottery)
+    return (
+      <PaperModal
+        open
+        title="发起抽奖"
+        onCancel={close}
+        footer={null}
+        keyboard={!secondary}
+        mask={{ closable: !secondary }}
+        focusable={{ trap: !secondary }}
+        wrapProps={{ inert: secondary }}
+      >
+        {access.signed ? (
+          <p role="alert">仅正式成员和管理员可以发起抽奖。</p>
+        ) : (
+          <>
+            <p>请先登录后再发起抽奖。</p>
+            <Button type="primary" onClick={() => loginFor('发起抽奖')}>
+              登录后继续
+            </Button>
+          </>
+        )}
+      </PaperModal>
+    );
+  return <DraftDialog close={close} />;
+}
+
+function DraftDialog({ close }: { close(): void }) {
+  const model = useDraft();
+  const { removePrize, form, locked } = model;
   const secondary = removePrize !== null;
   return (
     <ConfigProvider locale={zhCN}>
-      {contextHolder}
       <PaperModal
         open
         width={1120}
@@ -429,8 +505,8 @@ export default function CreateLotteryDialog({
         closable={false}
         onCancel={close}
         footer={null}
-        keyboard={!secondary && !busy}
-        mask={{ closable: !secondary && !busy }}
+        keyboard={!secondary}
+        mask={{ closable: !secondary }}
         focusable={{ trap: !secondary }}
         wrapProps={{ inert: secondary }}
         className={[home.previewDialog, activity.modal, styles.modal, ticket.palette].join(' ')}
@@ -447,34 +523,26 @@ export default function CreateLotteryDialog({
             className={controls.close + ' ' + activity.close}
             aria-label="关闭发起抽奖"
             onClick={close}
-            disabled={busy}
           >
             <span aria-hidden="true" className={controls.closeIcon} />
           </button>
         </div>
-        {owner && !canCreate ? (
-          <p role="alert">仅正式成员和管理员可以发起抽奖。</p>
-        ) : (
-          <Form
-            layout="vertical"
-            autoComplete="off"
-            requiredMark={false}
-            form={form}
-            initialValues={startingValues}
-            onFinish={(values) => {
-              if (navigator.onLine) return submit(values);
-            }}
-            disabled={locked}
-            scrollToFirstError={{ focus: true, block: 'center' }}
-            className={activity.grid + ' ' + styles.grid}
-          >
-            <div className={activity.formContent}>
-              <Settings model={model} />
-              <Prizes model={model} />
-            </div>
-            <Preview model={model} />
-          </Form>
-        )}
+        <Form
+          layout="vertical"
+          autoComplete="off"
+          requiredMark={false}
+          form={form}
+          initialValues={initial}
+          disabled={locked}
+          scrollToFirstError={{ focus: true, block: 'center' }}
+          className={activity.grid + ' ' + styles.grid}
+        >
+          <div className={activity.formContent}>
+            <Settings model={model} />
+            <Prizes model={model} />
+          </div>
+          <Preview model={model} />
+        </Form>
       </PaperModal>
     </ConfigProvider>
   );

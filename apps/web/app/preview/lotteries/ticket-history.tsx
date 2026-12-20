@@ -1,7 +1,6 @@
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
 import { useState } from 'react';
 import { toBeijingParts, type LotteryView } from '@artzoo/domain';
-import { useLotteryResource } from '../../../components/lottery/lottery-browser';
 import type { TicketView } from './lottery-dialog';
 import Ticket from './ticket';
 import { canReviewTicket, participated } from './ticket-state';
@@ -9,44 +8,20 @@ import styles from './tickets.module.css';
 
 type ResultProps = {
   compact?: boolean;
-  owner?: string;
   seen?: number;
   focus?: boolean;
   open(view: TicketView): void;
-  reveal(time: number): void;
+  reveal(): void;
 };
 
-function ResultTicket({ seen, ...props }: ResultProps & { row: LotteryView }) {
+export function PendingTicket({ seen, ...props }: ResultProps & { row: LotteryView }) {
   return <Ticket {...props} revealed={!!seen} />;
 }
 
-export function PendingTicket({
-  id,
-  example,
-  ...props
-}: ResultProps & { id: string; example?: LotteryView }) {
-  const [retry, setRetry] = useState(0);
-  const { data, error } = useLotteryResource<LotteryView>(
-    example ? null : '/api/lotteries/' + id,
-    false,
-    retry
-  );
-  const row = example ?? data;
-  if (!example && error)
-    return (
-      <p role="alert">
-        {error} <button onClick={() => setRetry((n) => n + 1)}>重试</button>
-      </p>
-    );
-  if (!row) return <p role="status">正在加载抽奖券…</p>;
-  if (!participated(row)) return <p role="status">这张抽奖券已不可用。</p>;
-  return <ResultTicket row={row} {...props} />;
-}
-
 export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: LotteryView; scratch(): void }) {
-  const { logged } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
-  const [now] = useState(Date.now);
+  const now = Date.parse(row.serverNow);
   const { seen, open } = props;
   const sealed = participated(row) && !seen;
   const canReview = canReviewTicket(row, seen, now);
@@ -60,7 +35,7 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
           ? '已中奖'
           : participated(row)
             ? '未中奖'
-            : logged || props.owner
+            : access.signed
               ? '未参与'
               : '已开奖';
   return (
@@ -92,7 +67,7 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
       </div>
       {expanded && canReview && (
         <div className={styles.review}>
-          <ResultTicket row={row} {...props} />
+          <PendingTicket row={row} {...props} />
         </div>
       )}
     </li>

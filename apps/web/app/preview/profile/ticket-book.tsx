@@ -2,10 +2,8 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEven
 import Image from 'next/image';
 import Link from 'next/link';
 import PaperModal from '../../../components/ui/paper-modal';
-import { stickers } from '../../../components/stickers/sticker-codec';
 import { art, Icon, usePreviewAccount } from './preview-account';
-import { usePreviewIdentity } from './preview-identity';
-import { useRevealedSampleWins } from '../lotteries/preview-tickets';
+import { usePreviewTickets } from '../lotteries/preview-tickets';
 import { Print, type Keepsake } from './keepsake';
 import TicketDisplay, { slots } from './ticket-display';
 import { formatPreviewDateTime } from '../preview-format';
@@ -15,117 +13,10 @@ import home from '../home/home-preview.module.css';
 import s from './profile.module.css';
 import book from './ticket-book.module.css';
 
-const illustration = (id: string) => stickers.find((item) => item.id === id)?.url;
-const archive: Keepsake[] = [
-  {
-    id: 'anniversary',
-    title: '周年庆纪念券',
-    prize: '限定坐骑',
-    creator: '白桃',
-    drawnAt: '2026-10-31T20:00:00+08:00',
-    stamps: 9
-  },
-  {
-    id: 'coast',
-    title: '海滨祭纪念券',
-    prize: '观赏鱼缸',
-    creator: '团子',
-    drawnAt: '2026-08-16T19:30:00+08:00',
-    imageUrl: illustration('12')
-  },
-  {
-    id: 'flowers',
-    title: '春日花园祭',
-    prize: '花束',
-    creator: '春野',
-    drawnAt: '2026-04-18T21:00:00+08:00',
-    imageUrl: illustration('06')
-  },
-  {
-    id: 'starlight',
-    title: '星芒节纪念券',
-    prize: '冬日礼盒',
-    creator: '小满',
-    drawnAt: '2025-12-25T20:00:00+08:00',
-    stamps: 12
-  },
-  {
-    id: 'haunted-house',
-    title: '守护天节夜宴',
-    prize: '南瓜灯',
-    creator: '阿栗',
-    drawnAt: '2025-10-31T21:30:00+08:00',
-    imageUrl: illustration('03')
-  },
-  {
-    id: 'moonlight',
-    title: '月下茶会',
-    prize: '月兔玩偶',
-    creator: '春野',
-    drawnAt: '2025-10-06T20:00:00+08:00',
-    imageUrl: illustration('10')
-  },
-  {
-    id: 'fireworks',
-    title: '红莲节花火会',
-    prize: '烟花礼盒',
-    creator: '团子',
-    drawnAt: '2025-08-31T20:30:00+08:00',
-    stamps: 7
-  },
-  {
-    id: 'beach',
-    title: '盛夏沙滩派对',
-    prize: '夏日墨镜',
-    creator: '小满',
-    drawnAt: '2025-07-19T19:00:00+08:00',
-    imageUrl: illustration('05')
-  },
-  {
-    id: 'race',
-    title: '陆行鸟竞速赛',
-    prize: '陆行鸟饲料',
-    creator: '白桃',
-    drawnAt: '2025-05-24T21:00:00+08:00',
-    imageUrl: illustration('17')
-  },
-  {
-    id: 'eggs',
-    title: '彩蛋狩猎祭',
-    prize: '彩蛋篮',
-    creator: '阿栗',
-    drawnAt: '2025-04-30T19:00:00+08:00',
-    stamps: 10
-  },
-  {
-    id: 'concert',
-    title: '春日音乐会',
-    prize: '管弦乐琴乐谱',
-    creator: '团子',
-    drawnAt: '2025-03-22T20:00:00+08:00',
-    imageUrl: illustration('01')
-  },
-  {
-    id: 'new-year',
-    title: '星降节纪念券',
-    prize: '新年福袋',
-    creator: '白桃',
-    drawnAt: '2025-01-15T20:00:00+08:00',
-    stamps: 8
-  }
-];
-// These samples were already published by the demo owner. New wins are never auto-selected.
-const featured = {
-  owner: ['anniversary', 'coast', 'flowers'],
-  guest: ['starlight', 'moonlight', 'race'],
-  friend: ['coast']
-};
-
 const theme = home.previewDialog + ' ' + ticket.palette;
 
-export function PrizeNotice({ close }: { close(): void }) {
-  const { member } = usePreviewIdentity();
-  return <Gallery items={archive.filter((item) => item.id === featured[member][0])} close={close} />;
+export function PrizeNotice({ item, close }: { item: Keepsake; close(): void }) {
+  return <Gallery items={[item]} close={close} />;
 }
 
 function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void; close?(): void }) {
@@ -259,41 +150,43 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
 
 export default function TicketBook({
   visitor,
-  empty,
-  memberId
+  memberId,
+  displayed = []
 }: {
   visitor: boolean;
   empty?: string;
   memberId: string;
+  displayed?: Keepsake[];
 }) {
-  const { displays, setShown } = usePreviewAccount();
-  const sample = memberId === 'owner' || memberId === 'guest' || memberId === 'friend';
+  const { access } = usePreviewAccount();
+  const { rows, seen, contextHolder, unavailable } = usePreviewTickets();
   const [editing, edit] = useState(false);
-  const wins = useRevealedSampleWins(memberId);
-  const collection: Keepsake[] =
-    empty === 'none'
-      ? []
-      : [
-          ...wins.map((row) => ({
-            id: row.id,
-            title: row.title,
-            prize: row.mine.prize!,
-            creator: row.creator.displayName || '成员',
-            drawnAt: row.result!.drawnAt,
-            stamps: row.minDays ?? undefined,
-            imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
-          })),
-          ...(sample ? archive : [])
-        ];
-  const visible = (displays[memberId] ?? (empty === '1' || !sample ? [] : featured[memberId]))
-    .flatMap((id) => collection.filter((item) => item.id === id))
-    .slice(0, slots.length);
+  const mine = !visitor && access.signed && memberId === access.accountId;
+  const collection: Keepsake[] = mine
+    ? rows.flatMap((row) =>
+        row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id)
+          ? [
+              {
+                id: row.id,
+                title: row.title,
+                prize: row.mine.prize,
+                creator: row.creator.displayName || '成员',
+                drawnAt: row.result.drawnAt,
+                stamps: row.minDays ?? undefined,
+                imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
+              }
+            ]
+          : []
+      )
+    : [];
+  const visible = displayed.slice(0, slots.length);
   const close = () => edit(false);
   return (
     <section className={ticket.palette + ' ' + s.book}>
+      {contextHolder}
       <div className={s.heading}>
         <h2>纪念票册</h2>
-        {!visitor && visible.length > 0 && (
+        {mine && visible.length > 0 && (
           <button onClick={() => edit(true)}>
             <Icon name="manage" />
             管理展示
@@ -303,22 +196,22 @@ export default function TicketBook({
       {visible.length ? (
         <Gallery
           items={visible}
-          manage={visitor ? undefined : () => edit(true)}
+          manage={mine ? () => edit(true) : undefined}
           key={visible.map((row) => row.id).join(',')}
         />
       ) : (
         <div className={s.empty}>
           <Image unoptimized width={228} height={148} src={art + 'album.webp'} alt="" />
           <h3>
-            {visitor
+            {!mine
               ? '这里还没有展示的纪念券'
               : !collection.length
                 ? '等待你的第一份幸运'
                 : '还没有展示中奖券'}
           </h3>
-          {!visitor &&
+          {mine &&
             (!collection.length ? (
-              <Link href="/preview/lotteries">去看看抽奖</Link>
+              <Link href="/lotteries">去看看抽奖</Link>
             ) : (
               <>
                 <p>只有你选中的券会出现在主页上</p>
@@ -327,11 +220,14 @@ export default function TicketBook({
             ))}
         </div>
       )}
-      {!visitor && editing && (
+      {mine && editing && (
         <TicketDisplay
           collection={collection}
           selected={visible.map((row) => row.id)}
-          save={setShown}
+          save={() => {
+            unavailable();
+            return false;
+          }}
           close={close}
         />
       )}

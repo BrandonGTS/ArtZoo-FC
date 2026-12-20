@@ -1,6 +1,6 @@
 import { isLotteryPrizeImageUrl, type LotteryInput, type LotteryView } from '@artzoo/domain';
-import type { PreviewAccess } from '../profile/preview-access';
-import { stickers } from '../../../components/stickers/sticker-codec';
+import type { PreviewAccess } from '../../../apps/web/app/preview/profile/preview-access';
+import { stickers } from '../../../apps/web/components/stickers/sticker-codec';
 
 const sampleArt: Record<string, string> = { coins: '05', fox: '11', seaside: '12', garden: '06' };
 

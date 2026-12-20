@@ -39,30 +39,12 @@ export function participated(row: LotteryView) {
   return row.state === 'DRAWN' && !!row.result && (row.mine.state === 'ACTIVE' || !!row.mine.prize);
 }
 
-export function saveReveal(owner: string | undefined, id: string, time: number) {
-  if (!owner) return;
-  try {
-    localStorage.setItem('artzoo:revealed:' + owner + ':' + id, String(time));
-  } catch {
-    // Keep reveals in memory if storage is unavailable.
-  }
-}
-
-export function readReveals(owner?: string) {
-  const seen = new Map<string, number>();
-  if (!owner) return seen;
-  const prefix = 'artzoo:revealed:' + owner + ':';
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key?.startsWith(prefix)) continue;
-      const value = Number(localStorage.getItem(key));
-      if (value > 0) seen.set(key.slice(prefix.length), value);
-    }
-  } catch {
-    // Private browsing can restrict access to storage.
-  }
-  return seen;
+// A draft image has only been read on this device. It must not be posted to an old media route.
+export function displayPrizeImage(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|tiff);base64,[a-zA-Z0-9+/=]+$/.test(value)
+  );
 }
 
 export function canReviewTicket(row: LotteryView, seen: number | undefined, now: number) {

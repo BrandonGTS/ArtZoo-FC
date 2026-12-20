@@ -4,12 +4,8 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { Button, ConfigProvider, Input } from 'antd';
 import { prizeCount, scopeLabel, toBeijingParts, type LotteryView } from '@artzoo/domain';
-import { useAuthSession } from '../../../components/auth-session';
 import { CollectionSearch } from '../../../components/collection-controls';
-import ContentModerationDialog from '../../../components/content-moderation-dialog';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
-import { statusLabel, timeLabel } from '../../../components/lottery/lottery-ui';
-import { useLotteryDetail } from '../../../components/lottery/use-lottery-detail';
 import OperationMenu from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
 import activity from '../activities/activity-detail-dialog.module.css';
@@ -19,29 +15,27 @@ import home from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
 import icons from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
-import { displayPrizeImage } from './sample-tickets';
+import { displayPrizeImage } from './ticket-state';
 import { Stamps } from './ticket';
 import { useCheckin } from './checkin';
-import { useSealedTicket } from './preview-tickets';
 import type { LotteryAction } from './ticket-state';
 import ticket from './tickets.module.css';
 import styles from './lottery-dialog.module.css';
 
 export type TicketView = 'detail' | 'sealed' | 'winners';
 type Props = {
-  id: string;
+  row: LotteryView;
   view: TicketView;
-  example?: LotteryView;
   busy: boolean;
   change(action: LotteryAction): Promise<boolean>;
+  moderate(reason: string): void;
   close(): void;
   scratch(): void;
-  removed(): void;
 };
 
 const visiblePrizeCount = 5;
 
-function PrizeList({ row, example }: { row: LotteryView; example: boolean }) {
+function PrizeList({ row }: { row: LotteryView }) {
   const [expanded, setExpanded] = useState(false);
   const remaining = row.prizes.length - visiblePrizeCount;
   const prizes = expanded ? row.prizes : row.prizes.slice(0, visiblePrizeCount);
@@ -59,7 +53,7 @@ function PrizeList({ row, example }: { row: LotteryView; example: boolean }) {
         <ul className={styles.prizes} aria-label="奖品清单">
           {prizes.map((prize, i) => (
             <li key={i}>
-              {displayPrizeImage(prize.imageUrl, example) && (
+              {displayPrizeImage(prize.imageUrl) && (
                 <Image
                   key={prize.imageUrl}
                   className={styles.photo}
@@ -161,18 +155,17 @@ function Winners({ result }: { result: NonNullable<LotteryView['result']> }) {
 type EntryProps = {
   row: LotteryView;
   now: number;
-  example: boolean;
   busy: boolean;
   act(): void;
   confirmLeave(): void;
 };
 
-function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
+function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
   const { mine, minDays } = row;
   const checkin = useCheckin();
   const { access } = usePreviewAccount();
   const { loginFor } = usePreviewIdentity();
-  if (example && !access.canEnterLottery(row.audience)) {
+  if (!access.canEnterLottery(row.audience)) {
     const limited = row.audience === 'MEMBER';
     return (
       <>
@@ -189,7 +182,6 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
   const canJoin = controls.some((control) => control.action === 'join');
   const leave = controls.find((control) => control.action === 'leave');
   const monthly =
-    example &&
     row.state === 'OPEN' &&
     minDays &&
     mine.state === 'NONE' &&
@@ -205,7 +197,7 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
             已签到 <strong>{(mine.count ?? 0) + ' / ' + minDays}</strong> 天
           </div>
           <Stamps count={mine.count ?? 0} target={minDays} decorative />
-          {example && <Button onClick={checkin.show}>签到记录</Button>}
+          <Button onClick={checkin.show}>签到记录</Button>
         </div>
       )}
       {canJoin || monthly ? (
@@ -219,7 +211,7 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
       ) : (
         <>
           <p className={activity.registrationStatus}>{active ? '已参加' : controls[0]?.label}</p>
-          {active && mine.joinedAt && <small>{timeLabel(mine.joinedAt)} 加入</small>}
+          {active && mine.joinedAt && <small>{formatPreviewDateTime(mine.joinedAt).label} 加入</small>}
           {leave && (
             <Button danger className={activity.withdrawRegistration} disabled={busy} onClick={confirmLeave}>
               {leave.label}
@@ -232,11 +224,11 @@ function MyEntry({ row, now, example, busy, act, confirmLeave }: EntryProps) {
 }
 
 function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view' | 'scratch'>) {
-  const { row, now, example } = entry;
+  const { row, now } = entry;
   const [roster, showRoster] = useState(view === 'winners');
   const { result, mine } = row;
-  const { logged } = usePreviewIdentity();
-  const winners = roster && result;
+  const { access } = usePreviewAccount();
+  const winners = roster && view !== 'sealed' && result;
   const creator = row.creator.displayName || '发起人';
   const stamp = result?.processedAt ?? row.drawAt;
   const { date, weekday, time } = formatPreviewDateTime(stamp);
@@ -254,18 +246,26 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
         <div className={activity.headingTags}>
           <span className={tags.statusTag}>{row.kind === 'MONTHLY' ? '签到抽奖' : '普通抽奖'}</span>
           <span className={tags.statusTag}>
-            {row.state === 'OPEN' && now >= Date.parse(row.drawAt) ? '等待开奖' : statusLabel(row)}
+            {row.state === 'CANCELLED'
+              ? '已取消'
+              : row.state === 'DRAWN'
+                ? '已开奖'
+                : now >= Date.parse(row.drawAt)
+                  ? '等待开奖'
+                  : row.kind === 'MONTHLY'
+                    ? '统计中'
+                    : '进行中'}
           </span>
         </div>
         <h2>{winners ? '中奖名单' : row.title}</h2>
         <p>
           {winners ? row.title + ' · ' : ''}
-          {creator} 发起{example ? ' · 示例' : ''}
+          {creator} 发起
         </p>
       </header>
       <div className={activity.body + ' ' + styles.body}>
         <div className={activity.info}>
-          {winners ? <Winners result={winners} /> : <PrizeList row={row} example={example} />}
+          {winners ? <Winners result={winners} /> : <PrizeList row={row} />}
           {row.state !== 'CANCELLED' && (
             <section className={activity.section}>
               <h3>领奖方式</h3>
@@ -289,8 +289,8 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
           <div className={styles.entry}>
             {result ? (
               <>
-                {(!example || logged) && <h3>我的结果</h3>}
-                {view === 'sealed' && (mine.state === 'ACTIVE' || !!mine.prize) ? (
+                {access.signed && <h3>我的结果</h3>}
+                {access.signed && view === 'sealed' && (mine.state === 'ACTIVE' || !!mine.prize) ? (
                   <>
                     <p>刮开副券即可揭晓结果。</p>
                     <button className={activity.register} onClick={scratch}>
@@ -299,12 +299,12 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
                   </>
                 ) : (
                   <>
-                    {(!example || logged) && (
+                    {access.signed && (
                       <p className={styles.result}>
                         {mine.prize ? '恭喜中奖' : mine.state === 'ACTIVE' ? '本场未中奖' : '本场未参加'}
                       </p>
                     )}
-                    {mine.prize && <strong>{mine.prize} × 1</strong>}
+                    {access.signed && mine.prize && <strong>{mine.prize} × 1</strong>}
                     <button className={activity.register} onClick={() => showRoster(!roster)}>
                       {winners ? '查看抽奖详情' : '查看名单'}
                     </button>
@@ -325,69 +325,31 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
 type Confirmation = 'leave' | 'cancel' | 'moderate';
 
 export default function LotteryDialog(props: Props) {
-  const sealed = useSealedTicket(props.example);
-  if (props.example)
-    return (
-      <Dialog
-        key={String(sealed)}
-        {...props}
-        view={sealed ? 'sealed' : props.view}
-        row={props.example}
-        now={Date.parse(props.example.serverNow)}
-      />
-    );
-  return <MemberDialog {...props} />;
-}
-
-function MemberDialog(props: Props) {
-  const { data, error, now } = useLotteryDetail(props.id);
-  const { session } = useAuthSession();
-  if (error || !data || data.id !== props.id)
-    return (
-      <PaperModal open onCancel={props.close} title="抽奖详情" footer={null}>
-        {error ? <p role="alert">{error}</p> : <p role="status">正在加载抽奖…</p>}
-      </PaperModal>
-    );
-  const identity = [
-    session?.expiresAt,
-    session?.user?.adminRole,
-    data.canModerate,
-    data.revision !== undefined
-  ].join(':');
-  return <Dialog key={identity} {...props} row={data} now={now} />;
-}
-
-function Dialog(props: Props & { row: LotteryView; now: number }) {
-  const { id, example, view, row, now, busy, change, close, removed } = props;
-  const { session } = useAuthSession();
+  const { view, row, busy, change, close } = props;
+  const now = Date.parse(row.serverNow);
   const { access } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
   const [request, ask] = useState<{ by: string; action: Confirmation }>();
   const confirm = request?.action;
   const setConfirm = (action?: Confirmation) => ask(action && { by: access.accountId, action });
-  const [target, setTarget] = useState<number>();
-  const [locked, setLocked] = useState(false);
   const [reason, setReason] = useState('');
-  const canCancel = row.isCreator && row.state === 'OPEN' && Date.parse(row.drawAt) > now;
-  const canModerate =
-    session?.user?.adminRole === 'SUPER_ADMIN' && row.canModerate && row.revision !== undefined;
+  const canCancel = access.signed && row.isCreator && row.state === 'OPEN' && Date.parse(row.drawAt) > now;
+  const canModerate = access.superAdmin && row.canModerate && row.revision !== undefined;
   const items = [
     ...(canCancel ? [{ key: 'cancel', label: '取消抽奖', danger: true }] : []),
-    ...((example ? access.superAdmin : canModerate)
-      ? [{ key: 'moderate', label: '违规删除', danger: true }]
-      : [])
+    ...(canModerate ? [{ key: 'moderate', label: '违规删除', danger: true }] : [])
   ];
   const allowed =
     confirm === 'leave' ? row.mine.state === 'ACTIVE' : items.some((item) => item.key === confirm);
-  if (request && example && (request.by !== access.accountId || !allowed)) back();
-  const secondary = !!confirm || target !== undefined || !!dialog;
-  const disabled = busy || locked;
+  if (request && (request.by !== access.accountId || !allowed)) back();
+  const secondary = !!confirm || !!dialog;
+  const disabled = busy;
   const leaving = confirm === 'leave';
   const moderate = confirm === 'moderate';
   const titles = {
     leave: row.mode === 'AUTO' ? '退出抽奖' : '取消报名',
     cancel: '取消本场抽奖',
-    moderate: '违规删除示例抽奖'
+    moderate: '违规删除抽奖'
   };
   async function act(action: LotteryAction) {
     if (disabled) return;
@@ -435,11 +397,7 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
                 compositeKeyboard
                 disabled={disabled}
                 items={items}
-                onAction={(key) => {
-                  if (key === 'moderate' && !example) {
-                    if (canModerate) setTarget(row.revision);
-                  } else setConfirm(key as Confirmation);
-                }}
+                onAction={(key) => setConfirm(key as Confirmation)}
               />
             </ConfigProvider>
           </div>
@@ -449,7 +407,6 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
           now={now}
           view={view}
           scratch={props.scratch}
-          example={!!example}
           busy={disabled}
           act={() => void act('join')}
           confirmLeave={() => setConfirm('leave')}
@@ -474,12 +431,12 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
             disabled:
               disabled ||
               (confirm === 'cancel' && !canCancel) ||
-              (moderate && (!access.superAdmin || !reason.trim())) ||
+              (moderate && (!canModerate || !reason.trim())) ||
               (leaving && !lotteryControls(row, now).some((c) => c.action === 'leave'))
           }}
           onOk={() => {
             if (leaving || confirm === 'cancel') void act(confirm);
-            else if (example && moderate && access.superAdmin && reason.trim()) removed();
+            else if (moderate && canModerate && reason.trim()) void props.moderate(reason.trim());
           }}
         >
           {leaving ? (
@@ -491,12 +448,12 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
           ) : confirm === 'cancel' ? (
             <p>取消后将停止报名和开奖，并通知本场所有参与者。此操作不可撤销。</p>
           ) : (
-            <p>只从本页移除「{row.title}」，刷新后恢复。不会影响公会抽奖。</p>
+            <p>确认违规删除「{row.title}」？删除后无法恢复。</p>
           )}
           {moderate && (
             <Input.TextArea
               aria-label="处理原因"
-              placeholder="处理原因（示例，必填）"
+              placeholder="处理原因（必填）"
               autoComplete="off"
               maxLength={1000}
               value={reason}
@@ -504,19 +461,6 @@ function Dialog(props: Props & { row: LotteryView; now: number }) {
             />
           )}
         </PaperModal>
-      )}
-      {!example && canModerate && target !== undefined && (
-        <ContentModerationDialog
-          scope="lotteries"
-          id={id}
-          open
-          revision={target}
-          onClose={() => setTarget(undefined)}
-          onLockedChange={setLocked}
-          blocked={busy}
-          onRemoved={removed}
-          onStale={() => setTarget(undefined)}
-        />
       )}
     </>
   );

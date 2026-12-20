@@ -1,27 +1,24 @@
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { useCheckin } from './checkin';
-import { displayPrizeImage } from './sample-tickets';
+import { usePreviewAccount } from '../profile/preview-account';
 import { useState, type ReactNode } from 'react';
 import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import { formatPreviewDateTime } from '../preview-format';
 import Scratch from './scratch';
-import { inAudience, participated } from './ticket-state';
+import { displayPrizeImage, participated } from './ticket-state';
 import styles from './tickets.module.css';
 
 type Props = {
   row: LotteryView;
-  owner?: string;
   busy?: boolean;
   focus?: boolean;
   compact?: boolean;
   depth?: number;
-  checkin?: ReactNode;
   join?(): void;
   open(view: 'detail' | 'sealed' | 'winners'): void;
-  drawn?(): void;
   revealed: boolean;
-  reveal(time: number): void;
+  reveal(): void;
 };
 
 export function Stamps({
@@ -52,7 +49,6 @@ export function TicketFace({
   creator,
   prizes,
   monthly,
-  example,
   compact,
   placeholder,
   children
@@ -61,14 +57,13 @@ export function TicketFace({
   creator: string;
   prizes: LotteryView['prizes'];
   monthly: boolean;
-  example: boolean;
   compact?: boolean;
   placeholder?: boolean;
   children?: ReactNode;
 }) {
-  const illustrated = compact && prizes.find((prize) => displayPrizeImage(prize.imageUrl, example));
+  const illustrated = compact && prizes.find((prize) => displayPrizeImage(prize.imageUrl));
   const first = illustrated || prizes[0]!;
-  const image = displayPrizeImage(first.imageUrl, example) ? `url("${first.imageUrl}")` : undefined;
+  const image = displayPrizeImage(first.imageUrl) ? `url("${first.imageUrl}")` : undefined;
   return (
     <div className={styles.face}>
       <div className={styles.brand}>
@@ -100,14 +95,15 @@ export function TicketFace({
 }
 
 export default function Ticket(props: Props) {
-  const { row, owner, busy, join, open, drawn, revealed, reveal, focus, compact } = props;
-  const { logged, loginFor } = usePreviewIdentity();
+  const { row, busy, join, open, revealed, reveal, focus, compact } = props;
+  const { loginFor } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
   const checkin = useCheckin();
   const { mine, state, minDays } = row;
-  const visitor = !owner && !logged;
-  const limited = !owner && !inAudience(row);
+  const visitor = !access.signed;
+  const limited = !visitor && !access.canEnterLottery(row.audience);
   const active = mine.state === 'ACTIVE';
-  const [shine, setShine] = useState<'win' | 'hover'>();
+  const [shine, setShine] = useState<'hover'>();
   const [initiallyActive] = useState(active);
   const played = participated(row);
   const hidden = played && !revealed;
@@ -116,7 +112,7 @@ export default function Ticket(props: Props) {
   const control = lotteryControls(row, now)[0]!;
   const waiting = state === 'OPEN' && now >= Date.parse(row.drawAt);
   const joined = active && mine.eligible && state === 'OPEN' && !waiting;
-  const monthly = !owner && !!minDays && mine.state === 'NONE' && !waiting && state === 'OPEN';
+  const monthly = !!minDays && mine.state === 'NONE' && !waiting && state === 'OPEN';
   const current = checkin.today.slice(0, 7) === row.month;
   const date = toBeijingParts(row.drawAt);
   const { time } = formatPreviewDateTime(row.drawAt);
@@ -138,14 +134,11 @@ export default function Ticket(props: Props) {
     </time>
   );
 
-  function playShine(effect: 'win' | 'hover') {
+  function playShine(effect: 'hover') {
     if (!shine && matchMedia('(prefers-reduced-motion: no-preference)').matches) setShine(effect);
   }
 
-  function uncover() {
-    if (mine.prize) playShine('win');
-    reveal(Date.now());
-  }
+  const [finished, finish] = useState(revealed);
 
   return (
     <article
@@ -157,12 +150,14 @@ export default function Ticket(props: Props) {
       data-torn={joined || undefined}
       data-winner={winner || undefined}
       data-missed={(played && revealed && !winner) || undefined}
-      data-shine={winner ? shine : undefined}
+      data-shine={winner ? (finished ? shine : 'win') : undefined}
       onPointerEnter={(e) => {
         if (winner && e.pointerType === 'mouse') playShine('hover');
       }}
       onAnimationEnd={(e) => {
-        if (shine && e.target === e.currentTarget) setShine(undefined);
+        if (e.target !== e.currentTarget) return;
+        if (winner && !finished) finish(true);
+        if (shine) setShine(undefined);
       }}
       data-played={played || undefined}
       data-tear={tearing || undefined}
@@ -174,7 +169,6 @@ export default function Ticket(props: Props) {
         creator={row.creator.displayName || '成员'}
         prizes={row.prizes}
         monthly={row.kind === 'MONTHLY'}
-        example={!owner}
       >
         {compact && !played && !minDays && <small>{row.creator.displayName} 发起</small>}
         {minDays && state === 'OPEN' && !visitor && !limited && (
@@ -191,10 +185,14 @@ export default function Ticket(props: Props) {
         {played ? (
           <>
             <div aria-hidden={hidden} role="status" className={styles.outcome}>
-              <strong>{mine.prize ? '恭喜中奖' : '谢谢参与'}</strong>
-              {mine.prize ? <span>{mine.prize} × 1</span> : '下次好运'}
+              {!hidden && (
+                <>
+                  <strong>{mine.prize ? '恭喜中奖' : '谢谢参与'}</strong>
+                  {mine.prize ? <span>{mine.prize} × 1</span> : '下次好运'}
+                </>
+              )}
             </div>
-            {hidden ? <Scratch reveal={uncover} focus={focus} /> : roster}
+            {hidden ? <Scratch reveal={reveal} focus={focus} /> : roster}
           </>
         ) : (
           <>
@@ -218,10 +216,7 @@ export default function Ticket(props: Props) {
                   <b className={styles.seal} role="status">
                     已参加
                   </b>
-                  {!owner && <button onClick={drawn}>预览开奖</button>}
                 </>
-              ) : props.checkin && !waiting && mine.state === 'NONE' && inAudience(row) ? (
-                props.checkin
               ) : control.action === 'join' || monthly ? (
                 <button
                   className={styles.tear}

@@ -1,15 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  createTicketSession,
-  playerTickets,
-  stamps
-} from '../../apps/web/app/preview/lotteries/ticket-session.ts';
-import {
-  samples,
-  publishedSample,
-  ticketForViewer
-} from '../../apps/web/app/preview/lotteries/sample-tickets.ts';
+import { createTicketSession, playerTickets, stamps } from '../fixtures/lottery/ticket-session.ts';
+import { samples, publishedSample, ticketForViewer } from '../fixtures/lottery/sample-tickets.ts';
 import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 import { participated } from '../../apps/web/app/preview/lotteries/ticket-state.ts';
 import { deliveredNotices, visibleNotices } from '../../apps/web/app/preview/messages/inbox.ts';

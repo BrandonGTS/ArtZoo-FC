@@ -109,6 +109,24 @@
   position: relative;
   align-self: center;
 }
+.upload :global(.ant-upload-drag),
+.upload :global(.ant-upload-drag .ant-upload-btn) {
+  width: 4rem;
+  height: 4rem;
+  padding: 0;
+  overflow: hidden;
+}
+.upload :global(.ant-upload-drag):focus-within {
+  outline: 2px solid var(--artzoo-primary);
+  outline-offset: 2px;
+}
+.upload img {
+  display: block;
+  object-fit: cover;
+}
+.upload :global(.ant-upload-drag-container) > span {
+  font-size: 1.5rem;
+}
 .upload > button {
   position: absolute;
   inset: -0.45rem -0.45rem auto auto;

@@ -10,7 +10,7 @@ export const slots = ['01 · 首张', '02', '03'];
 type Props = {
   collection: Keepsake[];
   selected: string[];
-  save(ids: string[]): void;
+  save(ids: string[]): boolean;
   close(): void;
 };
 
@@ -119,8 +119,7 @@ export default function TicketDisplay({ collection, selected, save, close }: Pro
       cancelText="取消"
       okText="保存"
       onOk={() => {
-        save(draft);
-        setOpen(false);
+        if (save(draft)) setOpen(false);
       }}
       footer={(_, { CancelBtn, OkBtn }) => (
         <>

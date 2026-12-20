@@ -9,10 +9,10 @@ import {
   type Identity,
   type LotteryView
 } from '@artzoo/domain';
-import type { Delivery } from '../messages/inbox';
-import { monthlyGiftTitle } from '../preview-format';
-import type { PreviewAccess } from '../profile/preview-access';
-import type { LotteryAction } from './ticket-state';
+import type { Delivery } from '../../../apps/web/app/preview/messages/inbox';
+import { monthlyGiftTitle } from '../../../apps/web/app/preview/preview-format';
+import type { PreviewAccess } from '../../../apps/web/app/preview/profile/preview-access';
+import type { LotteryAction } from '../../../apps/web/app/preview/lotteries/ticket-state';
 
 type Mine = LotteryView['mine'];
 type Player = {

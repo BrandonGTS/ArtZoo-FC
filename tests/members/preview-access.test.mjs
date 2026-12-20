@@ -1,20 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  ownsActivity,
-  previewActivities
-} from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+import { ownsActivity, previewActivities } from '../fixtures/activities/activities-preview-data.ts';
 import { personalActivityPage } from '../../apps/web/app/preview/my-activities/activity-list.ts';
 import { previewPages } from '../../apps/web/app/preview/preview-pages.ts';
 import { previewAccess, previewRestriction } from '../../apps/web/app/preview/profile/preview-access.ts';
-import {
-  albumForViewer,
-  createPreviewAlbums,
-  visibleAlbums
-} from '../../apps/web/app/preview/album/album-preview-data.ts';
+import { albumForViewer, createPreviewAlbums, visibleAlbums } from '../fixtures/album/album-preview-data.ts';
 import { ticketForViewer, samples } from '../../apps/web/app/preview/lotteries/sample-tickets.ts';
 import { participated } from '../../apps/web/app/preview/lotteries/ticket-state.ts';
-import { createWishSession } from '../../apps/web/app/preview/wishes/wish-session.ts';
+import { createWishSession } from '../fixtures/wishes/wish-session.ts';
 
 const visitor = previewAccess('anonymous', '正式成员', 'SUPER_ADMIN');
 const friend = previewAccess('friend', '其他亲友', 'NONE');

@@ -9,7 +9,6 @@ import { Button } from 'antd';
 import { createContext, useContext, useState } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
 import { profileDialog } from '../profile/profile-dialog';
-import { stamps } from './ticket-session';
 import s from './checkin.module.css';
 
 type Calendar = { today: string; done: boolean; show(): void; sign(): void };
@@ -33,7 +32,7 @@ export function SignInCalendar({
   const month = selected ?? current;
   const { days: length, start, end } = monthBounds(month);
   const offset = (toBeijingParts(start).weekday + 6) % 7;
-  const marks = new Set(stamps(days, month).map((time) => beijingDateKey(time)));
+  const marks = new Set(days.map((time) => beijingDateKey(time)).filter((key) => key.startsWith(month)));
   const previous = beijingMonthKey(start.getTime() - 1);
   const earliest = days.length ? beijingMonthKey(days[0]!) : current;
   const joined = tickets.filter(
