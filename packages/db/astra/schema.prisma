@@ -538,38 +538,44 @@ model FeaturedBoard {
 }
 
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
+/// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
-  id                   String         @id @default(uuid()) @db.Uuid
-  creatorId            String         @db.Uuid
-  creator              Account        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
-  title                String         @db.VarChar(100)
-  kind                 String         @db.VarChar(10)
-  startsAt             DateTime       @db.Timestamptz(3)
-  endsAt               DateTime       @db.Timestamptz(3)
-  registrationClosesAt DateTime       @db.Timestamptz(3)
+  id                   String          @id @default(uuid()) @db.Uuid
+  creatorId            String          @db.Uuid
+  creator              Account         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title                String          @db.VarChar(100)
+  kind                 String          @db.VarChar(10)
+  startsAt             DateTime        @db.Timestamptz(3)
+  endsAt               DateTime        @db.Timestamptz(3)
+  registrationClosesAt DateTime        @db.Timestamptz(3)
   capacity             Int?
   dutyId               String?
   dutyType             String?
-  dutyName             String?        @db.VarChar(160)
+  dutyName             String?         @db.VarChar(160)
   composition          String?
   dutyRevision         Int?
   catalogVersion       String?
-  address              String?        @db.VarChar(500)
-  meeting              String?        @db.VarChar(2000)
+  address              String?         @db.VarChar(500)
+  meeting              String?         @db.VarChar(2000)
   agenda               Json
-  requirements         String         @db.VarChar(2000)
+  requirements         String          @db.VarChar(2000)
   coverUrl             String?
-  scheduleVersion      Int            @default(1)
-  rosterVersion        Int            @default(0)
-  canceledAt           DateTime?      @db.Timestamptz(3)
+  scheduleVersion      Int             @default(1)
+  rosterVersion        Int             @default(0)
+  canceledAt           DateTime?       @db.Timestamptz(3)
   cancelCause          String?
-  continuedAt          DateTime?      @db.Timestamptz(3)
-  createdAt            DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime       @updatedAt @db.Timestamptz(3)
-  checkedAt            DateTime?      @db.Timestamptz(3)
+  continuedAt          DateTime?       @db.Timestamptz(3)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(3)
+  seriesId             String?         @db.Uuid
+  periodNumber         Int?
+  series               ActivitySeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  checkedAt            DateTime?       @db.Timestamptz(3)
   seats                Seat[]
   registrations        Registration[]
 
+  @@unique([seriesId, periodNumber])
+  @@index([periodNumber, canceledAt, registrationClosesAt])
   @@index([checkedAt, canceledAt, startsAt])
   @@index([startsAt, id])
   @@index([creatorId, endsAt])
@@ -625,4 +631,15 @@ model Registration {
   @@index([accountId, endedAt, activityId])
   @@index([activityId, endedAt, seatNumber])
   @@index([seatId, activityId])
+}
+
+/// ActivitySeries_state bounds the number of periods and prevents a canceled recruitment from forming.
+model ActivitySeries {
+  id          String     @id @default(uuid()) @db.Uuid
+  total       Int
+  confirmedAt DateTime?  @db.Timestamptz(3)
+  canceledAt  DateTime?  @db.Timestamptz(3)
+  remindedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  activities  Activity[]
 }

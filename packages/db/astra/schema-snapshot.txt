@@ -82,14 +82,30 @@
   列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
   列 "updatedAt" timestamp(3) with time zone NOT NULL
   列 "checkedAt" timestamp(3) with time zone
+  列 "periodNumber" integer
+  列 "seriesId" uuid
   约束 "Activity_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR (kind::text = ANY (ARRAY['duty'::character varying, 'social'::character varying]::text[])) AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
+  约束 "Activity_period" CHECK ("seriesId" IS NULL AND "periodNumber" IS NULL OR "seriesId" IS NOT NULL AND "periodNumber" IS NOT NULL AND "periodNumber" >= 1 AND "periodNumber" <= 10 AND kind::text <> 'offline'::text AND "continuedAt" IS NULL)
   约束 "Activity_pkey" PRIMARY KEY (id)
+  约束 "Activity_seriesId_fkey" FOREIGN KEY ("seriesId") REFERENCES "ActivitySeries"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   索引 CREATE INDEX "Activity_canceledAt_registrationClosesAt_idx" ON public."Activity" USING btree ("canceledAt", "registrationClosesAt")
   索引 CREATE INDEX "Activity_checkedAt_canceledAt_startsAt_idx" ON public."Activity" USING btree ("checkedAt", "canceledAt", "startsAt")
   索引 CREATE INDEX "Activity_creatorId_endsAt_idx" ON public."Activity" USING btree ("creatorId", "endsAt")
   索引 CREATE INDEX "Activity_endsAt_id_idx" ON public."Activity" USING btree ("endsAt", id)
+  索引 CREATE INDEX "Activity_periodNumber_canceledAt_registrationClosesAt_idx" ON public."Activity" USING btree ("periodNumber", "canceledAt", "registrationClosesAt")
+  索引 CREATE UNIQUE INDEX "Activity_seriesId_periodNumber_key" ON public."Activity" USING btree ("seriesId", "periodNumber")
   索引 CREATE INDEX "Activity_startsAt_id_idx" ON public."Activity" USING btree ("startsAt", id)
+
+### "ActivitySeries"
+  列 "id" uuid NOT NULL
+  列 "total" integer NOT NULL
+  列 "confirmedAt" timestamp(3) with time zone
+  列 "canceledAt" timestamp(3) with time zone
+  列 "remindedAt" timestamp(3) with time zone
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "ActivitySeries_pkey" PRIMARY KEY (id)
+  约束 "ActivitySeries_state" CHECK (total >= 2 AND total <= 10 AND ("confirmedAt" IS NULL OR "canceledAt" IS NULL))
 
 ### "ActivityTemplate"
   列 "id" uuid NOT NULL
