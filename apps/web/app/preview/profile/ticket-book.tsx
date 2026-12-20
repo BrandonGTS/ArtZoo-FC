@@ -1,3 +1,4 @@
+import type { LotteryView } from '@artzoo/domain';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -14,6 +15,19 @@ import s from './profile.module.css';
 import book from './ticket-book.module.css';
 
 const theme = home.previewDialog + ' ' + ticket.palette;
+
+export function winningKeepsake(row: LotteryView, seen: ReadonlyMap<string, number>): Keepsake | undefined {
+  if (row.state !== 'DRAWN' || !row.result || !row.mine.prize || !seen.has(row.id)) return;
+  return {
+    id: row.id,
+    title: row.title,
+    prize: row.mine.prize,
+    creator: row.creator.displayName || '成员',
+    drawnAt: row.result.drawnAt,
+    stamps: row.minDays ?? undefined,
+    imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
+  };
+}
 
 export function PrizeNotice({ item, close }: { item: Keepsake; close(): void }) {
   return <Gallery items={[item]} close={close} />;
@@ -162,23 +176,7 @@ export default function TicketBook({
   const { rows, seen, contextHolder, unavailable } = usePreviewTickets();
   const [editing, edit] = useState(false);
   const mine = !visitor && access.signed && memberId === access.accountId;
-  const collection: Keepsake[] = mine
-    ? rows.flatMap((row) =>
-        row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id)
-          ? [
-              {
-                id: row.id,
-                title: row.title,
-                prize: row.mine.prize,
-                creator: row.creator.displayName || '成员',
-                drawnAt: row.result.drawnAt,
-                stamps: row.minDays ?? undefined,
-                imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
-              }
-            ]
-          : []
-      )
-    : [];
+  const collection: Keepsake[] = mine ? rows.flatMap((row) => winningKeepsake(row, seen) ?? []) : [];
   const visible = displayed.slice(0, slots.length);
   const close = () => edit(false);
   return (

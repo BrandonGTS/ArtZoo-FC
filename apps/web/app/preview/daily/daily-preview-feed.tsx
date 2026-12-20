@@ -24,7 +24,7 @@ import { CollectionSearch, ListPagination } from '../../../components/collection
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import { PreviewManagementMenu, PreviewDeleteDialog } from '../preview-management';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import { stickerLabelText } from '../../../components/stickers/sticker-codec';
 import StickerText from '../../../components/stickers/sticker-text';
 import PaperModal from '../../../components/ui/paper-modal';

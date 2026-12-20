@@ -3,7 +3,7 @@
 import { ConfigProvider } from 'antd';
 import { usePathname } from 'next/navigation';
 import { useRef, type CSSProperties } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
 import { inboxPath, usePreviewAccount } from '../profile/preview-account';

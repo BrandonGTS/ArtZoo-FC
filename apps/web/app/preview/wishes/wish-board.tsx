@@ -19,7 +19,7 @@ import {
   type CSSProperties,
   type ReactElement
 } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
 import { mountWishBoard } from './wish-board-controller';

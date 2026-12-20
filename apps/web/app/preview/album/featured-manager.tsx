@@ -2,7 +2,7 @@ import { Button, ConfigProvider, Select } from 'antd';
 import Image from 'next/image';
 import { useState } from 'react';
 import { CollectionTabs } from '../../../components/collection-controls';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { profileDialog } from '../profile/profile-dialog';

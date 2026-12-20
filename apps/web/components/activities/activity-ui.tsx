@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Avatar, Card, Empty, Tooltip } from 'antd';
 import { beijingDateKey, isAwaitingSeriesRoster } from '@artzoo/domain';
 import type { ActivityPerson, ActivityStatus, ActivitySummary, SeatRequirement } from '@artzoo/domain';
-import { PageHeading } from '../home-content';
+import { PageHeading } from '../page-heading';
 import { ActivityTypeTag } from './activity-type-tag';
 import { ErrorNotice } from '../account/account-ui';
 import { JOBS } from '../members/job-catalog';

@@ -7,7 +7,7 @@ import PreviewImage from '../preview-image';
 import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { usePersonalActivities } from '../activities/preview-activity-registrations';
 import daily from '../daily/daily-preview.module.css';

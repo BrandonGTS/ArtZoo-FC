@@ -6,7 +6,7 @@ import { beijingDateKey, type LotteryView } from '@artzoo/domain';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Checkin, SignInCalendar } from './checkin';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { LotteryAction } from './ticket-state';
 import styles from './tickets.module.css';
 

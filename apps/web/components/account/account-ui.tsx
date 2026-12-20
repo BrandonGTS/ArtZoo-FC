@@ -4,7 +4,7 @@ import Image from 'next/image';
 import { useHydrated } from './use-hydrated';
 import { ConfigProvider, Modal, theme, type FormInstance } from 'antd';
 import type { ApiError } from '@artzoo/domain';
-import { PageHeading } from '../home-content';
+import { PageHeading } from '../page-heading';
 import closeIcon from './assets/close.svg';
 import errorIcon from './assets/error.svg';
 import eyeOff from './assets/eye-off.svg';
