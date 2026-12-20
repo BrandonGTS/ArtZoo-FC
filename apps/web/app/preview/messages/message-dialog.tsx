@@ -69,7 +69,7 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
 
 export default function MessageDialog({ notice }: { notice: string }) {
   const { now, mark, busy } = useInbox();
-  const { reviews, viewerId } = usePreviewAccount();
+  const { viewerId } = usePreviewAccount();
   const offline = useOffline();
   const path = isUuid(notice) ? 'inbox/notice?id=' + notice.toLowerCase() : null;
   const { data: active, loading, error, code, refresh } = useAstra(path, viewerId, 30000, readNotice);
@@ -139,10 +139,8 @@ export default function MessageDialog({ notice }: { notice: string }) {
         <WishNotice id={active.subjectId} replyId={active.replyId} close={close} />
       </AuthorProfiles>
     );
-  if (source === 'appeal') {
-    const review = reviews.results.find((r) => r.id === active.id);
-    return review ? <ReviewDialog review={review} close={close} /> : unavailable;
-  }
+  if (source === 'appeal' && active.subjectId && isUuid(active.subjectId))
+    return <ReviewDialog key={viewerId + ':' + active.subjectId} id={active.subjectId} close={close} />;
   if ((source === 'comment' || source === 'like') && active.subjectId)
     return (
       <DailyPreviewFeed

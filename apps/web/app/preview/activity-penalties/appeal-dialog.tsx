@@ -1,33 +1,39 @@
 import { Input } from 'antd';
 import Image from 'next/image';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useEffect } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
 import { formatPreviewDateTime } from '../preview-format';
 import { profileDialog } from '../profile/profile-dialog';
-import { reasonError, type RecordItem, type Standing } from './penalties';
+import { useScoreAction } from './use-score-data';
+import { reasonError, withinDeadline, type RecordItem, type Standing } from './penalties';
 import s from './penalties.module.css';
 
-function Rules({ points, total, revoked, completed, adjustment }: Standing) {
+function Rules({ standing }: { standing?: Standing }) {
   return (
     <>
-      {total > 0 && (
+      {standing && (
         <section>
-          <strong>当前 {points} 点</strong>
+          <strong>当前 {standing.points} 点</strong>
           <p>
-            共记 {total} 点，{revoked > 0 && '申诉撤销 ' + revoked + ' 点，'}正常完成活动减 {completed} 点。
-            {!!adjustment && (
-              <>
-                到场更正{adjustment > 0 ? '增加' : '撤销'} {Math.abs(adjustment)} 点。
-              </>
-            )}
+            累计记点 {standing.total} 点，已冲销 {standing.revoked} 点。正常完成 {standing.completed}{' '}
+            场，每场最多减 1 点，最低为 0 点。受限期间自然减少 {standing.adjustment} 点。
           </p>
+          {standing.restrictedSince && (
+            <p>自 {formatPreviewDateTime(standing.restrictedSince).label} 起受限。</p>
+          )}
+          {standing.nextDecayAt && (
+            <p>下次减点时间为 {formatPreviewDateTime(standing.nextDecayAt).label}。</p>
+          )}
+          {standing.releaseAt && (
+            <p>按当前点数，预计 {formatPreviewDateTime(standing.releaseAt).label} 解除限制。</p>
+          )}
         </section>
       )}
       <section>
         <strong>什么情况会记点？</strong>
         <p>
-          游戏单次活动开始前不足 2 小时退出，记 1 点。不足 4 小时取消，发起人通常记 2 点。未到场记 2
-          点。线下活动和长期活动不计点。
+          单次游戏活动开场前不足 2 小时退出记 1 点，改期前已报名者免罚。发起人开场前不足 4 小时取消记 2
+          点，报名已截止、未满员且未决定继续举行时免罚。未到场记 2 点。线下和长期活动不记点。
         </p>
       </section>
       <section>
@@ -41,8 +47,8 @@ function Rules({ points, total, revoked, completed, adjustment }: Standing) {
       <section>
         <strong>如何申诉？</strong>
         <p>
-          临近退出和临近取消可在记点后 7
-          天内申诉。被驳回后，可在期限内补充新理由再次申诉。到场结果有误，请在活动结束后打开活动详情，在「到场记录」中申请更正。
+          临近退出和临近取消可在记点后 7 天内申诉。到场结果有误，请在活动结束且已有登记后 7
+          天内，从活动详情的「到场记录」申请更正。两类申请被驳回后，均可在原期限内补充新理由再提一次。
         </p>
       </section>
     </>
@@ -67,7 +73,7 @@ function Details({ item, editing }: { item: RecordItem; editing: boolean }) {
         <dd>{formatPreviewDateTime(item.createdAt).label}</dd>
         <dt>处罚点数</dt>
         <dd>
-          {item.points} 点{appeal?.status === 'APPROVED' && '（已撤销）'}
+          {item.points} 点{item.revoked && '（已撤销）'}
         </dd>
         <dt>申诉截止</dt>
         <dd>{formatPreviewDateTime(item.deadline).label}</dd>
@@ -80,7 +86,17 @@ function Details({ item, editing }: { item: RecordItem; editing: boolean }) {
         {!editing && (
           <>
             <dt>处理状态</dt>
-            <dd data-status={appeal?.status}>{item.status}</dd>
+            <dd data-status={appeal?.status}>
+              {item.revoked
+                ? '已撤销'
+                : appeal?.status === 'REJECTED'
+                  ? '已驳回'
+                  : appeal?.status === 'PENDING'
+                    ? '申诉中'
+                    : item.canAppeal
+                      ? '可申诉'
+                      : '已过期'}
+            </dd>
           </>
         )}
       </dl>
@@ -97,7 +113,7 @@ function Details({ item, editing }: { item: RecordItem; editing: boolean }) {
         </section>
       )}
       {appeal?.status === 'PENDING' && <p>管理员正在处理，请等待申诉结果。</p>}
-      {!appeal && !item.canAppeal && <p>已超过 7 天申诉期限。</p>}
+      {!appeal && !item.revoked && !item.canAppeal && <p>已超过 7 天申诉期限。</p>}
     </>
   );
 }
@@ -107,18 +123,28 @@ export default function AppealDialog({
   startEditing,
   standing,
   onClose,
-  onSubmit
+  onSubmitted
 }: {
   selected: RecordItem | 'rules';
   startEditing?: boolean;
-  standing: Standing;
+  standing?: Standing;
   onClose(): void;
-  onSubmit(item: RecordItem, reason: string): boolean;
+  onSubmitted?(): void;
 }) {
   const item = selected === 'rules' ? null : selected;
   const [editing, edit] = useState(Boolean(item?.canAppeal && (!item.appeal || startEditing)));
   const [reason, change] = useState('');
-  const [failed, setFailed] = useState(false);
+  const action = useScoreAction();
+  const [stale, block] = useState(false);
+  const [blurred, blur] = useState(false);
+  const [expired, expire] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    if (!item?.canAppeal) return;
+    const timer = window.setTimeout(() => expire(true), Math.max(0, Date.parse(item.deadline) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [item]);
+  const allowed = item?.canAppeal && item.kind !== 'ABSENT' && !stale && !expired;
   const [open, show] = useState(true);
   const error = item && editing && reasonError(item, reason);
   const field = useRef<HTMLElement>(null);
@@ -134,17 +160,27 @@ export default function AppealDialog({
       : item.appeal
         ? '申诉详情'
         : '处罚记录';
-  function confirm() {
-    if (item?.canAppeal && !editing) {
+  async function confirm() {
+    if (action.busy) return;
+    if (!item || !allowed) {
+      show(false);
+      return;
+    }
+    if (!withinDeadline(item, Date.now())) {
+      expire(true);
+      return;
+    }
+    if (!editing) {
       edit(true);
       return;
     }
     if (error) return;
-    if (editing && item && !onSubmit(item, reason)) {
-      setFailed(true);
-      return;
+    const result = await action.run({ item, reason });
+    if (result === 'stale') block(true);
+    if (result === 'ok') {
+      onSubmitted?.();
+      show(false);
     }
-    show(false);
   }
   return (
     <PaperModal
@@ -152,48 +188,60 @@ export default function AppealDialog({
       open={open}
       width={488}
       title={title}
-      onCancel={() => show(false)}
+      confirmLoading={action.busy}
+      keyboard={!action.busy}
+      mask={{ closable: !action.busy }}
+      onCancel={() => {
+        if (!action.busy) show(false);
+      }}
       afterClose={onClose}
       onOk={confirm}
-      okText={!item ? '知道了' : editing ? '提交申诉' : item.canAppeal ? '再次申诉' : '关闭'}
-      okButtonProps={{ disabled: Boolean(error), type: item && !item.canAppeal ? 'default' : 'primary' }}
+      okText={!item ? '知道了' : !allowed ? '关闭' : editing ? '提交申诉' : '再次申诉'}
+      okButtonProps={{
+        disabled: Boolean(allowed && editing && (error || action.offline)),
+        type: item && !allowed ? 'default' : 'primary'
+      }}
       cancelText="取消"
-      cancelButtonProps={{ hidden: !item?.canAppeal }}
+      cancelButtonProps={{ hidden: !allowed, disabled: action.busy }}
     >
       <div className={s.body} data-pause-page-wheel>
-        {item ? <Details item={item} editing={editing} /> : <Rules {...standing} />}
+        {item ? <Details item={item} editing={editing} /> : <Rules standing={standing} />}
         {editing && item && (
           <section ref={field}>
-            <label htmlFor="appeal-reason">
+            <label htmlFor={id}>
               <strong>申诉理由</strong>
-              <span>{reason.length} / 1000</span>
+              <span>{Array.from(reason.trim()).length} / 1000</span>
             </label>
             <Input.TextArea
-              id="appeal-reason"
-              status={reason && error ? 'error' : undefined}
-              aria-describedby={reason && error ? 'appeal-error' : undefined}
+              id={id}
+              autoComplete="off"
+              disabled={!allowed || action.busy}
+              onBlur={() => blur(true)}
+              status={(reason || blurred) && error ? 'error' : undefined}
+              aria-invalid={Boolean((reason || blurred) && error)}
+              aria-describedby={(reason || blurred) && error ? id + '-error' : undefined}
               autoFocus
               required
-              maxLength={1000}
               rows={4}
               value={reason}
               placeholder={item.appeal ? '请补充与上次不同的理由' : '请说明当时的情况，方便管理员核实'}
               onChange={(e) => {
-                setFailed(false);
+                if (!stale) action.clear();
                 change(e.target.value);
               }}
             />
-            {failed && (
-              <p role="alert" className={s.error}>
-                申诉未提交，请稍后重试。
-              </p>
-            )}
-            {reason && error && (
-              <p id="appeal-error" className={s.error} role="alert">
+            {(reason || blurred) && error && (
+              <p id={id + '-error'} className={s.error} role="alert">
                 {error}
               </p>
             )}
           </section>
+        )}
+        {expired && <p role="status">申诉期限已到，无法再提交。</p>}
+        {item && action.error && (
+          <p role="alert" className={s.error}>
+            {action.error}
+          </p>
         )}
       </div>
     </PaperModal>

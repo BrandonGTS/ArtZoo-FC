@@ -5,7 +5,7 @@ import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
 import { useId, useState, useRef } from 'react';
-import { CollectionTabs } from '../../../components/collection-controls';
+import { CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
@@ -15,6 +15,11 @@ import MenuIcon from '../profile/menu-icon';
 import { usePreviewAccount } from '../profile/preview-account';
 import { categories, filterRecords, type RecordItem, type Standing } from './penalties';
 import AppealDialog from './appeal-dialog';
+import ReviewDialog from '../management/review-dialog';
+import { openDetail } from '../list-navigation';
+import { readRecords, readReviews } from './score-client';
+import { useScoreData } from './use-score-data';
+import { attendanceLabels, earlierRound, reviewOutcome, type Review } from './reviews';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
 import members from '../members/members.module.css';
@@ -43,7 +48,7 @@ export default function ActivityPenaltiesPage() {
   );
 }
 
-function Summary({ points, restricted }: Standing) {
+function Summary({ points, restricted, releaseAt }: Standing) {
   return (
     <div className={s.summary} data-guide="points" data-restricted={restricted || undefined}>
       <div>
@@ -53,29 +58,52 @@ function Summary({ points, restricted }: Standing) {
       <strong>{restricted ? '游戏活动受限' : '报名与发起正常'}</strong>
       <span>
         {restricted
-          ? '暂时无法报名或发起游戏活动，线下活动不受影响。'
+          ? '暂时无法报名或发起游戏活动，线下活动不受影响。' +
+            (releaseAt ? '预计 ' + formatPreviewDateTime(releaseAt).label + ' 解除。' : '')
           : '累计 3 点将限制游戏活动的报名和发起。'}
       </span>
     </div>
   );
 }
 
-function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
+function RecordRow({ item, onView }: { item: RecordItem | Review; onView(): void }) {
   const titleId = useId();
-  const { activity, points, appeal, status } = item;
-  const { month, day } = toBeijingParts(item.createdAt);
-  const revoked = appeal?.status === 'APPROVED';
-  const until = formatPreviewDateTime(item.deadline).label;
-  const notice = item.canAppeal
-    ? '申诉截止 ' + until
-    : appeal
-      ? revoked && appeal.decidedAt
-        ? formatPreviewDateTime(appeal.decidedAt).label + ' 撤销记点'
-        : formatPreviewDateTime(appeal.createdAt).label + ' 提交申诉'
-      : '申诉已于 ' + until + ' 截止';
+  const receipt = 'record' in item;
+  const record = receipt ? item.record : item;
+  const activity = record.activity;
+  const appeal = item.appeal;
+  const createdAt = receipt ? item.appeal.createdAt : item.createdAt;
+  const { month, day } = toBeijingParts(createdAt);
+  const revoked = receipt ? appeal?.status === 'APPROVED' : 'revoked' in record && record.revoked;
+  const description =
+    'seat' in record
+      ? '席位 ' +
+        record.seat +
+        ' · ' +
+        attendanceLabels[record.from] +
+        ' → ' +
+        attendanceLabels[record.requested]
+      : record.description;
+  const canAppeal = !receipt && item.canAppeal;
+  const status = receipt
+    ? reviewOutcome(item)
+    : item.kind === 'ABSENT' && canAppeal
+      ? '申请更正'
+      : item.status;
+  const notice = receipt
+    ? formatPreviewDateTime(item.appeal.decidedAt ?? createdAt).label +
+      (item.appeal.decidedAt ? ' 处理' : ' 提交')
+    : canAppeal
+      ? '申诉截止 ' + formatPreviewDateTime(item.deadline).label
+      : appeal
+        ? formatPreviewDateTime(appeal.decidedAt ?? appeal.createdAt).label +
+          (appeal.decidedAt ? ' 处理' : ' 提交申诉')
+        : revoked
+          ? '已冲销'
+          : '申诉截止 ' + formatPreviewDateTime(item.deadline).label;
   return (
     <article className={[profile.event, shared.row, s.record].join(' ')}>
-      <time className={profile.date} dateTime={item.createdAt.toISOString()}>
+      <time className={profile.date} dateTime={createdAt}>
         <span>{month}月</span>
         <b>{String(day).padStart(2, '0')}</b>
       </time>
@@ -94,11 +122,10 @@ function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
         <div className={profile.title}>
           <h3 id={titleId}>{activity.title}</h3>
           <span className={s.badge} data-revoked={revoked || undefined}>
-            {revoked ? '原记 ' : '+'}
-            {points} 点
+            {'seat' in record ? '到场申诉' : (revoked ? '原记 ' : '+') + record.points + ' 点'}
           </span>
         </div>
-        <p>{item.description}</p>
+        <p>{description}</p>
         <div className={s.time}>
           <MenuIcon name={revoked ? 'resolved' : 'clock'} />
           {notice}
@@ -110,9 +137,9 @@ function RecordRow({ item, onView }: { item: RecordItem; onView(): void }) {
           type="button"
           aria-haspopup="dialog"
           aria-describedby={titleId}
-          data-guide={item.canAppeal ? 'appeal' : undefined}
+          data-guide={canAppeal ? 'appeal' : undefined}
           data-status={appeal?.status}
-          className={!appeal && item.canAppeal ? s.primary : s.link}
+          className={!appeal && canAppeal ? s.primary : s.link}
           onClick={onView}
         >
           {status}
@@ -126,16 +153,32 @@ function PenaltyList() {
   const { reviews } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
   const [category, select] = useListState('category', '全部');
-  const [selected, view] = useState<RecordItem | 'rules'>();
-  const standing = reviews.standing;
-  const rows = filterRecords(standing.items, category);
+  const [selected, view] = useState<RecordItem | Review | 'rules'>();
+  const receipts = category === '已申诉';
+  const records = useScoreData(!receipts ? 'scores/records' : null, readRecords);
+  const mine = useScoreData(receipts ? 'scores/reviews?scope=mine' : null, readReviews);
+  const request = receipts ? mine : records;
+  const rows = receipts ? (mine.data ?? []) : filterRecords(records.data ?? [], category);
+  const [pages, turn] = useListState<Record<string, number>>('penalty-pages', {});
+  const totalPages = Math.ceil(rows.length / 10);
+  const page = Math.max(1, Math.min(totalPages, pages[category] ?? 1));
   const scroll = useRef<HTMLDivElement>(null);
-  useListScroll(scroll, category);
-  function submit(item: RecordItem, reason: string) {
-    if (!reviews.submit(item, reason)) return false;
+  useListScroll(scroll, request.data ? category : 'loading');
+  if (request.blocked)
+    return (
+      <div>
+        <PreviewHeader announcement={announcement} />
+        <p role="alert">
+          {request.error}{' '}
+          <button type="button" onClick={request.refresh}>
+            重试
+          </button>
+        </p>
+      </div>
+    );
+  function submitted() {
     notify('success', '申诉已提交，可在「已申诉」中查看');
     if (category === '可申诉') scroll.current?.focus({ preventScroll: true });
-    return true;
   }
 
   return (
@@ -147,7 +190,7 @@ function PenaltyList() {
           <div className={members.heading}>
             <h1>处罚与申诉</h1>
             <span role="status" className={s.count}>
-              共 {rows.length} 条
+              {request.data && <>共 {rows.length} 条</>}
             </span>
           </div>
           <CollectionTabs
@@ -171,22 +214,46 @@ function PenaltyList() {
         tabIndex={-1}
       >
         <div className={[profile.content, messages.sheet, shared.sheet, s.sheet].join(' ')}>
-          {reviews.available && <Summary {...standing} />}
-          {rows.length ? (
-            rows.map((item) => <RecordRow key={item.id} item={item} onView={() => view(item)} />)
+          {reviews.data ? (
+            <Summary {...reviews.data} />
+          ) : reviews.error ? (
+            <p role="alert">
+              {reviews.error}{' '}
+              <button type="button" onClick={reviews.refresh}>
+                重试记点查询
+              </button>
+            </p>
+          ) : (
+            <p role="status">正在读取点数…</p>
+          )}
+          {!request.data ? (
+            <div
+              className={[members.empty, shared.empty].join(' ')}
+              role={request.error ? 'alert' : 'status'}
+            >
+              <p>{request.error || '正在读取记录…'}</p>
+              {request.error && (
+                <button type="button" onClick={request.refresh}>
+                  重试
+                </button>
+              )}
+            </div>
+          ) : rows.length ? (
+            rows.slice((page - 1) * 10, page * 10).map((item) => (
+              <RecordRow
+                key={item.id}
+                item={item}
+                onView={() => {
+                  if ('kind' in item && item.kind === 'ABSENT') openDetail('/activities/' + item.activity.id);
+                  else view(item);
+                }}
+              />
+            ))
           ) : (
             <div className={[members.empty, shared.empty].join(' ')} role="status">
               <MenuIcon name="resolved" />
-              <p>
-                {!reviews.available
-                  ? '暂时无法读取处罚与申诉记录，请稍后再试。'
-                  : !standing.items.length
-                    ? '暂无处罚记录'
-                    : category === '可申诉'
-                      ? '暂无可申诉的记录'
-                      : '暂无申诉记录'}
-              </p>
-              {standing.items.length > 0 && (
+              <p>{receipts ? '暂无申诉记录' : category === '可申诉' ? '暂无可申诉的记录' : '暂无处罚记录'}</p>
+              {category !== '全部' && (
                 <button type="button" onClick={() => select(category === '可申诉' ? '已申诉' : '全部')}>
                   {category === '可申诉' ? '查看已申诉' : '查看全部记录'}
                 </button>
@@ -194,14 +261,31 @@ function PenaltyList() {
             </div>
           )}
         </div>
-      </div>
-      {selected && (
-        <AppealDialog
-          selected={selected}
-          standing={standing}
-          onSubmit={submit}
-          onClose={() => view(undefined)}
+        <ListPagination
+          numbered
+          label="我的处罚与申诉分页"
+          page={page}
+          totalPages={totalPages}
+          getScrollContainer={() => scroll.current}
+          onPageChange={(next) => turn({ ...pages, [category]: next })}
         />
+      </div>
+      {selected && selected !== 'rules' && 'record' in selected ? (
+        <ReviewDialog
+          key={selected.id}
+          id={selected.id}
+          previous={earlierRound(mine.data, selected)}
+          close={() => view(undefined)}
+        />
+      ) : (
+        selected && (
+          <AppealDialog
+            selected={selected}
+            standing={reviews.data}
+            onSubmitted={submitted}
+            onClose={() => view(undefined)}
+          />
+        )
       )}
     </>
   );
