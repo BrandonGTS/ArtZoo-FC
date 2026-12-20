@@ -96,7 +96,17 @@ export function safeDestination(value: string | null) {
   )
     return '/';
   const u = new URL(value, 'https://astra.invalid');
-  if (u.origin !== 'https://astra.invalid') return '/';
+  // URL parsing normalizes dot segments. Do not turn an ambiguous input into a different destination.
+  if (
+    u.origin !== 'https://astra.invalid' ||
+    u.pathname !== value.split(/[?#]/, 1)[0] ||
+    (u.hash && !(u.pathname === '/' && u.hash === '#featured')) ||
+    u.searchParams.has('returnTo') ||
+    u.searchParams.has('next') ||
+    new Set(u.searchParams.keys()).size !== u.searchParams.size
+  )
+    return '/';
+  if (u.hash === '#featured') return '/#featured';
   const query = Object.fromEntries(u.searchParams);
   const resolved = resolveRoute(u.pathname, query);
   if (!resolved || !validPage(resolved.path)) return '/';

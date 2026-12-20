@@ -361,3 +361,32 @@ test('消息引用与实际双方不符时，即使通知属于当前账号也�
       assert.ok(!output.includes(value));
   }
 });
+
+test('同名不同服务器的双向招呼、回信和已读互不串用', async () => {
+  const author = await member(db);
+  const name = '同名旅行者';
+  const a = await member(db, { name });
+  const b = await member(db, { name, location: ['莫古力', '潮风亭'] });
+  const forwards = [],
+    backwards = [];
+  for (const actor of [a, b]) {
+    forwards.push(await write(author, send, { to: actor.account.id, sticker: '比心' }));
+    backwards.push(await write(actor, send, { to: author.account.id, sticker: '挥手' }));
+  }
+  const [one, two] = forwards;
+  await write(b, respond, { id: one.id, sticker: '送花' }, 404);
+  await write(a, respond, { id: one.id, sticker: '送花' });
+  assert.equal((await greeting(two.id)).reply, null);
+  assert.equal((await greeting(one.id)).reply, '送花');
+  const [, reply] = await notifications(one.id);
+  await write(author, 'inbox/mark', { id: reply.id, status: 'read' });
+  const current = await inbox(author);
+  assert.equal(current.total, 3);
+  const responses = current.rows.filter((r) => r.subjectId !== one.id);
+  assert.ok(responses.every((r) => r.name === name && r.fresh && r.canRespond));
+  assert.deepEqual(responses.map((r) => r.subjectId).sort(), backwards.map((x) => x.id).sort());
+  assert.equal((await detail(author, reply.id)).fresh, false);
+  await write(author, respond, { id: backwards[1].id, sticker: '欢呼' });
+  assert.equal((await greeting(backwards[0].id)).reply, null);
+  assert.equal((await greeting(backwards[1].id)).reply, '欢呼');
+});

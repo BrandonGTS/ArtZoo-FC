@@ -1,5 +1,5 @@
 import { markBackgroundRequest, withUserOperation } from '../user-operation';
-import { safeAccountReturnTo, type ApiError, type ApiResult } from '@artzoo/domain';
+import type { ApiError, ApiResult } from '@artzoo/domain';
 
 export class AccountApiError extends Error {
   readonly detail: ApiError;
@@ -74,8 +74,4 @@ export function errorDetail(error: unknown): ApiError {
   return error instanceof AccountApiError
     ? error.detail
     : { code: 'UNKNOWN_ERROR', message: '操作未完成，请稍后再操作。' };
-}
-
-export function safeReturnTo(value: string): string {
-  return safeAccountReturnTo(value);
 }

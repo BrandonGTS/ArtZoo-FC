@@ -11,21 +11,6 @@ const stickerMoves = new Map([
   ['ArrowUp', -3],
   ['ArrowDown', 3]
 ]);
-export type Exchange = {
-  day?: string;
-  sent: Greeting;
-  sentAt?: number;
-  read: boolean;
-  reply?: Greeting;
-  repliedAt?: number;
-  replyRead?: boolean;
-};
-
-export type GreetingConversation = {
-  exchange?: Exchange;
-  setExchange?(value: Exchange): Promise<void>;
-};
-
 export function GreetingPicker({
   name,
   reply = false,
