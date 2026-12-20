@@ -206,6 +206,8 @@ export function Dialog({
 export function Explanation({
   label,
   limit = 1000,
+  unicode = false,
+  required = true,
   value,
   change,
   placeholder,
@@ -213,6 +215,8 @@ export function Explanation({
 }: {
   label: string;
   limit?: number;
+  unicode?: boolean;
+  required?: boolean;
   value: string;
   change(text: string): void;
   placeholder: string;
@@ -224,17 +228,22 @@ export function Explanation({
       <label htmlFor={id}>
         <strong>{label}</strong>
         <span>
-          {limit === 1000 ? value.length : Array.from(value).length} / {limit}
+          {unicode
+            ? Array.from(value.trim()).length
+            : limit === 1000
+              ? value.length
+              : Array.from(value).length}{' '}
+          / {limit}
         </span>
       </label>
       <Input.TextArea
         id={id}
-        required
+        required={required}
         autoComplete="off"
         value={value}
         rows={limit === 1000 ? 3 : 5}
         placeholder={placeholder}
-        maxLength={limit === 1000 ? limit : limit * 2}
+        maxLength={unicode ? undefined : limit === 1000 ? limit : limit * 2}
         onChange={(e) => change(e.target.value)}
         aria-invalid={!!error}
         aria-describedby={error ? id + '-error' : undefined}

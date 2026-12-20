@@ -4,9 +4,20 @@ export const day = 86400000;
 type Publication = { id: string; author: string; createdAt: number };
 export type Announcement = Publication & { text: string };
 export type BulletinBoard = { items: Announcement[]; current: string | null; changed: boolean };
-export type InviteDraft = { membership: string; mode: string; expires: string };
+export type InviteDraft = {
+  membership: '其他亲友' | '正式成员';
+  mode: '单次使用' | '多次使用';
+  expires: string;
+};
 export type Invite = Publication &
-  Omit<InviteDraft, 'expires'> & { expiresAt: number; uses: number; usedAt?: number };
+  Omit<InviteDraft, 'expires'> & {
+    version: number;
+    expiresAt: number;
+    uses: number;
+    usedAt?: number;
+    revokedAt?: number;
+    status?: '可使用' | '已过期' | '已撤回' | '已使用';
+  };
 
 export function announcementError(text: string) {
   if (!text.trim()) return '请填写公告内容。';
@@ -16,7 +27,9 @@ export function announcementError(text: string) {
 }
 
 export function invitationStatus(item: Invite, now: number) {
-  return item.usedAt ? '已使用' : now >= item.expiresAt ? '已过期' : '可使用';
+  if (item.revokedAt != null || item.status==='已撤回') return '已撤回';
+  if (item.usedAt != null || item.status==='已使用' || (item.mode === '单次使用' && item.uses > 0)) return '已使用';
+  return item.status!=='已过期' && now < item.expiresAt ? '可使用' : '已过期';
 }
 
 export function inviteExpiry(value: string, now: number) {
@@ -29,12 +42,17 @@ export function inviteExpiry(value: string, now: number) {
 }
 
 export type Invitation = Invite & { token: string };
-export const invitationUrl = (item: Invitation, origin: string) =>
-  new URL('/invite/' + encodeURIComponent(item.token), origin).href;
+export function invitationUrl(item: Invitation, origin: string, now = Date.now()) {
+  if (invitationStatus(item, now) !== '可使用' || !/^[A-Za-z0-9_-]{43}$/.test(item.token)) return;
+  return new URL('/invite/' + item.token, origin).href;
+}
 
-export type Applicant = { name: string; location: string[]; phoneKey: string };
-export type JoinedMember = Omit<Applicant, 'phoneKey'> & { id: string; membership: string };
+export function revokeError(reason: string) {
+  if (Array.from(reason.trim()).length > 1000) return '撤回原因最多 1000 字。';
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(reason))
+    return '请移除特殊控制字符。';
+}
+
 export type InviteResult =
-  | { status: '可使用'; membership: string }
-  | { status: '已注册'; member: JoinedMember }
-  | { status: '已使用' | '已过期' | '无效' | '手机号重复' | '昵称重复' };
+  | { status: '可使用'; membership: InviteDraft['membership'] }
+  | { status: '已使用' | '已过期' | '已撤回' | '无效' };
