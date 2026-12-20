@@ -18,6 +18,8 @@ export type Context = {
   body: Input;
   requestId: string;
   now: Date;
+  // An internal caller may supply the business clock. Never populated from a request.
+  clock?: () => Date;
   headers: Headers;
   prepared?: unknown;
 };
