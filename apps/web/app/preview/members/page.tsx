@@ -4,6 +4,7 @@ import { openLayer, closeLayer } from '../list-navigation';
 import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import Link from 'next/link';
 import { useLayoutEffect, useRef } from 'react';
 import { CollectionFilters, ListPagination } from '../../../components/collection-controls';
@@ -11,6 +12,7 @@ import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import HomeCardSurface from '../../../components/home-card-surface';
 import { JOBS } from '../../../components/members/job-catalog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
+import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
 import Profile from '../profile/profile';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -45,17 +47,9 @@ function MemberCard({ person, visit }: { person: DirectoryMember; visit(): void 
         }}
       >
         <div className={s.banner}>
-          <Image unoptimized loading="eager" fill alt="" src={person.cover} />
+          <PreviewImage loading="eager" fill alt="" src={person.cover} />
         </div>
-        <Image
-          className={s.avatar}
-          loading="eager"
-          unoptimized
-          width={124}
-          height={124}
-          alt=""
-          src={person.avatar}
-        />
+        <PreviewImage avatarSize={124} className={s.avatar} loading="eager" alt="" src={person.avatar} />
         <div className={s.name}>
           <h2 title={person.name}>{person.name}</h2>
           <span data-friend={person.membership === '其他亲友' || undefined}>{person.membership}</span>
@@ -126,6 +120,8 @@ export default function MembersPage() {
     go(1);
   }
 
+  if (logged && id !== null && !selected) return <MissingState target="成员主页" back={back} />;
+
   return (
     <div ref={root}>
       {logged && selected ? (
@@ -173,18 +169,18 @@ export default function MembersPage() {
                     ))}
                   </div>
                 ) : (
-                  <div className={s.empty}>
-                    <p>没有找到符合条件的成员</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        select('全部成员');
-                        filter('');
-                      }}
-                    >
-                      查看全部成员
-                    </button>
-                  </div>
+                  <EmptyList
+                    clear={
+                      members.length
+                        ? () => {
+                            select('全部成员');
+                            filter('');
+                          }
+                        : undefined
+                    }
+                  >
+                    {members.length ? '没有找到符合条件的成员' : '名册里还没有成员'}
+                  </EmptyList>
                 )}
                 <ListPagination
                   numbered

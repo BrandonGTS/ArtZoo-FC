@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useState, type RefObject } from 'react';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
@@ -84,7 +84,7 @@ export default function AlbumPhotos({
                   setOpen(true);
                 }}
               >
-                {'url' in photo ? <Image src={photo.url} alt="" fill unoptimized /> : null}
+                {'url' in photo ? <PreviewImage src={photo.url} alt="" fill /> : null}
                 <span className={styles.photoPosition} aria-hidden="true">
                   {String(position + 1).padStart(2, '0')}
                   {picked && album.canFeature && !selection && ' · 精选'}

@@ -1,9 +1,10 @@
 'use client';
 
 import { usePathname, useSearchParams } from 'next/navigation';
-import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { directorySamples } from '../members/directory';
+import { replaceListParam } from '../list-navigation';
 import { managementPath } from '../preview-pages';
 import type { MemberChanges } from '../management/members';
 import { PreviewComparison } from './preview-comparison';
@@ -35,11 +36,16 @@ function useIdentity() {
     ready &&
     window.frameElement?.id === 'preview-site' &&
     window.frameElement.hasAttribute('data-management');
-  const [edits, setChanges] = useState<MemberChanges>({});
+  const issue = params.get('state');
+  const interruption: 'expired' | 'disabled' | undefined =
+    issue === 'disabled' || issue === 'expired' ? issue : undefined;
+  const [edits, setChanges] = useState<MemberChanges>((): MemberChanges =>
+    interruption === 'disabled' ? { owner: { membership: '正式成员', role: 'NONE', disabled: true } } : {}
+  );
   const changes: MemberChanges = managementDemo
     ? { 'traveler-5': { membership: '其他亲友', role: 'NONE', disabled: true }, ...edits }
     : edits;
-  const [logged, setLogged] = useState(!entry && as !== 'visitor');
+  const [logged, setLogged] = useState(!entry && !interruption && as !== 'visitor');
   const [dialog, setDialog] = useState(entry);
   const [previous, setPrevious] = useState(entry);
   if (entry !== previous) {
@@ -49,14 +55,24 @@ function useIdentity() {
   }
   const [origin, setOrigin] = useState('');
   const resume = useRef<(() => void) | undefined>(undefined);
+  const trigger = useRef<Element | null>(null);
   function loginFor(content: string, onLogin?: () => void) {
+    trigger.current = document.activeElement;
     resume.current = onLogin;
     setOrigin(content);
     setDialog('login');
   }
   function openContact() {
+    trigger.current = document.activeElement;
     setDialog('contact');
   }
+  useLayoutEffect(() => {
+    if (dialog) return;
+    const opener = trigger.current;
+    trigger.current = null;
+    if (document.activeElement === document.body && opener instanceof HTMLElement)
+      opener.focus({ preventScroll: true });
+  }, [dialog]);
   function closeAccount() {
     resume.current = undefined;
     setDialog(null);
@@ -89,6 +105,7 @@ function useIdentity() {
   const home = member === 'owner' ? '/preview/profile' : '/preview/profile?member=' + member;
   return {
     ready,
+    interruption,
     managementDemo,
     changes,
     setChanges,
@@ -105,6 +122,7 @@ function useIdentity() {
     openLogin: () => loginFor(''),
     loginFor,
     finishLogin() {
+      if (interruption) replaceListParam('state', null);
       setLogged(true);
       resume.current?.();
     },

@@ -59,7 +59,7 @@ function Inbox() {
             {m.sticker && (
               <Image unoptimized src={m.sticker.url} alt={m.sticker.label} width={40} height={48} />
             )}
-            {m.summary && <span>{m.summary}</span>}
+            {m.summary && <span title={m.summary}>{m.summary}</span>}
           </span>
           {m.picture && <Image unoptimized className={thumb} width={86} height={54} src={m.picture} alt="" />}
           <ContactStatus processed={m.processed} />

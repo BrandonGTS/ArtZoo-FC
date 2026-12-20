@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { nextPaperStack } from '../../apps/web/app/preview/wishes/scatter-papers.js';
 import { createWishSession } from '../../apps/web/app/preview/wishes/wish-session.ts';
 import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 import {
@@ -229,4 +230,37 @@ test('deleted targets retain a usable receipt without exposing removed text', ()
     after.map((n) => n.id)
   );
   assert(after.every((n) => n.summary === '这张心愿单已删除'));
+});
+
+test('a large wish board rotates unread papers without hiding the last small batch', () => {
+  const wishes = Array.from({ length: 1000 }, (_, id) => ({ id: String(id) }));
+  const shown = new Set();
+  for (let turn = 0; turn < 143; turn++) {
+    const stack = nextPaperStack(wishes, shown, 20);
+    assert.equal(stack.length, 20);
+    assert.equal(new Set(stack).size, 20);
+    // Only seven titles made it out from under the other papers this time.
+    const readable = stack.slice(0, Math.min(7, wishes.length - shown.size));
+    for (const paper of readable) {
+      assert.equal(shown.has(paper.id), false);
+      shown.add(paper.id);
+    }
+  }
+  assert.equal(shown.size, 1000);
+  assert.equal(wishes[0].id, '0');
+  assert.deepEqual(nextPaperStack(wishes, shown, 20), wishes.slice(0, 20));
+  assert.equal(shown.size, 0);
+  assert.deepEqual(nextPaperStack([], shown, 20), []);
+});
+
+test('unread papers remain eligible after covering, publishing and removing other papers', () => {
+  const wishes = ['new', 'covered', 'seen'].map((id) => ({ id }));
+  const seen = new Set(['removed', 'seen']);
+  assert.deepEqual(nextPaperStack(wishes, seen, 2), wishes.slice(0, 2));
+  seen.add('new');
+  assert.equal(nextPaperStack(wishes, seen, 2)[0].id, 'covered');
+  assert.deepEqual(
+    wishes.map((wish) => wish.id),
+    ['new', 'covered', 'seen']
+  );
 });

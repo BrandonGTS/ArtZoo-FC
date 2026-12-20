@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { ListPagination } from '../../../components/collection-controls';
 import { MemberProfileButton } from '../members/author-avatar';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -58,7 +59,7 @@ function InterestList({ wishId }: { wishId: string }) {
           const person = community.find((m) => m.id === id)!;
           return (
             <MemberProfileButton key={id} member={person}>
-              <Image unoptimized width={36} height={36} alt="" src={person.avatar} />
+              <PreviewImage avatarSize={36} alt="" src={person.avatar} />
               <span>
                 {person.name}
                 <small>{person.location.join(' · ')}</small>

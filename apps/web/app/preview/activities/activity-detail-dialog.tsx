@@ -373,7 +373,7 @@ export default function ActivityDetailDialog({
                 </section>
               </div>
               <div className={styles.participationColumn}>
-                <PreviewActivityParticipation activity={activity} />
+                {dialogSession.open && <PreviewActivityParticipation activity={activity} />}
                 {access.signed && activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
                   <PreviewActivityAttendance activity={activity} />
                 )}

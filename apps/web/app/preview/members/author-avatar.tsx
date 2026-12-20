@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import {
   Suspense,
   createContext,
@@ -90,7 +90,7 @@ export default function AuthorAvatar({ id, src }: { id?: string; src?: string })
   const { community } = usePreviewAccount();
   const { displayed } = useContext(Profiles)!;
   const member = community.find((person) => person.id === id);
-  const image = src && <Image unoptimized src={src} alt="" width={44} height={44} />;
+  const image = src && <PreviewImage avatarSize={44} src={src} alt="" />;
   if (!member || member.id === displayed)
     return (
       <span className={styles.avatar} aria-hidden="true">

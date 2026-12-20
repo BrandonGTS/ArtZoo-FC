@@ -39,6 +39,7 @@ import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
+import { EmptyList } from '../page-state';
 import PreviewHeader from '../preview-header';
 import controlStyles from '../preview-icon-controls.module.css';
 import DailyPreviewComposer from './daily-preview-composer';
@@ -463,8 +464,11 @@ function ReplyItem({
   );
 }
 
+const replyBatch = 24;
+
 function PostReplies({
   replies,
+  locate,
   panel,
   onReply,
   onReplyLike,
@@ -472,9 +476,15 @@ function PostReplies({
   menuDisabled
 }: Pick<PostInteractions, 'onReply' | 'onReplyLike' | 'onRequestDelete' | 'menuDisabled'> & {
   replies: readonly PreviewReply[];
+  locate?: string;
   panel: ReplyPanel;
 }) {
   const [announcement, setAnnouncement] = useState('');
+  // Mount on first expansion. Keep editors alive when the thread collapses again.
+  const [limit, setLimit] = useState(panel.open ? replyBatch : 0);
+  if (!limit && !panel.open) return <section id={panel.id} hidden />;
+  if (!limit) setLimit(replyBatch);
+  const visible = locate ? Math.max(limit, replies.findIndex((r) => r.id === locate) + 1) : limit;
   const replyById = new Map<string, { author: string; depth: number }>();
   const replyCounts = new Map<string, number>();
 
@@ -486,6 +496,7 @@ function PostReplies({
 
   function publishReply(submission: DailyPreviewSubmission, parentId?: string) {
     onReply(submission, parentId);
+    setLimit(visible + 1);
     setAnnouncement('回复已发布，共 ' + (replies.length + 1) + ' 条回复。');
   }
 
@@ -503,7 +514,7 @@ function PostReplies({
       </span>
       {replies.length > 0 && (
         <ul className={styles.replyList} aria-label="回复列表">
-          {replies.map((reply) => (
+          {replies.slice(0, visible).map((reply) => (
             <ReplyItem
               key={reply.id}
               reply={reply}
@@ -518,6 +529,21 @@ function PostReplies({
             />
           ))}
         </ul>
+      )}
+      {visible < replies.length && (
+        <button
+          type="button"
+          className={styles.cancelButton}
+          onClick={(event) => {
+            const list = event.currentTarget.previousElementSibling;
+            setLimit(visible + replyBatch);
+            requestAnimationFrame(() =>
+              list?.children[visible]?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+            );
+          }}
+        >
+          查看更多回复（还剩 {replies.length - visible} 条）
+        </button>
       )}
     </section>
   );
@@ -684,15 +710,16 @@ function DailyPreviewDetail({
         ref={region}
         aria-label="完整分享内容"
       >
-        <PostContent post={post} detail searchPattern={searchPattern} />
         {locate && !post.replies.some((r) => r.id === locate) && (
           <p className={styles.missing} role="status">
             这条回复已删除。
           </p>
         )}
+        <PostContent post={post} detail searchPattern={searchPattern} />
         <PostPhotos photos={post.photos} />
         <PostActions post={post} panel={panel} onLike={onLike} />
         <PostReplies
+          locate={locate}
           replies={post.replies}
           panel={panel}
           onReply={onReply}
@@ -955,12 +982,12 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
         ))}
       </ul>
       {matchingPosts.length === 0 && (
-        <p className={styles.emptyPosts}>
+        <EmptyList clear={keyword ? clearSearch : undefined}>
           {keyword ? '没有找到匹配的分享' : memberId ? '还没有发布日常' : '暂无分享'}
-        </p>
+        </EmptyList>
       )}
       <span className={styles.visuallyHidden} role="status">
-        {keyword ? `找到 ${matchingPosts.length} 条分享。` : ''}
+        {keyword && matchingPosts.length ? `找到 ${matchingPosts.length} 条分享。` : ''}
       </span>
       <ListPagination
         numbered

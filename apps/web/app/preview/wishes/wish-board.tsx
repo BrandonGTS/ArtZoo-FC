@@ -174,6 +174,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                   hidden
                 >
                   <WishComposer
+                    key={viewer}
                     onCancel={() => void controller.current?.cancelComposer()}
                     onPublish={(draft) =>
                       access.canPublishWish

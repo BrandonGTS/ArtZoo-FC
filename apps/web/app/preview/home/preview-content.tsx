@@ -1,3 +1,4 @@
+import { FeatureBoundary } from '../page-state';
 import PreviewHeader from '../preview-header';
 import AlbumPreview from './album-preview';
 import EventPreview from './event-preview';
@@ -22,11 +23,17 @@ export default function PreviewContent({ empty, incoming }: { empty?: string; in
       </PreviewHeader>
 
       <section className={styles.features} aria-label="公会精选">
-        <AlbumPreview />
+        <FeatureBoundary label="精选相册">
+          <AlbumPreview empty={empty === '1' || empty === 'album'} />
+        </FeatureBoundary>
 
         <div className={styles.featureStack}>
-          <EventPreview empty={empty === '1' || empty === 'activity'} />
-          <LotteryPreview incoming={incoming} empty={empty === '1' || empty === 'lottery'} />
+          <FeatureBoundary label="近期活动">
+            <EventPreview empty={empty === '1' || empty === 'activity'} />
+          </FeatureBoundary>
+          <FeatureBoundary label="公会抽奖">
+            <LotteryPreview incoming={incoming} empty={empty === '1' || empty === 'lottery'} />
+          </FeatureBoundary>
         </div>
       </section>
     </div>

@@ -402,6 +402,7 @@
   font-size: clamp(1.375rem, 2.55vw, 2.25rem);
 }
 
+.location,
 .activityTitle {
   min-inline-size: 0;
   overflow: hidden;

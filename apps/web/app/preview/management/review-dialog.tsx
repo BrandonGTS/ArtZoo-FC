@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useState } from 'react';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
 import AppealDialog from '../activity-penalties/appeal-dialog';
@@ -116,7 +117,7 @@ export default function ReviewDialog({ review, applicant, onDecision, close }: P
               <dt>申诉人</dt>
               <dd>
                 <span className={s.applicant}>
-                  <Image src={applicant.avatar} unoptimized width={23} height={23} alt="" />
+                  <PreviewImage avatarSize={23} src={applicant.avatar} alt="" />
                   {applicant.name}
                 </span>
               </dd>

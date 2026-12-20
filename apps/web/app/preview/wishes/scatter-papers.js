@@ -180,6 +180,12 @@ function updateReadablePapers(surface, field) {
   }
 }
 
+// Keep the collection intact. A paper only counts once its title was readable.
+export function nextPaperStack(wishes, shown, size) {
+  if (wishes.every((wish) => shown.has(wish.id))) shown.clear();
+  return [...wishes].sort((a, b) => Number(shown.has(a.id)) - Number(shown.has(b.id))).slice(0, size);
+}
+
 export function scatterPapers(surface, actions, animate = false) {
   const stack = Array.from(surface.querySelectorAll('.wb-note'));
   const newRound = stack.every((note) => note.hasAttribute('data-shown'));

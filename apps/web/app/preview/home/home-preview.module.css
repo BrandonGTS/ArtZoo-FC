@@ -683,6 +683,8 @@
 }
 .noFeatures {
   display: grid;
+  justify-items: center;
+  text-decoration: none;
   place-content: center;
   text-align: center;
   gap: 0.75rem;

@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useState } from 'react';
 import { CollectionSearch } from '../../../components/collection-controls';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -14,7 +14,7 @@ import s from './management.module.css';
 function Identity({ member, self }: { member: ManagedMember; self?: boolean }) {
   return (
     <>
-      <Image className={s.avatar} unoptimized src={member.avatar} width={44} height={44} alt="" />
+      <PreviewImage avatarSize={44} className={s.avatar} src={member.avatar} alt="" />
       <span className={s.text}>
         <strong>
           {member.name}

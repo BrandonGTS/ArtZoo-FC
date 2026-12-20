@@ -14,21 +14,26 @@ export default function PreviewAnnouncement({ fallback }: { fallback: string }) 
     management: { current, changed }
   } = usePreviewAccount();
   const path = usePathname();
-  const [open, show] = useState(false);
+  const [trigger, show] = useState<HTMLButtonElement>();
+  function close() {
+    show(undefined);
+    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+  }
   if (!changed && path !== managementPath) return fallback;
   if (!current) return '暂无公告';
+  const excerpt = current.text.length > 120 ? [...current.text].slice(0, 120).join('') + '…' : current.text;
   return (
     <>
       <button
         type="button"
         className={home.readAnnouncement}
         aria-haspopup="dialog"
-        aria-label="查看完整公告"
-        onClick={() => show(true)}
+        aria-label={'查看完整公告，' + excerpt}
+        onClick={(event) => show(event.currentTarget)}
       >
-        {current.text}
+        {excerpt}
       </button>
-      {open && <Reading item={current} close={() => show(false)} />}
+      {trigger && <Reading item={current} close={close} />}
     </>
   );
 }

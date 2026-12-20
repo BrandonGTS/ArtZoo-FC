@@ -1,5 +1,6 @@
 'use client';
 
+import { useOffline, offlineDraft } from '../use-offline';
 import {
   ACTIVITY_LIMITS,
   DUTY_CATALOG_DATA,
@@ -455,6 +456,7 @@ export default function CreateActivityDialog({
 }) {
   const [draft, setDraft] = useState(() => (editing ? draftFromActivity(editing) : createActivityDraft()));
   const [feedback, setFeedback] = useState('');
+  const disconnected = useOffline();
   const [issue, setIssue] = useState<PreviewActivityIssue>();
   const [rescheduleAgreed, setRescheduleAgreed] = useState(false);
   const [readingCover, setReadingCover] = useState(false);
@@ -598,7 +600,7 @@ export default function CreateActivityDialog({
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (readingCover || published.current || blocked) return;
+    if (disconnected || readingCover || published.current || blocked) return;
     const invalid = editingSeries
       ? validatePreviewAgenda(draft, editing.durationMinutes)
       : validatePreviewDraft(draft, schedule);
@@ -1170,10 +1172,15 @@ export default function CreateActivityDialog({
                 />
               </div>
             </article>
+            {disconnected && (
+              <p className={styles.notice} role="status">
+                {offlineDraft}
+              </p>
+            )}
             <button
               type="submit"
               className={detailStyles.register + ' ' + styles.publish}
-              disabled={readingCover || blocked}
+              disabled={disconnected || readingCover || blocked}
             >
               {editing ? '保存修改' : '发布活动'}
             </button>
