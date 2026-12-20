@@ -4,8 +4,12 @@ import { closeDetail, openDetail, replaceListParam } from '../list-navigation';
 import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ConfigProvider } from 'antd';
+import { Button, ConfigProvider } from 'antd';
 import { Suspense, useState } from 'react';
+import { isMemberId } from '@artzoo/domain';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import PaperModal from '../../../components/ui/paper-modal';
+import { profileDialog } from '../profile/profile-dialog';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import CreateLotteryDialog from './create-lottery-dialog';
 import LotteryDialog, { type TicketView } from './lottery-dialog';
@@ -17,7 +21,7 @@ import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
-import { localPage, participated } from './ticket-state';
+import { participated } from './ticket-state';
 import styles from './tickets.module.css';
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
@@ -39,7 +43,7 @@ function Catalog({ announcement }: { announcement: string }) {
   const creating = segment === 'new';
   const id = creating ? undefined : segment;
   const completed = params.get('category') === 'completed';
-  const close = () => closeDetail(completed ? '/lotteries?category=completed' : '/lotteries');
+  const hydrated = useHydrated();
   const [pending, setPending] = useListState('pending', false);
   const scratching = access.signed && pending && !completed;
   const category = completed ? 'completed' : scratching ? 'pending' : 'ongoing';
@@ -49,21 +53,18 @@ function Catalog({ announcement }: { announcement: string }) {
   const [page, setPage] = useListState('page', 1);
   const [view, setView] = useState<TicketView>('detail');
   const [pinned, setPinned] = useState<string[]>([]);
-  const [target, setTarget] = useState<string>();
-  const { rows, change, contextHolder, seen, reveal, unavailable } = usePreviewTickets();
-  const entries = access.signed ? rows.filter(participated) : [];
-  const count = entries.filter((row) => !seen.has(row.id)).length;
-  // Keep the just-scratched cards in place until the user leaves this view.
-  const queue = entries.filter((row) => !seen.has(row.id) || pinned.includes(row.id));
-  const waiting = localPage(queue, search, page, target);
-  const list = localPage(
-    rows.filter((row) => (row.state === 'OPEN') === ongoing),
-    search,
-    page
-  );
-  const current = scratching ? waiting : list;
-  const detail = id ? rows.find((row) => row.id === id) : undefined;
-  if (id && !detail) return <MissingState target="抽奖" back={close} />;
+  const [target, setTarget] = useState<string | undefined>(id);
+  const list = usePreviewTickets({ category, q: search, page, target, pinned });
+  const selected = usePreviewTickets(id ? { id } : undefined);
+  const { rows, change, contextHolder, seen, reveal } = list;
+  const count = list.data?.pending ?? 0;
+  const detail = selected.rows[0];
+  const close = () =>
+    closeDetail(
+      completed || (detail && detail.state !== 'OPEN') ? '/lotteries?category=completed' : '/lotteries'
+    );
+  if (id && (!isMemberId(id) || selected.code === 'NOT_FOUND'))
+    return <MissingState target="抽奖" back={close} />;
 
   function filter(value: string) {
     setTarget(undefined);
@@ -107,6 +108,7 @@ function Catalog({ announcement }: { announcement: string }) {
         </div>
       </PreviewHeader>
       {contextHolder}
+      {selected.contextHolder}
       <div className={styles.tools + ' ' + styles.palette}>
         <div className={home.subtitle + ' ' + styles.categories}>
           <CollectionTabs
@@ -149,19 +151,30 @@ function Catalog({ announcement }: { announcement: string }) {
           </button>
         )}
       </div>
-      {scratching && waiting.items.length ? (
+      {list.error ? (
+        <EmptyList>
+          <span role="alert">{list.error}</span>{' '}
+          <Button disabled={list.loading} onClick={list.refresh}>
+            重试
+          </Button>
+        </EmptyList>
+      ) : !list.data ? (
+        <EmptyList>正在读取抽奖…</EmptyList>
+      ) : scratching && rows.length ? (
         <div className={styles.grid + ' ' + styles.palette}>
-          {waiting.items.map((row) => (
+          {rows.map((row) => (
             <PendingTicket key={row.id} row={row} focus={row.id === target} {...ticketProps(row.id)} />
           ))}
         </div>
-      ) : !scratching && list?.items.length ? (
+      ) : !scratching && rows.length ? (
         ongoing ? (
           <div className={styles.grid + ' ' + styles.palette}>
-            {list.items.map((row) => (
+            {rows.map((row) => (
               <Ticket
                 key={row.id}
                 row={row}
+                busy={list.busy}
+                blocked={list.offline || list.loading}
                 join={() => void change(row.id, 'join')}
                 open={ticketProps(row.id).open}
                 revealed={false}
@@ -171,7 +184,7 @@ function Catalog({ announcement }: { announcement: string }) {
           </div>
         ) : (
           <ul className={styles.history + ' ' + styles.palette}>
-            {list.items.map((row) => (
+            {rows.map((row) => (
               <HistoryRow key={row.id} row={row} scratch={() => goScratch(row.id)} {...ticketProps(row.id)} />
             ))}
           </ul>
@@ -196,13 +209,13 @@ function Catalog({ announcement }: { announcement: string }) {
                 : '暂无历史抽奖。'}
         </EmptyList>
       )}
-      {current.total > 0 && (
+      {list.data && list.data.total > 0 && (
         <div className={styles.pagination}>
           <ListPagination
             numbered
             getScrollContainer={(nav) => nav.closest<HTMLElement>('[data-preview-page="lotteries"]')}
-            page={current.page}
-            totalPages={Math.ceil(current.total / current.pageSize)}
+            page={list.data.page}
+            totalPages={list.data.totalPages}
             onPageChange={(next) => {
               setPage(next);
               setTarget(undefined);
@@ -211,20 +224,35 @@ function Catalog({ announcement }: { announcement: string }) {
           />
         </div>
       )}
-      {creating && (
+      {creating && access.canCreateLottery && hydrated && (
         <div data-pause-page-wheel>
           <CreateLotteryDialog close={close} />
         </div>
+      )}
+      {id && !detail && hydrated && (
+        <PaperModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
+          {selected.error ? (
+            <p role="alert">
+              {selected.error}{' '}
+              <Button disabled={selected.loading} onClick={selected.refresh}>
+                重试
+              </Button>
+            </p>
+          ) : (
+            <p role="status">正在读取抽奖详情…</p>
+          )}
+        </PaperModal>
       )}
       {detail && (
         <div data-pause-page-wheel>
           <LotteryDialog
             key={detail.id}
             row={detail}
-            view={participated(detail) && !seen.has(detail.id) ? 'sealed' : view}
-            busy={false}
-            moderate={unavailable}
-            change={(action) => change(detail.id, action)}
+            view={participated(detail) && !selected.seen.has(detail.id) ? 'sealed' : view}
+            busy={selected.busy}
+            refreshing={selected.loading}
+            moderate={(reason) => selected.change(detail.id, 'moderate', reason)}
+            change={(action) => selected.change(detail.id, action)}
             scratch={() => (scratching ? close() : goScratch(detail.id))}
             close={close}
           />

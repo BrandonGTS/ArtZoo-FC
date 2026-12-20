@@ -35,7 +35,11 @@ function useSubmission(scope: string) {
     setSending(scope);
     try {
       await send();
-      if (request.signal.aborted) return false;
+      if (request.signal.aborted) {
+        // The write still completed after navigation. Invalidate without acting on a new dialog.
+        invalidateTickets();
+        return false;
+      }
       notify('success', message);
       invalidateTickets();
       return true;
@@ -111,7 +115,7 @@ export function usePreviewTickets(lookup?: LotteryLookup) {
   );
   const page = useAstra(path, scope, 30000, read);
   const write = useMemo(() => lotteryWriter(scope), [scope]);
-  const { submit, offline, busy, ...feedback } = useSubmission(scope);
+  const { submit, offline, busy, ...feedback } = useSubmission(scope + ':' + path);
   const rows = page.data?.items ?? [];
   const now = page.data?.now ?? 0;
   const deadline = Math.min(...rows.map((row) => Date.parse(row.drawAt)).filter((t) => t > now));

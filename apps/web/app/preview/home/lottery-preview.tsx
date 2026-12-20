@@ -24,10 +24,8 @@ function TicketDeck() {
   const deck = useRef<HTMLDivElement>(null);
   const gesture = useRef({ x: 0, y: 0 });
   const [turns, turn] = useState(0);
-  const list = usePreviewTickets();
-  const rows = list.rows
-    .filter((row) => row.state === 'OPEN')
-    .sort((a, b) => Number(b.kind === 'MONTHLY') - Number(a.kind === 'MONTHLY'));
+  const list = usePreviewTickets({ category: 'home' });
+  const rows = list.rows;
   const total = rows.length;
   const stacked = total > 1;
   const layers = stacked ? [-1, 0, 1, 2].filter((depth) => depth < total) : [0];
@@ -41,7 +39,10 @@ function TicketDeck() {
     turn((current) => current + direction);
   }
 
-  if (!total) return <EmptyTicket />;
+  if (!total)
+    return (
+      <EmptyTicket loading={list.loading} retry={list.error && !list.loading ? list.refresh : undefined} />
+    );
   return (
     <div
       className={ticket.palette + ' ' + ticket.deck}
@@ -79,6 +80,8 @@ function TicketDeck() {
             key={turns + depth + ':' + row.id}
             depth={depth}
             row={row}
+            busy={list.busy}
+            blocked={list.offline || list.loading}
             join={() => void list.change(row.id, 'join')}
             open={() => openDetail('/lotteries/' + encodeURIComponent(row.id))}
             revealed={false}

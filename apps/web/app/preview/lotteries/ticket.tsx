@@ -12,6 +12,7 @@ import styles from './tickets.module.css';
 type Props = {
   row: LotteryView;
   busy?: boolean;
+  blocked?: boolean;
   focus?: boolean;
   compact?: boolean;
   depth?: number;
@@ -118,7 +119,14 @@ export default function Ticket(props: Props) {
   const { time } = formatPreviewDateTime(row.drawAt);
   const day = date.month + '.' + String(date.day).padStart(2, '0');
   const checkinLabel = !current ? '签到记录' : checkin.done ? '今日已签到' : '点击签到';
-  const label = monthly ? checkinLabel : busy ? '报名中…' : '撕票参加';
+  const signing = monthly && current && !checkin.done;
+  const label = monthly
+    ? signing && checkin.busy
+      ? '签到中…'
+      : checkinLabel
+    : busy
+      ? '报名中…'
+      : '撕票参加';
   const progress = minDays && `${mine.count ?? 0} / ${minDays}`;
   const status = progress && state === 'OPEN' && !waiting ? progress + ' · ' + control.label : control.label;
   const tearing = joined && !initiallyActive;
@@ -170,7 +178,7 @@ export default function Ticket(props: Props) {
         prizes={row.prizes}
         monthly={row.kind === 'MONTHLY'}
       >
-        {compact && !played && !minDays && <small>{row.creator.displayName} 发起</small>}
+        {compact && !played && !minDays && <small>{row.creator.displayName || '成员'} 发起</small>}
         {minDays && state === 'OPEN' && !visitor && !limited && (
           <Stamps target={minDays} count={mine.count ?? 0} decorative={!joined && !waiting} />
         )}
@@ -198,7 +206,9 @@ export default function Ticket(props: Props) {
           <>
             {schedule}
             {roster ||
-              (compact && visitor ? (
+              (waiting ? (
+                <strong>等待开奖</strong>
+              ) : compact && visitor ? (
                 <button className={styles.tear} onClick={() => open('detail')}>
                   查看详情
                 </button>
@@ -220,8 +230,8 @@ export default function Ticket(props: Props) {
               ) : control.action === 'join' || monthly ? (
                 <button
                   className={styles.tear}
-                  onClick={monthly ? (current && !checkin.done ? checkin.sign : checkin.show) : join}
-                  disabled={busy}
+                  onClick={monthly ? (signing ? checkin.sign : checkin.show) : join}
+                  disabled={busy || props.blocked || (signing && !checkin.ready)}
                 >
                   {progress && <strong>{progress}</strong>}
                   {label}

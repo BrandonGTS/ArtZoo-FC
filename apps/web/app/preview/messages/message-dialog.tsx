@@ -1,6 +1,6 @@
 'use client';
 
-import { ConfigProvider } from 'antd';
+import { Button, ConfigProvider } from 'antd';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isMemberId as isUuid } from '@artzoo/domain';
 import { useAstra } from '../client';
@@ -24,10 +24,24 @@ import { closeNotice } from './inbox';
 import GreetingResponse from './greeting-response';
 
 function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close(): void }) {
-  const { rows, change, seen, reveal, unavailable, contextHolder } = usePreviewTickets();
-  const row = rows.find((entry) => entry.id === id);
+  const { rows, change, seen, reveal, busy, loading, error, code, refresh, contextHolder } =
+    usePreviewTickets({ id });
+  const row = rows[0];
   const sealed = !!row && participated(row) && !seen.has(id);
-  const [view, setView] = useState<TicketView | 'ticket'>(sealed ? 'ticket' : 'detail');
+  const [selected, setView] = useState<TicketView | 'ticket'>();
+  const view = selected ?? (sealed ? 'ticket' : 'detail');
+  if (!row && (loading || (error && code !== 'NOT_FOUND')))
+    return (
+      <PaperModal {...profileDialog} open title="抽奖详情" footer={null} onCancel={close}>
+        {loading ? (
+          <p role="status">正在读取抽奖详情…</p>
+        ) : (
+          <p role="alert">
+            {error} <Button onClick={refresh}>重试</Button>
+          </p>
+        )}
+      </PaperModal>
+    );
   if (!row)
     return (
       <PaperModal {...profileDialog} open title="抽奖暂时无法查看" footer={null} onCancel={close}>
@@ -56,11 +70,12 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
         <LotteryDialog
           row={row}
           view={sealed ? 'sealed' : view}
-          busy={false}
+          busy={busy}
+          refreshing={loading}
           change={(action) => change(row.id, action)}
           close={close}
           scratch={() => setView('ticket')}
-          moderate={unavailable}
+          moderate={(reason) => change(row.id, 'moderate', reason)}
         />
       )}
     </>

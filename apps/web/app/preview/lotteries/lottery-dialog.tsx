@@ -18,17 +18,20 @@ import PreviewOperationIcon from '../preview-operation-icon';
 import { displayPrizeImage } from './ticket-state';
 import { Stamps } from './ticket';
 import { useCheckin } from './checkin';
+import { moderationError } from './lottery-client';
+import { useOffline, offlineDraft } from '../use-offline';
 import type { LotteryAction } from './ticket-state';
 import ticket from './tickets.module.css';
 import styles from './lottery-dialog.module.css';
 
 export type TicketView = 'detail' | 'sealed' | 'winners';
 type Props = {
-  row: LotteryView;
+  row: LotteryView & { entryVersion?: number };
   view: TicketView;
   busy: boolean;
+  refreshing?: boolean;
   change(action: LotteryAction): Promise<boolean>;
-  moderate(reason: string): void;
+  moderate(reason: string): Promise<boolean> | void;
   close(): void;
   scratch(): void;
 };
@@ -93,6 +96,7 @@ function PrizeList({ row }: { row: LotteryView }) {
         {row.minDays && (
           <p>
             {row.month?.replace('-', ' 年 ')} 月累计签到满 {row.minDays} 天即可参加。
+            当月发布前的签到也计入，统计至当月结束或开奖时间，以较早者为准。退出后无法重新参加。
           </p>
         )}
         <p className={styles.note}>每人最多中奖一次。开奖结果公布后不重抽、不补抽。</p>
@@ -165,7 +169,8 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
   const checkin = useCheckin();
   const { access } = usePreviewAccount();
   const { loginFor } = usePreviewIdentity();
-  if (!access.canEnterLottery(row.audience)) {
+  const existing = access.signed && mine.state === 'ACTIVE' && row.mode === 'MANUAL';
+  if (!access.canEnterLottery(row.audience) && !existing) {
     const limited = row.audience === 'MEMBER';
     return (
       <>
@@ -187,7 +192,7 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
     mine.state === 'NONE' &&
     row.month === checkin.today.slice(0, 7) &&
     now < Date.parse(row.drawAt);
-  const active = mine.state === 'ACTIVE' && mine.eligible;
+  const active = mine.state === 'ACTIVE' && mine.eligible && now < Date.parse(row.drawAt);
   return (
     <>
       <h3>我的参与</h3>
@@ -202,11 +207,11 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
       )}
       {canJoin || monthly ? (
         <button
-          disabled={busy || !!(monthly && checkin.done)}
+          disabled={busy || !!(monthly && (checkin.done || !checkin.ready))}
           className={activity.register}
           onClick={monthly ? checkin.sign : act}
         >
-          {monthly ? (checkin.done ? '今日已签到' : '点击签到') : '撕票参加'}
+          {monthly ? (checkin.done ? '今日已签到' : checkin.busy ? '签到中…' : '点击签到') : '撕票参加'}
         </button>
       ) : (
         <>
@@ -329,31 +334,47 @@ export default function LotteryDialog(props: Props) {
   const now = Date.parse(row.serverNow);
   const { access } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
-  const [request, ask] = useState<{ by: string; action: Confirmation }>();
+  const calendar = useCheckin();
+  const offline = useOffline();
+  const [request, ask] = useState<{
+    by: string;
+    action: Confirmation;
+    revision?: number;
+    entryVersion?: number;
+  }>();
   const confirm = request?.action;
-  const setConfirm = (action?: Confirmation) => ask(action && { by: access.accountId, action });
+  const setConfirm = (action?: Confirmation) =>
+    ask(action && { by: access.accountId, action, revision: row.revision, entryVersion: row.entryVersion });
   const [reason, setReason] = useState('');
   const canCancel = access.signed && row.isCreator && row.state === 'OPEN' && Date.parse(row.drawAt) > now;
-  const canModerate = access.superAdmin && row.canModerate && row.revision !== undefined;
+  const canModerate = access.superAdmin && !row.isCreator && row.canModerate && row.revision !== undefined;
   const items = [
     ...(canCancel ? [{ key: 'cancel', label: '取消抽奖', danger: true }] : []),
     ...(canModerate ? [{ key: 'moderate', label: '违规删除', danger: true }] : [])
   ];
   const allowed =
-    confirm === 'leave' ? row.mine.state === 'ACTIVE' : items.some((item) => item.key === confirm);
-  if (request && (request.by !== access.accountId || !allowed)) back();
-  const secondary = !!confirm || !!dialog;
-  const disabled = busy;
+    confirm === 'leave'
+      ? request?.entryVersion === row.entryVersion &&
+        lotteryControls(row, now).some((c) => c.action === 'leave')
+      : items.some((item) => item.key === confirm);
+  if (request && (request.by !== access.accountId || request.revision !== row.revision || !allowed)) back();
+  const secondary = !!confirm || !!dialog || calendar.open;
+  const disabled = busy || offline || !!props.refreshing;
   const leaving = confirm === 'leave';
   const moderate = confirm === 'moderate';
+  const issue = moderate ? moderationError(reason) : undefined;
   const titles = {
     leave: row.mode === 'AUTO' ? '退出抽奖' : '取消报名',
     cancel: '取消本场抽奖',
     moderate: '违规删除抽奖'
   };
-  async function act(action: LotteryAction) {
+  async function act(action: LotteryAction | 'moderate') {
     if (disabled) return;
-    if (await change(action)) close();
+    const success =
+      action === 'moderate'
+        ? canModerate && !issue && (await props.moderate(reason.trim()))
+        : await change(action);
+    if (success) close();
   }
   function back() {
     setReason('');
@@ -431,12 +452,11 @@ export default function LotteryDialog(props: Props) {
             disabled:
               disabled ||
               (confirm === 'cancel' && !canCancel) ||
-              (moderate && (!canModerate || !reason.trim())) ||
+              (moderate && (!canModerate || !!issue)) ||
               (leaving && !lotteryControls(row, now).some((c) => c.action === 'leave'))
           }}
           onOk={() => {
-            if (leaving || confirm === 'cancel') void act(confirm);
-            else if (moderate && canModerate && reason.trim()) void props.moderate(reason.trim());
+            if (allowed) void act(confirm);
           }}
         >
           {leaving ? (
@@ -450,15 +470,24 @@ export default function LotteryDialog(props: Props) {
           ) : (
             <p>确认违规删除「{row.title}」？删除后无法恢复。</p>
           )}
+          {offline && <p role="status">{offlineDraft}</p>}
           {moderate && (
-            <Input.TextArea
-              aria-label="处理原因"
-              placeholder="处理原因（必填）"
-              autoComplete="off"
-              maxLength={1000}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
+            <>
+              <Input.TextArea
+                aria-label="处理原因"
+                aria-invalid={!!reason && !!issue}
+                placeholder="处理原因（必填）"
+                autoComplete="off"
+                disabled={busy}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              {reason && issue ? (
+                <p role="alert">{issue}</p>
+              ) : (
+                <small>{Array.from(reason.trim()).length} / 1000</small>
+              )}
+            </>
           )}
         </PaperModal>
       )}
