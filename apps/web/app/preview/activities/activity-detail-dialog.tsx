@@ -16,6 +16,7 @@ import { validRelated } from '../wishes/wish-activity';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { activityLocation, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
+import { activityScrollPair, boundedScrollTop } from './activity-scroll';
 import { ActivityRoster } from './activity-roster';
 import PreviewActivityAttendance from './preview-activity-attendance';
 import { previewManagementAvailability } from './activity-session';
@@ -34,10 +35,6 @@ function isBackdropPointer({ currentTarget, target, clientX, clientY }: PointerE
   if (!(target instanceof Element) || target.closest('dialog') !== currentTarget) return false;
   const { top, right, bottom, left } = currentTarget.getBoundingClientRect();
   return clientX < left || clientX >= right || clientY < top || clientY >= bottom;
-}
-
-function boundedScrollTop(pane: HTMLElement) {
-  return Math.max(0, Math.min(pane.scrollTop, pane.scrollHeight - pane.clientHeight));
 }
 
 function syncCoverBackdrop(cover: HTMLElement, rawTop: number, top: number) {
@@ -104,6 +101,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
   const headerRef = useRef<HTMLElement>(null);
   const scrollPaneRef = useRef<HTMLDivElement>(null);
   const scrollbarRef = useRef<HTMLDivElement>(null);
+  const [syncScroll] = useState(activityScrollPair);
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -125,7 +123,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
       scrollbar.hidden = range <= 0;
       if (range <= 0) return;
       scrollbarContent.style.height = `${scrollbar.clientHeight + range}px`;
-      scrollbar.scrollTop = boundedScrollTop(pane);
+      syncScroll(pane, scrollbar, true);
     };
 
     updateScrollRange();
@@ -134,7 +132,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
     observer.observe(content);
     observer.observe(header);
     return () => observer.disconnect();
-  }, []);
+  }, [syncScroll]);
   const start = Date.parse(activity.startsAt);
   const endsAt = new Date(start + activity.durationMinutes * 60_000).toISOString();
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
@@ -228,7 +226,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
             const scrollbar = scrollbarRef.current;
             const top = boundedScrollTop(pane);
             if (coverRef.current) syncCoverBackdrop(coverRef.current, pane.scrollTop, top);
-            if (scrollbar && Math.abs(scrollbar.scrollTop - top) > 0.5) scrollbar.scrollTop = top;
+            if (scrollbar && !scrollbar.hidden) syncScroll(pane, scrollbar);
           }}
         >
           <div>
@@ -424,9 +422,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
           tabIndex={-1}
           onScroll={(event) => {
             const pane = scrollPaneRef.current;
-            const top = event.currentTarget.scrollTop;
-            if (pane && !event.currentTarget.hidden && Math.abs(boundedScrollTop(pane) - top) > 0.5)
-              pane.scrollTop = top;
+            if (pane && !event.currentTarget.hidden) syncScroll(event.currentTarget, pane);
           }}
         >
           <div />
