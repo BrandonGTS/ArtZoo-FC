@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, startTransition, useContext, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
 import type { Identity } from '@artzoo/domain';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
@@ -13,23 +13,14 @@ import { useManagement } from '../management/use-management';
 import type { DirectoryMember } from '../members/directory';
 import { canNavigate } from '../use-offline';
 import { previewAccess } from './preview-access';
-import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
+import { usePreviewContacts } from '../contact/use-preview-contacts';
 import { getStandalonePage, managementPath, myActivitiesPath, penaltiesPath } from '../preview-pages';
 import { usePreviewIdentity } from './preview-identity';
-import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../components/use-feedback-message';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, useGreetingExchange } from './greeting';
-import { greetingNotices } from './greeting-inbox';
 import MenuIcon from './menu-icon';
-import {
-  deliveredNotices,
-  initialView,
-  setStatus,
-  visibleNotices,
-  type Status,
-  type Notice
-} from '../messages/inbox';
-import { Received } from '../messages/received';
+import type { Notice } from '../messages/inbox';
+import { useInboxState } from '../messages/use-inbox';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
@@ -84,12 +75,7 @@ function useAccount() {
     active: true
   }));
   const names = Object.fromEntries(directory.map(({ id, name }) => [id, name]));
-  const inbox = {
-    marks: useState<Record<string, Status>>({}),
-    undoRef: useRef<() => void>(null),
-    pinned: useState<string>(),
-    view: useState(initialView)
-  };
+  const inbox = useInboxState(accountId, logged);
   return {
     management,
     community,
@@ -137,6 +123,7 @@ function AccountScope({ children }: { children: ReactNode }) {
   const { openLogin, changed, setChanged } = usePreviewIdentity();
   return (
     <Account.Provider value={account}>
+      {account.inbox.feedback.contextHolder}
       {children}
       {((account.settings.open && account.logged) || changed) && (
         <AccountSettings
@@ -187,68 +174,31 @@ export function Icon({ name }: { name: keyof typeof symbols }) {
 
 export const inboxPath = '/messages';
 export function useInbox() {
-  const account = usePreviewAccount();
-  const { conversation, inbox, logged, contacts, reviews } = account;
-  const [marks, update] = inbox.marks;
-  const { undoRef } = inbox;
-  const [pinned, pin] = inbox.pinned;
-  const feedback = useFeedbackMessage();
-  const notice = useSearchParams().get('notice');
-  const items = greetingNotices(account.access.accountId, account.community, conversation);
-  const incoming = useContext(Received);
-  const now = useInboxClock(contacts.hasNotices || reviews.results.length > 0 || incoming.length > 0);
-  const messages = visibleNotices(
-    [
-      ...deliveredNotices(incoming, account.access.accountId, now),
-      ...contacts.notices(now),
-      ...reviews.notices(now),
-      ...items
-    ],
-    marks
-  );
-  const unread = messages.filter((m) => m.fresh);
-  function mark(batch: Notice[], status: Status = 'read') {
-    if (status === 'read') for (const m of batch) if (m.fresh) m.markRead?.();
-    undoRef.current?.();
-    const ids = batch.map((m) => m.id);
-    update((current) => setStatus(current, ids, status));
-  }
-  function readAll(batch: Notice[] = unread) {
-    if (!batch.length) return;
-    mark(batch);
-    const hide = feedback.notify('success', '已将 ' + batch.length + ' 条消息标为已读', {
-      label: '撤销',
-      onClick: () => mark(batch, 'unread')
-    });
-    undoRef.current = hide;
-    window.setTimeout(() => {
-      if (undoRef.current === hide) undoRef.current = null;
-      hide();
-    }, FEEDBACK_DURATION_SECONDS * 1000);
-  }
-  function open(m: Notice) {
-    if (m.respond) undoRef.current?.();
-    if (m.target) {
-      pin(m.fresh ? m.id : undefined);
-      const url = new URL(location.href);
-      url.searchParams.set('notice', m.id);
-      window.history.pushState({ astraNotice: m.id }, '', url);
-      if (m.fresh) startTransition(() => mark([m]));
-    } else if (m.fresh) mark([m]);
-  }
-  return {
-    now,
-    messages,
-    unread,
-    mark,
-    open,
-    readAll,
-    hasUnread: unread.length > 0,
-    view: inbox.view,
-    pinned: notice === pinned ? pinned : undefined,
-    active: logged ? messages.find((m) => m.id === notice && m.target) : undefined,
-    feedback
-  };
+  return usePreviewAccount().inbox;
+}
+
+export function InboxProblem({ menu = false }: { menu?: boolean }) {
+  const { offline, error, loading, refresh, failure, retry, dismiss, busy } = useInbox();
+  const message = offline ? '网络已断开，请联网后重试。' : (failure ?? error);
+  const item = menu ? { role: 'menuitem', tabIndex: -1 } : {};
+  return message ? (
+    <div role="alert">
+      {message}{' '}
+      <button
+        type="button"
+        {...item}
+        disabled={offline || busy || loading}
+        onClick={failure ? retry : refresh}
+      >
+        重试
+      </button>
+      {failure && (
+        <button type="button" {...item} onClick={dismiss}>
+          关闭提示
+        </button>
+      )}
+    </div>
+  ) : null;
 }
 
 export type InboxShortcut = Pick<Notice, 'name' | 'text' | 'summary' | 'icon' | 'avatar'> & { open(): void };
@@ -288,7 +238,8 @@ function MessageList({
   inbox: ReturnType<typeof useInbox>;
   shortcuts?: InboxShortcut[];
 }) {
-  const { messages, readAll, open, hasUnread } = inbox;
+  const { data, readAll, open, hasUnread, busy, offline, loading } = inbox;
+  const messages = data?.bell ?? [];
   const [replying, setReplying] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -307,8 +258,8 @@ function MessageList({
         reply
         name={current.name}
         close={back}
-        send={(item) => {
-          current.respond?.(item);
+        send={async (item) => {
+          await current.respond?.(item);
           back();
         }}
       />
@@ -322,10 +273,10 @@ function MessageList({
           type="button"
           role="menuitem"
           tabIndex={-1}
-          aria-disabled={!hasUnread}
-          onClick={() => readAll()}
+          aria-disabled={!hasUnread || busy || offline}
+          onClick={() => readAll(true)}
         >
-          {hasUnread ? '全部已读' : '已全部阅读'}
+          {!data || hasUnread ? '全部已读' : '已全部阅读'}
         </button>
       </div>
       <div className={s.list} ref={list}>
@@ -349,7 +300,9 @@ function MessageList({
             </span>
           </button>
         ))}
-        {messages.length === 0 && <p>暂无消息</p>}
+        <InboxProblem menu />
+        {!data && loading && !offline && <p role="status">正在加载消息…</p>}
+        {data && messages.length === 0 && <p>暂无消息</p>}
         {messages.slice(0, 5).map((item) => (
           <button
             key={item.id}
@@ -357,10 +310,11 @@ function MessageList({
             type="button"
             role="menuitem"
             tabIndex={-1}
-            aria-disabled={!item.fresh && !item.respond && !item.target}
+            aria-disabled={busy || (!item.fresh && !item.respond && !item.target)}
             onClick={() => {
+              if (busy) return;
               if (item.target) close();
-              open(item);
+              open(item, true);
               if (item.respond) setReplying(item.id);
             }}
             data-receipt={item.id}
@@ -428,7 +382,6 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const avatar = <PreviewImage avatarSize={32} src={person.avatar} alt="" />;
   return (
     <div className={s.account} data-pause-page-wheel={settings.open ? '' : undefined}>
-      {inbox.feedback.contextHolder}
       <AccountDropdown
         label={hasUnread ? '消息，有未读' : '消息'}
         variant="inbox"

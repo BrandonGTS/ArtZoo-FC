@@ -8,7 +8,7 @@ import s from './management.module.css';
 
 export default function Letters() {
   const { contacts } = usePreviewAccount();
-  const { messages, mark, now } = useInbox();
+  const { data, mark, now } = useInbox();
   const [selected, open] = useState<string>();
   return (
     <>
@@ -20,8 +20,11 @@ export default function Letters() {
             className={s.row}
             aria-haspopup="dialog"
             onClick={() => {
-              const receipt = messages.find((m) => m.id === item.id);
-              if (receipt?.fresh) mark([receipt]);
+              const receipt = [...(data?.rows ?? []), ...(data?.bell ?? [])].find(
+                (m) => m.target === 'contact' && m.subjectId === item.id
+              );
+              if ('noticeId' in item && typeof item.noticeId === 'string') void mark(item.noticeId);
+              else if (receipt?.fresh) void mark(receipt.id);
               open(item.id);
             }}
           >

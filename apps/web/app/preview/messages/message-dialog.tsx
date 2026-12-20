@@ -1,7 +1,11 @@
 'use client';
 
 import { ConfigProvider } from 'antd';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isMemberId as isUuid } from '@artzoo/domain';
+import { useAstra } from '../client';
+import { useOffline } from '../use-offline';
+import { readNotice, inboxRows, focusInboxRow } from './inbox-client';
 import PaperModal from '../../../components/ui/paper-modal';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
 import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
@@ -64,21 +68,35 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
 }
 
 export default function MessageDialog({ notice }: { notice: string }) {
-  const { active, now } = useInbox();
-  const { reviews } = usePreviewAccount();
+  const { now, mark, busy } = useInbox();
+  const { reviews, viewerId } = usePreviewAccount();
   const { activities } = usePreviewActivityPlanning();
+  const offline = useOffline();
+  const path = isUuid(notice) ? 'inbox/notice?id=' + notice.toLowerCase() : null;
+  const { data: active, loading, error, code, refresh } = useAstra(path, viewerId, 30000, readNotice);
   const mounted = useRef(false);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!active || busy || opened.current) return;
+    opened.current = true;
+    if (active.fresh) void mark(active.id);
+  }, [active, busy, mark]);
   useLayoutEffect(() => {
     mounted.current = true;
-    const row = Array.from(document.querySelectorAll<HTMLElement>('[data-message]')).find(
-      (item) => item.dataset.message === active?.id
-    );
-    const bell = document.querySelector<HTMLElement>('button[aria-label^="消息"][aria-haspopup="menu"]');
+    const index = inboxRows().findIndex((item) => item.dataset.message === notice);
+    const fromBell = history.state?.astraFromBell || index < 0;
     return () => {
       mounted.current = false;
-      requestAnimationFrame(() => (row?.isConnected ? row : bell)?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        if (mounted.current || new URL(location.href).searchParams.has('notice')) return;
+        if (!fromBell) focusInboxRow(notice, index);
+        else
+          document
+            .querySelector<HTMLElement>('button[aria-label="消息"],button[aria-label="消息，有未读"]')
+            ?.focus({ preventScroll: true });
+      });
     };
-  }, [active?.id]);
+  }, [notice]);
   const close = () => {
     if (mounted.current) closeNotice(notice);
   };
@@ -87,7 +105,30 @@ export default function MessageDialog({ notice }: { notice: string }) {
       消息或关联内容可能已移除，请关闭后查看其他消息。
     </PaperModal>
   );
-  if (!active?.target || active.id !== notice) return unavailable;
+  if (!active && (loading || (error && code !== 'NOT_FOUND')))
+    return (
+      <PaperModal {...profileDialog} open title="消息详情" footer={null} onCancel={close}>
+        {loading ? (
+          <p role="status">正在加载消息…</p>
+        ) : (
+          <div role="alert">
+            {offline ? '网络已断开，请联网后重试。' : error}{' '}
+            <button type="button" disabled={offline} onClick={refresh}>
+              重试
+            </button>
+          </div>
+        )}
+      </PaperModal>
+    );
+  if (!active) return unavailable;
+  if (!active.target)
+    return (
+      <PaperModal {...profileDialog} open title="消息详情" footer={null} onCancel={close}>
+        <p>
+          <strong>{active.name}</strong> {active.text}
+        </p>
+      </PaperModal>
+    );
   const source = active.target;
   if (source === 'contact')
     return <ContactDetail id={active.subjectId ?? active.id} now={now} close={close} />;

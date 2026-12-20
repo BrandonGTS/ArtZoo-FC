@@ -2,7 +2,7 @@
 
 import { ConfigProvider, Switch } from 'antd';
 import Image from 'next/image';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import OperationMenu from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
@@ -10,8 +10,16 @@ import PreviewHeader from '../preview-header';
 import { formatPreviewDateTime } from '../preview-format';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { GreetingPicker } from '../profile/greeting';
-import { ContactStatus, Icon, NoticePhoto, useInbox, usePreviewAccount } from '../profile/preview-account';
-import { belongs, categories, inboxPage, initialView, types, type Notice } from './inbox';
+import {
+  ContactStatus,
+  Icon,
+  InboxProblem,
+  NoticePhoto,
+  useInbox,
+  usePreviewAccount
+} from '../profile/preview-account';
+import { categories, initialView, types, type Notice } from './inbox';
+import { focusInboxRow } from './inbox-client';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
 import members from '../members/members.module.css';
@@ -31,26 +39,61 @@ export default function MessagesPage() {
 }
 
 function Inbox() {
-  const { now, messages, unread, open, mark, readAll, feedback, view: selection, pinned } = useInbox();
-  const { contextHolder } = feedback;
-  const [view, select] = selection;
+  const {
+    now,
+    rows,
+    data,
+    open,
+    mark,
+    readAll,
+    view,
+    select,
+    replyId,
+    pick,
+    busy,
+    offline,
+    loading,
+    failure,
+    dismiss
+  } = useInbox();
   const { category, type, only } = view,
     sub = types[category],
     all = category === '全部';
   const [deleting, remove] = useState<Notice>();
-  const [replyId, pick] = useState<string>();
-  const greeting = messages.find((m) => m.id === replyId);
-  const { rows, page, totalPages, unread: batch } = inboxPage(messages, view, pinned ?? replyId);
-  const count = unread.length ? unread.length + ' 条未读' : '共 ' + messages.length + ' 条';
+  const greeting = rows.find((m) => m.id === replyId);
+  const { page = 1, totalPages = 0, scopeUnread = 0, unread = 0 } = data ?? {};
+  const count = data
+    ? unread
+      ? unread + ' 条未读'
+      : '共 ' + data.total + ' 条'
+    : loading && !offline
+      ? '正在加载消息…'
+      : '';
+  const focus = useRef<{ id: string; index: number }>(null);
+  useLayoutEffect(() => {
+    const last = focus.current;
+    if (!data || !last || rows.some((item) => item.id === last.id)) return;
+    focus.current = null;
+    if (document.activeElement === document.body && !new URL(location.href).searchParams.has('notice'))
+      focusInboxRow(last.id, last.index);
+  }, [data, rows]);
 
   function row(m: Notice) {
     const thumb = m.icon === 'ticket' ? s.gift : s.thumb;
     function activate() {
+      if (busy) return;
       open(m);
       if (m.respond) pick(m.id);
     }
     return (
-      <article key={m.id} className={s.row} data-unread={m.fresh || undefined}>
+      <article
+        key={m.id}
+        className={s.row}
+        data-unread={m.fresh || undefined}
+        onFocus={() => {
+          focus.current = { id: m.id, index: rows.indexOf(m) };
+        }}
+      >
         <button className={s.open} type="button" data-message={m.id} onClick={activate}>
           {m.fresh && <span className={home.visuallyHidden}>未读，</span>}
           <NoticePhoto item={m} />
@@ -78,14 +121,17 @@ function Inbox() {
           )
         )}
         <OperationMenu
+          disabled={busy}
           label={m.name + '的消息操作'}
           items={[
             { key: 'read', label: m.fresh ? '标为已读' : '标为未读' },
             { key: 'delete', label: '删除消息', danger: true }
           ]}
           onAction={(action) => {
-            if (action === 'delete') remove(m);
-            else mark([m], m.fresh ? 'read' : 'unread');
+            if (action === 'delete') {
+              dismiss();
+              remove(m);
+            } else void mark(m.id, m.fresh ? 'read' : 'unread');
           }}
         />
       </article>
@@ -95,17 +141,18 @@ function Inbox() {
   const empty = only ? (all ? '没有未读消息' : '这类消息都已读完') : emptyScope;
   return (
     <>
-      {contextHolder}
       <div className={members.toolbar + ' ' + s.bar}>
         <div className={members.heading}>
-          <h1>消息中心</h1>
+          <h1 tabIndex={-1} data-inbox-heading="">
+            消息中心
+          </h1>
           <span role="status">{count}</span>
         </div>
         <CollectionTabs
           variant="secondary"
           className={album.categories + ' ' + members.filters}
           tabs={categories.map((key) => {
-            const dot = key !== '全部' && unread.some((m) => belongs(m, key));
+            const dot = key !== '全部' && !!data?.categories[key];
             const label = (
               <span className={s.tab} data-dot={dot || undefined}>
                 {key}
@@ -126,9 +173,14 @@ function Inbox() {
               onChange={(only) => select({ ...view, only, page: 1 })}
             />
           </label>
-          <button className={s.read} disabled={!batch.length} onClick={() => readAll(batch)} type="button">
+          <button
+            className={s.read}
+            disabled={!scopeUnread || busy || offline}
+            onClick={() => readAll()}
+            type="button"
+          >
             <Icon name="check" />
-            {!batch.length ? '已全部阅读' : all ? '全部已读' : '本类已读'}
+            {data && !scopeUnread ? '已全部阅读' : all ? '全部已读' : '本类已读'}
           </button>
         </div>
         {sub && (
@@ -146,6 +198,7 @@ function Inbox() {
           </div>
         )}
       </div>
+      {!deleting && <InboxProblem />}
       {['今天', '昨天', '更早'].map((title, i) => {
         const items = rows.filter((m) => m.day === i);
         if (!items.length) return null;
@@ -159,7 +212,7 @@ function Inbox() {
           </section>
         );
       })}
-      {!rows.length && (
+      {data && !rows.length && !loading && (
         <div className={members.empty} role="status">
           <Image unoptimized src="/artzoo/preview/profile/album.webp" width={88} height={88} alt="" />
           <h2>{empty}</h2>
@@ -196,8 +249,8 @@ function Inbox() {
               reply
               name={greeting.name}
               close={() => pick(undefined)}
-              send={(item) => {
-                greeting.respond?.(item);
+              send={async (item) => {
+                await greeting.respond?.(item);
                 pick(undefined);
               }}
             />
@@ -210,14 +263,21 @@ function Inbox() {
           title="删除消息"
           okText="确认删除"
           cancelText="取消"
-          okButtonProps={{ danger: true, style: { boxShadow: 'none' } }}
-          onCancel={() => remove(undefined)}
-          onOk={() => {
-            mark([deleting], 'deleted');
-            remove(undefined);
+          okButtonProps={{ danger: true, disabled: offline, style: { boxShadow: 'none' } }}
+          confirmLoading={busy}
+          cancelButtonProps={{ disabled: busy }}
+          onCancel={() => {
+            if (!busy) {
+              dismiss();
+              remove(undefined);
+            }
+          }}
+          onOk={async () => {
+            if (await mark(deleting.id, 'deleted')) remove(undefined);
           }}
         >
           确认删除这条消息？删除后无法恢复，原内容会保留。
+          {(failure || offline) && <p role="alert">{offline ? '网络已断开，请联网后重试。' : failure}</p>}
         </PaperModal>
       )}
     </>
