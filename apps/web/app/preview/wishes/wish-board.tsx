@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { closeDetail, openDetail } from '../list-navigation';
-import { MissingState } from '../page-state';
+import WishActivityDialog from './wish-activity-dialog';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { CursorPagination } from '../../../components/collection-controls';
 import { mountPapers, type PaperViewState } from './wish-papers-view';
@@ -43,10 +43,6 @@ function Planks() {
 type BoardPage = { announcement: string; title: string };
 
 export default function WishBoard(page: BoardPage) {
-  const path = usePathname();
-  const [, , id, action] = path.startsWith('/wishes/') ? path.split('/') : [];
-  if (id && action === 'activity')
-    return <MissingState target="关联活动" back={() => closeDetail('/wishes/' + id)} />;
   return <WishPapers page={page} />;
 }
 
@@ -329,6 +325,14 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                 root.closest('.ant-modal-wrap') ?? root.ownerDocument.body
               )}
           </div>
+        )}
+        {deepLink && action === 'activity' && (
+          <WishActivityDialog
+            key={viewer + ':' + deepLink}
+            id={deepLink}
+            fromForm
+            close={() => closeDetail('/wishes/' + deepLink)}
+          />
         )}
         {deepLink && action === 'edit' && (
           <WishEdit key={deepLink} id={deepLink} close={() => closeDetail('/wishes/' + deepLink)} />

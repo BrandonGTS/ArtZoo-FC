@@ -59,9 +59,28 @@ export function useWishDetail(
       refresh();
       recheck((value) => value + 1);
     };
-    window.addEventListener(wishChanged, invalidate);
-    return () => window.removeEventListener(wishChanged, invalidate);
-  }, [refresh]);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    window.addEventListener(wishChanged, invalidate, options);
+    // Cancelling an activity draft can reveal a paper that stayed mounted.
+    // Recheck it even when no successful write emitted a change event.
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (location.pathname === '/wishes/' + id) refresh();
+      },
+      options
+    );
+    window.addEventListener('online', refresh, options);
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.visibilityState === 'visible') refresh();
+      },
+      options
+    );
+    return () => controller.abort();
+  }, [refresh, id]);
   // Other mounted views (including profiles behind a notification) reread
   // their own data. The event carries neither a post nor account information.
   function changed() {
@@ -85,7 +104,10 @@ export function useWishDetail(
     block(true);
     try {
       const { interested, count } = await write(id, !wish.interested);
-      if (live.current) update({ base: data, next: { ...wish, interested, count } });
+      if (live.current) {
+        update({ base: data, next: { ...wish, interested, count } });
+        if (interested) refreshInbox();
+      }
       changed();
     } catch (reason) {
       rejected(reason);

@@ -5,6 +5,7 @@ import type { Thread } from '../daily/daily-feed-client';
 import type { DailyPreviewSubmission } from '../daily/daily-publish';
 import type { PreviewAccess } from '../profile/preview-access';
 import type { Wish, WishReply } from './wish-session';
+import { validRelated } from './wish-activity';
 
 type Person = { id: string; name: string; location: string[]; avatar: string };
 type InterestPage = { items: Person[]; total: number; page: number; totalPages: number };
@@ -30,7 +31,9 @@ export async function readWish(path: string, signal: AbortSignal) {
     typeof wish.title !== 'string' ||
     typeof wish.body !== 'string' ||
     typeof wish.interested !== 'boolean' ||
-    typeof wish.mine !== 'boolean'
+    typeof wish.mine !== 'boolean' ||
+    (wish.activity !== undefined &&
+      (!validRelated(wish.activity) || typeof wish.activity.canceled !== 'boolean'))
   )
     invalid();
   return wish;

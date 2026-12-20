@@ -410,7 +410,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     if (event.key !== 'Tab') return;
     const controls = [
       ...sheet.querySelectorAll(
-        'button:enabled,input:enabled,textarea:enabled,select:enabled,[contenteditable=true],[tabindex="0"]'
+        'a[href],button:enabled,input:enabled,textarea:enabled,select:enabled,[contenteditable=true],[tabindex="0"]'
       )
     ].filter((el) => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
     const first = controls[0],

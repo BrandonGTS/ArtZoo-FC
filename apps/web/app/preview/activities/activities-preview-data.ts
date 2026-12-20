@@ -10,6 +10,7 @@ type PreviewActivityDetails = {
   title: string;
   location: string;
   artwork?: string;
+  wish?: { id: string; title: string };
   scheduleVersion?: number;
   rosterVersion?: number;
   registration?: PreviewRegistration & { id: string; version: number };

@@ -11,6 +11,8 @@ import { formatPreviewDateTime } from '../preview-format';
 import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import { openDetail } from '../list-navigation';
+import RelatedLink from '../wishes/related-link';
+import { validRelated } from '../wishes/wish-activity';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { activityLocation, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
@@ -209,6 +211,7 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
           className={styles.scrollPane}
           ref={scrollPaneRef}
           role="region"
+          data-activity-scroll=""
           aria-label="活动详情内容"
           tabIndex={0}
           onScroll={(event) => {
@@ -286,6 +289,19 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
                         {dutyType && (activity.capacity === 24 ? '团队' : '小队')}
                       </dd>
                     </div>
+                    {validRelated(activity.wish) && (
+                      <div className={styles.sourceWish}>
+                        <dt>来源心愿</dt>
+                        <dd>
+                          <RelatedLink
+                            source={'activity:' + activity.id}
+                            href={'/wishes/' + activity.wish.id}
+                          >
+                            {activity.wish.title}
+                          </RelatedLink>
+                        </dd>
+                      </div>
+                    )}
                     {access.signed && activity.scene === 'OFFLINE' && activity.meetingInstructions && (
                       <div className={styles.meetingInstructions}>
                         <dt>集合说明</dt>

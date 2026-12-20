@@ -11,6 +11,7 @@ export type WishCard = {
   interested: boolean;
   mine: boolean;
   coverUrl?: string;
+  activity?: { id: string; title: string; canceled: boolean };
   size: 's' | 'm' | 'l';
   surface: string;
 };

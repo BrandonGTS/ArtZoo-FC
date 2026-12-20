@@ -13,6 +13,9 @@ import MenuIcon from '../profile/menu-icon';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { usePreviewAccount } from '../profile/preview-account';
 import { WishEdit } from './wish-composer';
+import { activitySource } from './wish-activity';
+import WishActivityDialog from './wish-activity-dialog';
+import RelatedLink from './related-link';
 import { mayRemove, readInterested, type Removal } from './wish-discussion-client';
 import { Discussion, useDiscussion } from './wish-discussion-replies';
 import { useWishDetail, type DetailProps } from './use-wish-detail';
@@ -100,6 +103,7 @@ function Sheet(props: DetailProps) {
   const thread = useDiscussion(id, replyId, !!wish, detail.revision);
   const [expanded, toggle] = useState(false);
   const [editing, edit] = useState(false);
+  const [converting, convert] = useState(false);
   const [deleting, ask] = useState<Removal>();
   const returnFocus = useRef<HTMLElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -120,14 +124,25 @@ function Sheet(props: DetailProps) {
       />
     );
   }
+  function onBoard() {
+    return path === '/wishes/' + id && !fromMessage && !history.state?.astraAuthors?.length;
+  }
   function editWish() {
-    if (path === '/wishes/' + id && !fromMessage && !history.state?.astraAuthors?.length)
-      openDetail('/wishes/' + id + '/edit');
+    if (onBoard()) openDetail('/wishes/' + id + '/edit');
     else edit(true);
   }
   return (
     <>
       {contextHolder}
+      {converting && (
+        <WishActivityDialog
+          id={id}
+          close={() => {
+            convert(false);
+            detail.refresh();
+          }}
+        />
+      )}
       <div className="wb-detail-toolbar">
         <button type="button" ref={back} className="wb-back" data-back onClick={onClose}>
           ← {backLabel}
@@ -181,6 +196,12 @@ function Sheet(props: DetailProps) {
                 <dt>方便时间</dt>
                 <dd>{wish.time}</dd>
               </div>
+              {wish.activity && (
+                <div>
+                  <dt>关联活动</dt>
+                  <dd>{wish.activity.title}</dd>
+                </div>
+              )}
             </dl>
           </header>
 
@@ -229,6 +250,30 @@ function Sheet(props: DetailProps) {
                 编辑心愿
               </button>
             )}
+            {wish.activity ? (
+              <RelatedLink
+                source={'wish:' + id}
+                href={'/activities/' + wish.activity.id}
+                ready={ready}
+                action="wb-cancel"
+              >
+                查看活动{wish.activity.canceled && '（已取消）'}
+              </RelatedLink>
+            ) : activitySource(wish, access) ? (
+              <RelatedLink
+                source={'wish:' + id}
+                href={'/wishes/' + id + '/activity'}
+                ready={ready}
+                action="wb-primary"
+                openLocally={() => {
+                  if (onBoard()) return false;
+                  convert(true);
+                  return true;
+                }}
+              >
+                转为活动
+              </RelatedLink>
+            ) : null}
           </div>
           {logged && wish.count > 0 && expanded && <InterestList key={wish.count} wishId={id} />}
           <Discussion id={id} thread={thread} ready={ready} menu={menu} changed={detail.changed} />

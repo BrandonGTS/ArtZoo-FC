@@ -232,6 +232,7 @@
   gap: 0.625rem 1rem;
 }
 
+.sourceWish,
 .meetingInstructions {
   grid-column: 1 / -1;
 }
