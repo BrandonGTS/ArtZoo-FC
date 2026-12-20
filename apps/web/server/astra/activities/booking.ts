@@ -52,7 +52,7 @@ export async function lockedActivity(tx: Tx, ctx: Context, write = true) {
   if (row.canceledAt) conflict('活动已取消。');
   return row;
 }
-async function chooseSeat(tx: Tx, ctx: Context, row: Activity) {
+async function chooseSeat(tx: Tx, ctx: Pick<Context, 'body'>, row: Activity) {
   const { seatId, job } = ctx.body;
   if (row.kind === 'offline') {
     if (seatId !== undefined || job !== undefined) reject('VALIDATION_ERROR', '线下报名无需选择席位或职业。');
@@ -79,7 +79,7 @@ export function bookingReceipt(row: Activity, record?: Registration) {
   };
 }
 
-export function checkRecord(ctx: Context, record: Registration | null, write = true) {
+export function checkRecord(ctx: Pick<Context, 'body'>, record: Registration | null, write = true) {
   if (write) {
     const key = id(ctx.body.registrationId, 'registrationId');
     if (record?.id !== key) missing();
@@ -91,8 +91,21 @@ export function checkRecord(ctx: Context, record: Registration | null, write = t
 
 async function book(tx: Tx, ctx: Context, moving: boolean) {
   const row = await lockedActivity(tx, ctx);
+  const commit = await prepareBooking(tx, row, signed(ctx).id, ctx, moving);
+  return commit();
+}
+
+// Both callers hold the calendar and have just validated the acting identity.
+// Keep every denial before the first registration write. A caller can report a
+// declined command, but any error during the commit must abort the transaction.
+export async function prepareBooking(
+  tx: Tx,
+  row: Awaited<ReturnType<typeof lockedActivity>>,
+  accountId: string,
+  ctx: Pick<Context, 'body' | 'now'>,
+  moving = false
+) {
   recruiting(row);
-  const accountId = signed(ctx).id;
   if (!moving) await checkGameAccess(tx, accountId, row.kind, ctx.now);
   if (row.registrationClosesAt <= ctx.now) conflict('报名已截止。');
   if (moving && row.kind === 'offline') conflict('线下活动不需要换位。');
@@ -103,7 +116,7 @@ async function book(tx: Tx, ctx: Context, moving: boolean) {
   const slot = await chooseSeat(tx, ctx, row);
   if (previous && previous.seatId === slot.seatId) {
     if (previous.job !== slot.job) conflict('不能留在原席位更改职业。');
-    return bookingReceipt(row, previous);
+    return () => bookingReceipt(row, previous);
   }
   if (!moving && row.capacity !== null && row._count.registrations >= row.capacity) conflict('名额已满。');
   if (
@@ -112,25 +125,27 @@ async function book(tx: Tx, ctx: Context, moving: boolean) {
   )
     conflict('这个席位已有人报名，请重新选择。');
   await chargeIn(tx, [{ key: 'activity-book:' + accountId, limit: 120, seconds: 900 }]);
-  const record = previous
-    ? await tx.registration.update({
-        where: { id: previous.id },
-        data: { ...slot, version: { increment: 1 } }
-      })
-    : await tx.registration.create({
-        data: { activityId: row.id, accountId, ...slot, registeredAt: ctx.now }
-      });
-  const saved = await tx.activity.update({
-    where: { id: row.id },
-    data: { rosterVersion: { increment: 1 } }
-  });
-  if (!moving) {
-    const notices = [activityNotice(saved, 'activity-joined', row.creatorId, ctx.now, accountId)];
-    if ((row.kind === 'offline' || row.series) && accountId !== row.creatorId)
-      notices.push(activityNotice(saved, 'activity-enrolled', accountId, ctx.now));
-    await deliverNotices(tx, notices);
-  }
-  return bookingReceipt(saved, record);
+  return async () => {
+    const record = previous
+      ? await tx.registration.update({
+          where: { id: previous.id },
+          data: { ...slot, version: { increment: 1 } }
+        })
+      : await tx.registration.create({
+          data: { activityId: row.id, accountId, ...slot, registeredAt: ctx.now }
+        });
+    const saved = await tx.activity.update({
+      where: { id: row.id },
+      data: { rosterVersion: { increment: 1 } }
+    });
+    if (!moving) {
+      const notices = [activityNotice(saved, 'activity-joined', row.creatorId, ctx.now, accountId)];
+      if ((row.kind === 'offline' || row.series) && accountId !== row.creatorId)
+        notices.push(activityNotice(saved, 'activity-enrolled', accountId, ctx.now));
+      await deliverNotices(tx, notices);
+    }
+    return bookingReceipt(saved, record);
+  };
 }
 
 export async function eligibleWithdrawal(

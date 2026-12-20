@@ -2,6 +2,7 @@ import { calendarKey, lock, lockShared, qqKey, type QqGroup, type Tx } from '@ar
 import { conflict, forbidden, missing, reject, type Input } from '../contract';
 import { fingerprint } from '../service';
 import { codeDigest, externalId } from './scope';
+import { signUp } from './booking';
 
 export type Reply = { code: string; reply: string | null };
 const unavailable: Reply = { code: 'BIND_REJECTED', reply: '绑定未完成，请回到网站检查群和命令是否有效。' };
@@ -109,7 +110,7 @@ export async function command(tx: Tx, scope: string, body: Input, clock: () => D
     reject('RATE_LIMITED', '群命令过于频繁。', 429);
   const response = digest
     ? await bind(tx, group, memberHash, digest, hint?.accountId, now)
-    : { code: 'BOOK_REJECTED', reply: '请在网站查看活动并报名。' };
+    : await signUp(tx, group, memberHash, hint?.accountId, text, replyTo, now);
   await tx.qqEvent.create({ data: { groupId, eventHash, memberHash, signature, at: now, ...response } });
   return response;
 }
