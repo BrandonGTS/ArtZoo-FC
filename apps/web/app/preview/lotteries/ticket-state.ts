@@ -1,4 +1,4 @@
-import type { LotteryView } from '@artzoo/domain';
+import { isMemberId, type LotteryView } from '@artzoo/domain';
 
 export type LotteryAction = 'join' | 'leave' | 'cancel';
 export type Attempt = { action: LotteryAction; key: string };
@@ -39,12 +39,16 @@ export function participated(row: LotteryView) {
   return row.state === 'DRAWN' && !!row.result && (row.mine.state === 'ACTIVE' || !!row.mine.prize);
 }
 
-// A draft image has only been read on this device. It must not be posted to an old media route.
-export function displayPrizeImage(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^data:image\/(?:png|jpeg|gif|webp|avif|bmp|tiff);base64,[a-zA-Z0-9+/=]+$/.test(value)
-  );
+// Only a local object URL in the draft or an Astra image in a saved ticket.
+export function displayPrizeImage(
+  value: unknown,
+  origin = typeof window === 'undefined' ? '' : window.location.origin
+): value is string {
+  if (typeof value !== 'string') return false;
+  const blob = 'blob:' + origin + '/';
+  if (origin && value.startsWith(blob)) return isMemberId(value.slice(blob.length));
+  const path = /^\/api\/astra\/media\/([^/]+)\/(?:preview|thumbnail)$/.exec(value);
+  return !!path && isMemberId(path[1]!);
 }
 
 export function canReviewTicket(row: LotteryView, seen: number | undefined, now: number) {

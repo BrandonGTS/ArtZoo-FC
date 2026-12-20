@@ -20,6 +20,7 @@ import AccountDropdown from './account-dropdown';
 import { GreetingPicker } from './greeting';
 import { currentGreeting } from './greeting-client';
 import MenuIcon from './menu-icon';
+import { useCheckin } from '../lotteries/checkin';
 import type { Notice } from '../messages/inbox';
 import { useInboxState } from '../messages/use-inbox';
 import home from '../home/home-preview.module.css';
@@ -346,6 +347,7 @@ function MessageList({
 }
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
+  const checkin = useCheckin();
   const { logged, logout, viewer: person, settings, access } = usePreviewAccount();
   const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
@@ -432,6 +434,19 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
             >
               <MenuIcon name="activities" />
               我的活动
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              aria-haspopup="dialog"
+              onClick={() => {
+                close();
+                checkin.show();
+              }}
+            >
+              <MenuIcon name="lotteries" />
+              签到记录
             </button>
             <button
               type="button"

@@ -7,7 +7,7 @@ import { PreviewActivityPlanningProvider } from './activities/preview-activity-p
 import { PreviewAlbums } from './album/preview-albums';
 import AlbumPreviewContent from './album/album-preview-content';
 import DailyPreviewContent from './daily/daily-preview-content';
-import { GuestTicketProvider } from './lotteries/preview-tickets';
+import { TicketProvider } from './lotteries/preview-tickets';
 import PreviewContent from './home/preview-content';
 import PreviewNavigation from './home/preview-navigation';
 
@@ -30,9 +30,9 @@ export default function AstraShell({ children }: { children: ReactNode }) {
     <PreviewIdentityProvider>
       <PreviewAccountProvider>
         <PreviewAccountDialog />
-        <GuestTicketProvider>
+        <TicketProvider>
           <PreviewAlbums>{preview}</PreviewAlbums>
-        </GuestTicketProvider>
+        </TicketProvider>
       </PreviewAccountProvider>
     </PreviewIdentityProvider>
   );

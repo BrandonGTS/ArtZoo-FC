@@ -1,75 +1,127 @@
 'use client';
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { ConfigProvider } from 'antd';
-import { beijingDateKey, type LotteryView } from '@artzoo/domain';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Checkin, SignInCalendar } from './checkin';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { artzooTheme } from '../../../components/astra-theme';
-import type { LotteryAction } from './ticket-state';
+import { apiRead, errorDetail, useAstra } from '../client';
+import { useOffline } from '../use-offline';
+import { checkinPath, checkinWriter, readCheckins, nextMidnight } from './checkin-client';
+import { lotteryPath, lotteryWriter, readTickets, type LotteryLookup, type Action } from './lottery-client';
+import { invalidateTickets, useTicketChannel, useLotteryRefresh } from './lottery-signals';
 import styles from './tickets.module.css';
 
-// Expose the same AntD tokens on the ticket grids and the portal dialogs.
 export const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
 
-// Only server-confirmed entries belong in a ticket book. A guest book cannot
-// supply membership, sign-ins, or revealed results for a signed-in account.
-type TicketBook = {
-  accountId: string;
-  rows: LotteryView[];
-  seen: ReadonlyMap<string, number>;
-  today: string;
-  days: number[];
-};
-const Tickets = createContext<TicketBook | undefined>(undefined);
-
-export function GuestTicketProvider({ children, book }: { children: ReactNode; book?: TicketBook }) {
-  const { access } = usePreviewAccount();
-  const current = book?.accountId === access.accountId ? book : undefined;
-  const [calendar, show] = useState<string>();
+function useSubmission(scope: string) {
+  const [sending, setSending] = useState<string>();
+  const active = useRef<AbortController>(undefined);
   const { notify, contextHolder } = useFeedbackMessage();
-  const today = current?.today ?? '';
-  const days = access.signed ? current?.days : undefined;
+  const offline = useOffline();
+  useEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = undefined;
+    },
+    [scope]
+  );
+  async function submit(send: () => Promise<unknown>, message: string) {
+    if (active.current || offline) return false;
+    const request = new AbortController();
+    active.current = request;
+    setSending(scope);
+    try {
+      await send();
+      if (request.signal.aborted) return false;
+      notify('success', message);
+      invalidateTickets();
+      return true;
+    } catch (error) {
+      if (!request.signal.aborted) {
+        const detail = errorDetail(error);
+        notify('error', detail.message);
+        if (detail.code === 'CONFLICT' || detail.code === 'NOT_FOUND') invalidateTickets();
+      }
+      return false;
+    } finally {
+      if (!request.signal.aborted) {
+        active.current = undefined;
+        setSending(undefined);
+      }
+    }
+  }
+  return { busy: sending === scope, offline, submit, notify, contextHolder };
+}
+
+export function TicketProvider({ children }: { children: ReactNode }) {
+  const { access } = usePreviewAccount();
+  const path = usePathname();
+  const scope = access.accountId;
+  const [calendar, show] = useState<string>();
+  const open = access.signed && calendar === scope;
+  const active =
+    access.signed && (open || path === '/' || path === '/lotteries' || path.startsWith('/lotteries/'));
+  const { busy, offline, submit, contextHolder } = useSubmission(scope);
+  const sign = useMemo(() => checkinWriter(scope), [scope]);
+  const current = useAstra(active ? checkinPath(scope) : null, scope, 60000, readCheckins);
+  const data = current.data;
+  useTicketChannel();
+  useLotteryRefresh(active, current.refresh, data ? nextMidnight(data.now) - data.now : undefined);
+  const ready = !!data && !current.loading && !offline && !busy;
   return (
-    <Tickets.Provider value={current}>
-      <Checkin.Provider
-        value={{
-          today,
-          done: !!days?.some((time) => beijingDateKey(time) === today),
-          show: () => {
-            if (days) show(access.accountId);
-            else notify('error', '签到记录暂时无法查看，请稍后再试。');
-          },
-          sign: () => notify('error', '签到暂时不可用，请稍后再试。')
-        }}
-      >
-        {contextHolder}
-        {children}
-        {current && days && calendar === access.accountId && (
-          <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-            <SignInCalendar days={days} tickets={current.rows} close={() => show(undefined)} />
-          </ConfigProvider>
-        )}
-      </Checkin.Provider>
-    </Tickets.Provider>
+    <Checkin.Provider
+      value={{
+        ...current,
+        today: data?.today ?? '',
+        done: !!data?.done,
+        open,
+        ready,
+        busy,
+        show() {
+          if (access.signed) show(scope);
+        },
+        sign() {
+          if (ready && !data.done) void submit(() => sign(scope, data), '签到成功');
+        }
+      }}
+    >
+      {contextHolder}
+      {children}
+      {open && (
+        <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+          <SignInCalendar key={scope} viewer={scope} close={() => show(undefined)} />
+        </ConfigProvider>
+      )}
+    </Checkin.Provider>
   );
 }
 
-export function usePreviewTickets() {
-  const book = useContext(Tickets);
-  const feedback = useFeedbackMessage();
-  const unavailable = () => feedback.notify('error', '抽奖服务暂时不可用，请稍后再试。');
-  const change: (id: string, action: LotteryAction) => Promise<boolean> = async () => {
-    unavailable();
-    return false;
-  };
-  return {
-    ...feedback,
-    rows: book?.rows ?? [],
-    seen: book?.seen ?? new Map<string, number>(),
-    unavailable,
-    change,
-    reveal: unavailable
-  };
+const success = { join: '已参加抽奖', leave: '已退出抽奖', cancel: '已取消抽奖', moderate: '已删除违规抽奖' };
+
+export function usePreviewTickets(lookup?: LotteryLookup) {
+  const { access } = usePreviewAccount();
+  const scope = access.accountId;
+  const path = lotteryPath(lookup, scope);
+  const read = useCallback(
+    (path: string, signal: AbortSignal) => readTickets(scope, path, signal, apiRead),
+    [scope]
+  );
+  const page = useAstra(path, scope, 30000, read);
+  const write = useMemo(() => lotteryWriter(scope), [scope]);
+  const { submit, offline, busy, ...feedback } = useSubmission(scope);
+  const rows = page.data?.items ?? [];
+  const now = page.data?.now ?? 0;
+  const deadline = Math.min(...rows.map((row) => Date.parse(row.drawAt)).filter((t) => t > now));
+  useLotteryRefresh(!!path, page.refresh, deadline - now);
+  const seen = new Map(rows.flatMap((row) => (row.seen ? [[row.id, row.seen] as const] : [])));
+  const unavailable = () => feedback.notify('error', '暂时无法查看奖券，请稍后重试。');
+  async function change(id: string, action: Action, reason?: string) {
+    const row = rows.find((row) => row.id === id);
+    if (!row || page.loading || !access.signed) return false;
+    return submit(() => write(access, row, action, reason), success[action]);
+  }
+  return { ...page, ...feedback, rows, seen, busy, offline, change, unavailable, reveal: unavailable };
 }
