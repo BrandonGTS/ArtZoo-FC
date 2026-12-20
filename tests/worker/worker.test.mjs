@@ -64,7 +64,11 @@ const fullRound = [
   'settlements',
   'settlements-check',
   'decay',
-  'decay-check'
+  'decay-check',
+  'lottery',
+  'lottery-check',
+  'lotteryNotices',
+  'lotteryNotices-check'
 ];
 test('one healthy tick runs only the configured Astra jobs and disconnects exactly once', () => {
   const result = run('normal');
@@ -83,7 +87,9 @@ for (const step of [
   'media',
   'activity',
   'settlements',
-  'decay'
+  'decay',
+  'lottery',
+  'lotteryNotices'
 ]) {
   test('failure in ' + step + ' preserves DB health and all independent work', () => {
     const result = run(step);
@@ -92,7 +98,12 @@ for (const step of [
     assert.deepEqual(result.beats[0].failedSteps, [step]);
     assert.deepEqual(result.notes, [
       ...fullRound.filter(
-        (item) => item !== step + (['activity', 'settlements', 'decay'].includes(step) ? '-check' : '-delete')
+        (item) =>
+          item !==
+          step +
+            (['activity', 'settlements', 'decay', 'lottery', 'lotteryNotices'].includes(step)
+              ? '-check'
+              : '-delete')
       ),
       'disconnected'
     ]);
@@ -121,7 +132,9 @@ for (const step of [
                   contacts: 6,
                   activity: 7,
                   settlements: 8,
-                  decay: 9
+                  decay: 9,
+                  lottery: 'a',
+                  lotteryNotices: 'b'
                 }[step]
             }),
         name: 'Error',

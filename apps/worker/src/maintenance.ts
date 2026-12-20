@@ -12,6 +12,7 @@ const steps = [
   'settlements',
   'decay',
   'lottery',
+  'lotteryNotices',
   'qq'
 ] as const;
 type Step = (typeof steps)[number];
@@ -53,7 +54,33 @@ export const requestCleanup: Tasks = {
 };
 
 const beforeRetention = (now: Date) => ({ lt: new Date(now.getTime() - 7 * day) });
+// A broken early draw must not hide later draws when the backlog fills a batch.
+// The cursor is just a scheduling hint. Recovery always uses committed rows.
+function drawJob(notices: boolean): Job {
+  const after = new WeakMap<Database, string>();
+  return async ({ db, now, each }) => {
+    const { dueLotteries, pendingDrawNotices, drawLottery, deliverLottery } =
+      await import('@artzoo/db/astra');
+    const cursor = after.get(db);
+    const rows = await db.lottery.findMany({
+      where: notices ? pendingDrawNotices : dueLotteries(now),
+      select: { id: true },
+      orderBy: [{ drawAt: 'asc' }, { id: 'asc' }],
+      take: batchSize,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})
+    });
+    if (rows.length === batchSize) after.set(db, rows[batchSize - 1]!.id);
+    else after.delete(db);
+    await each(rows, ({ id }) =>
+      notices
+        ? db.$transaction((tx) => deliverLottery(tx, id, now))
+        : db.$transaction((tx) => drawLottery(tx, id, now))
+    );
+  };
+}
 export const maintenance: Tasks = {
+  lottery: drawJob(false),
+  lotteryNotices: drawJob(true),
   ...requestCleanup,
   async activity({ db, each, now }) {
     const { checkStart, dueActivities } = await import('@artzoo/db/astra');

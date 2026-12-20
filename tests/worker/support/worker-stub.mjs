@@ -78,6 +78,12 @@ export function getDatabase() {
           ? table('settlements', '00000000-0000-4000-8000-000000000008').findMany()
           : table('activity', '00000000-0000-4000-8000-000000000007').findMany()
     },
+    lottery: {
+      findMany: ({ where }) =>
+        where.state === 'OPEN'
+          ? table('lottery', '00000000-0000-4000-8000-00000000000a').findMany()
+          : table('lotteryNotices', '00000000-0000-4000-8000-00000000000b').findMany()
+    },
     standing: {
       async findMany({ where }) {
         if (!(where.nextDecayAt.lte instanceof Date)) throw new Error('Invalid cutoff');
@@ -130,3 +136,18 @@ export async function decayAccount(tx, id, now) {
   note('decay-check');
   if (scenario === 'decay-item') throw fault();
 }
+
+export function dueLotteries(now) {
+  if (!(now instanceof Date)) throw new Error('Missing draw clock');
+  return { state: 'OPEN' };
+}
+export const pendingDrawNotices = { state: 'DRAWN' };
+function operation(step, suffix) {
+  return async (tx, id, now) => {
+    if (!tx.stub || !(now instanceof Date) || !id.endsWith(suffix)) throw new Error('Invalid draw job');
+    note(step + '-check');
+    if (scenario === step + '-item') throw fault();
+  };
+}
+export const drawLottery = operation('lottery', 'a');
+export const deliverLottery = operation('lotteryNotices', 'b');
