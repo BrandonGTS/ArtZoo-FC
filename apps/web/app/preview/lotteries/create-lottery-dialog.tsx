@@ -63,9 +63,16 @@ function useDraft() {
   const [busy, mark] = useState(false);
   const [progress, report] = useState<MediaProgress>();
   const active = useRef<AbortController>(undefined);
+  const mounted = useRef(false);
   const offline = useOffline();
   const prizes = values.prizes?.length ? values.prizes : initial.prizes;
-  useLayoutEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      active.current?.abort();
+    };
+  }, []);
   useEffect(() => {
     let timer: number;
     const update = () => {
@@ -82,7 +89,8 @@ function useDraft() {
     };
   }, []);
   async function submit(fields?: Values) {
-    if (active.current || !access.canCreateLottery || offline || removePrize !== null) return;
+    if (!mounted.current || active.current || !access.canCreateLottery || offline || removePrize !== null)
+      return;
     const controller = new AbortController();
     const { signal } = controller;
     active.current = controller;

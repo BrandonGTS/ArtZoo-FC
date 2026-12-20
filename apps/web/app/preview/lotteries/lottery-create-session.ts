@@ -9,13 +9,14 @@ type Receipt = { id: string; revision: number };
 type Read = (path: string, signal: AbortSignal) => Promise<Receipt>;
 type Send = (path: string, body: object, requestId: string) => Promise<Receipt>;
 
-function valid(receipt: Receipt) {
+function valid(receipt: Receipt, creating: boolean) {
   if (
     !receipt ||
     typeof receipt.id !== 'string' ||
     !isMemberId(receipt.id) ||
     !Number.isSafeInteger(receipt.revision) ||
-    receipt.revision < 1
+    receipt.revision < 1 ||
+    (creating && receipt.revision !== 1)
   )
     throw new AccountApiError({ code: 'SERVICE_UNAVAILABLE', message: '暂时无法核实抽奖发布结果。' });
   return receipt;
@@ -49,8 +50,8 @@ export function lotteryPublisher(
       /* The in-memory attempt is still authoritative. */
     }
   }
-  function finish(receipt: Receipt) {
-    valid(receipt);
+  function finish(receipt: Receipt, creating = false) {
+    valid(receipt, creating);
     remember('');
     frozen = undefined;
     published = receipt;
@@ -98,7 +99,7 @@ export function lotteryPublisher(
           frozen.requestId
         );
         signal.throwIfAborted();
-        return finish(receipt);
+        return finish(receipt, true);
       } catch (error) {
         signal.throwIfAborted();
         const { code, fieldErrors } = errorDetail(error);

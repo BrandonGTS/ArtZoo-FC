@@ -254,7 +254,7 @@ test('absence after a lost response retries the immutable body and key, quota er
     missing,
     async (path, body, key) => {
       sends.push({ body, key });
-      if (sends.length === 1) return { id: 'invalid', revision: 1 };
+      if (sends.length === 1) return { id: id(), revision: 2 };
       if (sends.length === 2) throw err('RATE_LIMITED');
       return submitted;
     }
