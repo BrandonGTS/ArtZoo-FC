@@ -62,99 +62,24 @@ export async function checkDatabase(): Promise<void> {
   await probeDatabase(getPool());
 }
 
-export * from './media-reregistration.js';
-export * from './activity-standing.js';
-export * from './activity-maintenance.js';
-export * from './activity-completion.js';
-export * from './activity-attendance-policy.js';
-export * from './activity-auto-absence.js';
-export * from './activity-series.js';
-
-export * from './lottery-types.js';
-export * from './lottery-eligibility.js';
-export * from './lottery-maintenance.js';
-export { insertAutomaticLotteryEntries } from './lottery-entry-insert.js';
-export * from './lottery-checkin-enrollment.js';
-
-export * from './official-event-sync.js';
-
-export { validOfficialEventSourceUrl, validOfficialEventImageUrl } from './official-event-source.js';
-export * from './official-event-images.js';
-
-export * from './qq-official-config.js';
-export * from './qq-official-notifications.js';
-
-export * from './bot-management.js';
-
-export * from './qq-groups.js';
-
-export * from './transaction-retry.js';
-export * from './maintenance-run.js';
-export * from './security-cleanup.js';
-
-export * from './media-budget.js';
-export * from './media-budget-adapter.js';
-
-export type {
-  OfficialComponentAllocation,
-  PhotoComponentAllocation,
-  MediaComponentAllocation,
-  MediaBoundComponentAllocation,
-  MediaBoundAllocationTicket
-} from './media-stock-components.js';
-
-export { verifiedBoundAllocation } from './media-stock-components.js';
-
-export type {
-  QuickIconMutationPlan,
-  QuickIconMutationCaptureInput,
-  QuickIconSettlementInput,
-  QuickIconStockPort
-} from './media-quick-icon-contract.js';
-
-export { captureQuickIconMutationTx, settleQuickIconMutationTx } from './media-quick-icon-stock.js';
-
-export type {
-  OfficialLiveCandidate,
-  OfficialUnusedBatch,
-  OfficialStockComponent,
-  OfficialCandidateDescription,
-  OfficialUnusedDescription,
-  OfficialStockPort
-} from './official-media-contract.js';
-
-export {
-  confirmOfficialCandidate,
-  prepareOfficialUnusedBatchTx,
-  guardOfficialCandidateAttachmentTx,
-  verifiedOfficialLiveCandidate,
-  verifiedOfficialUnusedBatch
-} from './official-media-retirement.js';
-
-export * from './media-reservation-contract.js';
-export * from './media-reservation-maintenance.js';
-
-export * from './media-orphan-contract.js';
-export * from './media-orphan-maintenance.js';
-
-export * from './media-wish-orphan-contract.js';
-export * from './media-wish-orphan.js';
-
-export { lotteryMediaFencedTx, markLotteryMediaMountedTx } from './media-lottery-mount.js';
-
-export {
-  listLotteryOrphanCandidatesTx,
-  prepareLotteryOrphanTx,
-  verifiedLotteryOrphanBatch
-} from './media-lottery-orphan.js';
-export * from './media-lottery-orphan-contract.js';
-
-export * from './media-knowledge-orphan-contract.js';
-export * from './media-knowledge-orphan.js';
-export * from './media-album-comment-orphan-contract.js';
-export * from './media-album-comment-orphan.js';
-
-export { processMediaOrphanCompletion } from './media-orphan-completion.js';
-export type { MediaOrphanCompletionOptions, MediaOrphanCompletionResult } from './media-orphan-completion.js';
-
+// Historical offline maintenance entry point only. Web, worker and new tools use @artzoo/db/astra.
+export { lockMediaReregistration, readMediaReregistrationPage } from './media-reregistration.js';
 export { lockEmptyMediaBaselineTarget, assertEmptyMediaBaselineTarget } from './media-baseline.js';
+export {
+  initializeMediaBudgetBaseline,
+  type MediaBudgetTx,
+  type MediaBudgetReceipt
+} from './media-budget.js';
+export { verifiedBoundAllocation, type MediaBoundAllocationTicket } from './media-stock-components.js';
+export type { OfficialUnusedBatch } from './official-media-contract.js';
+export { verifiedOfficialUnusedBatch } from './official-media-retirement.js';
+export type { DailyOrphanBatch, DailyPhotoComponent } from './media-orphan-contract.js';
+export { verifiedDailyOrphanBatch } from './media-orphan-maintenance.js';
+export type { WishOrphanBatch } from './media-wish-orphan-contract.js';
+export { verifiedWishOrphanBatch } from './media-wish-orphan.js';
+export type { LotteryOrphanBatch } from './media-lottery-orphan-contract.js';
+export { verifiedLotteryOrphanBatch } from './media-lottery-orphan.js';
+export type { KnowledgeOrphanBatch } from './media-knowledge-orphan-contract.js';
+export { verifiedKnowledgeOrphanBatch } from './media-knowledge-orphan.js';
+export type { AlbumCommentOrphanBatch } from './media-album-comment-orphan-contract.js';
+export { verifiedAlbumCommentOrphanBatch } from './media-album-comment-orphan.js';
