@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { openDetail, closeDetail } from '../list-navigation';
 import PaperModal from '../../../components/ui/paper-modal';
 import PreviewImage from '../preview-image';
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { ListPagination } from '../../../components/collection-controls';
 import { Button } from 'antd';
@@ -101,12 +101,35 @@ export default function AlbumPhotos({
   useLayoutEffect(() => {
     if (destination && destination.id !== photoId) replacePhoto(destination.id);
   }, [destination, photoId]);
-  const { feature, slides } = usePreviewAlbums();
+  const { feature, slides, error: featureError, loading: featureLoading, revalidate } = usePreviewAlbums();
+  const restoreMenu = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreMenu.current || featureLoading) return;
+    restoreMenu.current = false;
+    if (feature && document.activeElement === document.body)
+      grid.current
+        ?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+        ?.focus({ preventScroll: true });
+  }, [feature, featureLoading, grid]);
   const { notify, contextHolder } = useFeedbackMessage();
 
   return (
     <>
       {contextHolder}
+      {album.canFeature && featureError && !selection && !photoId && !error && !!album.photos.length && (
+        <p role="status">
+          暂时无法读取首页精选。
+          <Button
+            loading={featureLoading}
+            onClick={() => {
+              restoreMenu.current = true;
+              revalidate();
+            }}
+          >
+            重新加载精选
+          </Button>
+        </p>
+      )}
       <ul className={styles.photos} aria-label="照片缩略图" ref={grid} aria-busy={loading}>
         <li hidden={!album.canUpload || !!selection}>
           <button className={styles.uploadTile} type="button" disabled={!album.canUpload} onClick={onUpload}>
