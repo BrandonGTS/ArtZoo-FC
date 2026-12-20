@@ -1,63 +1,56 @@
 'use client';
 
 import { ConfigProvider } from 'antd';
-import { usePathname } from 'next/navigation';
-import { useRef, type CSSProperties } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useState, type CSSProperties } from 'react';
+import { useHydrated } from '../../../components/account/use-hydrated';
 import { artzooTheme } from '../../../components/astra-theme';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
-import { inboxPath, usePreviewAccount } from '../profile/preview-account';
-import { profileDialog } from '../profile/profile-dialog';
+import { inboxPath } from '../profile/preview-account';
 import WishDetail from './wish-detail';
-import { wishList } from './wish-session';
+import type { Wish } from './wish-session';
 import styles from './wish-board.module.css';
 
-export default function WishNotice({ id, replyId, close }: { id: string; replyId?: string; close(): void }) {
-  const { access } = usePreviewAccount();
-  const fromInbox = usePathname() === inboxPath;
-  const pane = useRef<HTMLDivElement>(null);
-  const located = useRef(false);
-  const wish = wishList().find((w) => w.id === id);
-  if (!wish)
-    return (
-      <PaperModal {...profileDialog} open title="心愿暂时无法查看" footer={null} onCancel={close}>
-        这张心愿单已无法查看。
-      </PaperModal>
-    );
-  const discussion = wish.discussion;
+type Props = { id: string; replyId?: string; close(): void; onChange?(next: Wish | null): void };
+
+export default function WishNotice({ id, replyId, close, onChange }: Props) {
+  const path = usePathname();
+  const fromMessage = !!useSearchParams().get('notice');
+  const [ready, show] = useState(false);
+  const [paper, describe] = useState<Pick<Wish, 'id' | 'title' | 'surface'> | null>();
+  const hydrated = useHydrated();
+  const current = paper?.id === id ? paper : undefined;
+  if (!hydrated) return <p role="status">正在加载心愿…</p>;
   return (
     <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
       <PaperModal
         open
-        title={wish.title}
+        title={current?.title ?? '心愿详情'}
         footer={null}
         width="40rem"
         closable={false}
         onCancel={close}
         className={home.previewDialog + ' ' + styles.root}
         classNames={{ container: styles.notice, header: home.visuallyHidden }}
-        afterOpenChange={(open) => {
-          if (!open || !replyId || located.current) return;
-          located.current = true;
-          const reply = pane.current?.querySelector<HTMLElement>('[data-located]');
-          if (reply && pane.current) pane.current.scrollTop = reply.offsetTop - pane.current.clientHeight / 4;
-        }}
+        afterOpenChange={show}
       >
         <section
           className="wb-sheet"
           data-detail
-          data-surface={wish.surface}
+          data-surface={current?.surface}
           data-pause-page-wheel=""
           style={{ '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties}
         >
-          <div className="wb-detail-scroll" ref={pane}>
+          <div className="wb-detail-scroll">
             <WishDetail
-              wish={wish}
-              discussion={discussion}
-              canModerate={access.superAdmin}
-              backLabel={fromInbox ? '返回消息中心' : '返回原页面'}
+              id={id}
               replyId={replyId}
+              ready={ready}
+              backLabel={path === inboxPath ? '返回消息中心' : fromMessage ? '返回原页面' : '返回心愿板'}
               onClose={close}
+              onChange={onChange}
+              onRead={(next) => describe(next && { id: next.id, title: next.title, surface: next.surface })}
             />
           </div>
         </section>

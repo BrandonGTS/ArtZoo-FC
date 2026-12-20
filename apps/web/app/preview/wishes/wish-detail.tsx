@@ -1,80 +1,74 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { usePreviewIdentity } from '../profile/preview-identity';
-import Image from 'next/image';
-import PreviewImage from '../preview-image';
+import { useEffect, useRef, useState } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { ListPagination } from '../../../components/collection-controls';
-import { MemberProfileButton } from '../members/author-avatar';
-import { usePreviewAccount } from '../profile/preview-account';
-import MenuIcon from '../profile/menu-icon';
-import DailyActionIcon from '../../../components/daily/daily-action-icon';
-import StickerText from '../../../components/stickers/sticker-text';
-import DailyPreviewComposer from '../daily/daily-preview-composer';
-import DailyPreviewEditor from '../daily/daily-preview-editor';
-import { PreviewDeleteDialog, PreviewManagementMenu } from '../preview-management';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { wishList } from './wish-session';
+import { sessionInvalid, useAstra } from '../client';
+import { openDetail } from '../list-navigation';
+import { MemberProfileButton } from '../members/author-avatar';
+import PreviewImage from '../preview-image';
+import { PreviewDeleteDialog, PreviewManagementMenu } from '../preview-management';
+import MenuIcon from '../profile/menu-icon';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
+import { WishEdit } from './wish-composer';
+import { mayRemove, readInterested, type Removal } from './wish-discussion-client';
+import { Discussion, useDiscussion } from './wish-discussion-replies';
+import { useWishDetail, type DetailProps } from './use-wish-detail';
+import type { WishReply } from './wish-session';
 import control from '../preview-icon-controls.module.css';
-import daily from '../daily/daily-preview.module.css';
 import styles from './wish-board.module.css';
 
-type Reply = {
-  id: string;
-  author: string;
-  authorId?: string;
-  text: string;
-  time?: string;
-  parentId?: string;
-  files?: File[];
-  mine?: boolean;
-};
-export type Wish = {
-  id: string;
-  title: string;
-  body: string;
-  author: string;
-  authorId?: string;
-  time: string;
-  category: string;
-  count: number;
-  interested?: boolean;
-  mine?: boolean;
-  picture?: string;
-  surface?: string;
-  coverUrl?: string;
-  comments: Omit<Reply, 'id'>[];
-};
-export type WishDiscussion = { interested: boolean; replies: Reply[] };
-
 function InterestList({ wishId }: { wishId: string }) {
-  const { community } = usePreviewAccount();
-  const ids = wishList().find((wish) => wish.id === wishId)?.interestedIds ?? [];
+  const { viewer, refresh: verify } = usePreviewIdentity();
   const [page, change] = useState(1);
-  const pages = Math.ceil(ids.length / 10);
-  const current = Math.min(page, pages);
-  if (!ids.length) return <p role="status">暂时无法查看名单，请稍后再试。</p>;
+  const [blocked, deny] = useState(false);
+  const { data, error, loading, refresh } = useAstra(
+    blocked ? null : 'wishes/interested?id=' + wishId + '&page=' + page,
+    viewer,
+    0,
+    readInterested
+  );
+  useEffect(() => {
+    const hide = () => deny(true);
+    window.addEventListener(sessionInvalid, hide);
+    return () => window.removeEventListener(sessionInvalid, hide);
+  }, []);
+  async function retry() {
+    if (blocked && (await verify())?.id !== viewer) return;
+    deny(false);
+    refresh();
+  }
+  if (!data)
+    return loading ? (
+      <p role="status">正在加载名单…</p>
+    ) : (
+      <p role="alert">
+        {error ?? '暂时无法确认查看权限。'}{' '}
+        <button type="button" className="wb-cancel" onClick={retry}>
+          重试
+        </button>
+      </p>
+    );
+  if (!data.total) return <p role="status">还没有人感兴趣。</p>;
   return (
     <>
       <div role="group" aria-label="感兴趣的成员" className={styles.interests}>
-        {ids.slice((current - 1) * 10, current * 10).map((id) => {
-          const person = community.find((m) => m.id === id && m.active);
-          if (!person) return null;
-          return (
-            <MemberProfileButton key={id} member={person}>
-              <PreviewImage avatarSize={36} alt="" src={person.avatar} />
-              <span>
-                {person.name}
-                <small>{person.location.join(' · ')}</small>
-              </span>
-            </MemberProfileButton>
-          );
-        })}
+        {data.items.map((person) => (
+          <MemberProfileButton key={person.id} member={person}>
+            <PreviewImage avatarSize={36} alt="" src={person.avatar} />
+            <span>
+              {person.name}
+              <small>{person.location.join(' · ')}</small>
+            </span>
+          </MemberProfileButton>
+        ))}
       </div>
       <ListPagination
         label="感兴趣的成员分页"
-        page={current}
-        totalPages={pages}
+        page={data.page}
+        totalPages={data.totalPages}
         getScrollContainer={(node) => node.closest('.wb-detail-scroll')}
         onPageChange={change}
       />
@@ -82,213 +76,186 @@ function InterestList({ wishId }: { wishId: string }) {
   );
 }
 
-function ReplyPhoto({ file }: { file: File }) {
-  const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(file);
-    if (image.current) image.current.src = url;
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-  // The preview owns this local file for the lifetime of the reply.
+export default function WishDetail(props: DetailProps) {
+  const { viewer } = usePreviewIdentity();
   return (
-    <picture>
-      <img ref={image} alt={file.name} />
-    </picture>
-  );
-}
-export default function WishDetail({
-  wish,
-  replyId,
-  discussion,
-  backLabel,
-  onClose,
-  canModerate
-}: {
-  wish: Wish;
-  replyId?: string;
-  discussion: WishDiscussion;
-  backLabel: string;
-  onClose(): void;
-  canModerate: boolean;
-}) {
-  const { logged, loginFor } = usePreviewIdentity();
-  const id = useId(),
-    [replyTo, setReplyTo] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<{ reply?: string } | null>(null);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const replyButton = useRef<HTMLButtonElement>(null);
-  const { interested, replies } = discussion;
-  const [expanded, toggle] = useState(false);
-  const count = wish.count + Number(interested);
-  const { notify, contextHolder } = useFeedbackMessage();
-  function requestDelete(reply?: string) {
-    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setDeleting({ reply });
-  }
-  function finishReply() {
-    replyButton.current?.focus({ preventScroll: true });
-    setReplyTo(null);
-  }
-  const menu = (label: string, mine: boolean, reply?: string) => (
-    <PreviewManagementMenu
-      label={label}
-      menuDisabled={!!deleting}
-      canDelete={mine}
-      canModerate={canModerate && !reply}
-      onRequestDelete={() => requestDelete(reply)}
+    <Sheet
+      key={viewer + ':' + props.id + ':' + props.replyId}
+      {...props}
+      id={props.id.toLowerCase()}
+      replyId={props.replyId?.toLowerCase()}
     />
   );
+}
+
+function Sheet(props: DetailProps) {
+  const { id, replyId, backLabel, onClose, ready = true } = props;
+  const { logged, loginFor } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
+  const path = usePathname();
+  const fromMessage = !!useSearchParams().get('notice');
+  const { notify, contextHolder } = useFeedbackMessage();
+  const detail = useWishDetail(props, (message) => notify('error', message));
+  const { wish, missing, error, busy } = detail;
+  const thread = useDiscussion(id, replyId, !!wish, detail.revision);
+  const [expanded, toggle] = useState(false);
+  const [editing, edit] = useState(false);
+  const [deleting, ask] = useState<Removal>();
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  function menu(reply?: WishReply) {
+    const target = reply ?? wish;
+    if (!target) return null;
+    return (
+      <PreviewManagementMenu
+        label={reply ? reply.author + '的回复管理操作' : '心愿管理操作'}
+        menuDisabled={busy || !!deleting}
+        canDelete={target.mine}
+        canModerate={access.superAdmin && !target.mine}
+        onRequestDelete={(reason) => {
+          if (!mayRemove(access, target.mine, reason)) return;
+          returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          ask({ id, replyId: reply?.id, version: target.version, reason, requestId: crypto.randomUUID() });
+        }}
+      />
+    );
+  }
+  function editWish() {
+    if (path === '/wishes/' + id && !fromMessage && !history.state?.astraAuthors?.length)
+      openDetail('/wishes/' + id + '/edit');
+    else edit(true);
+  }
   return (
     <>
       {contextHolder}
       <div className="wb-detail-toolbar">
-        <button type="button" className="wb-back" data-back onClick={onClose}>
+        <button type="button" ref={back} className="wb-back" data-back onClick={onClose}>
           ← {backLabel}
         </button>
-        <div className={`wb-toolbar-end ${control.menu}`}>
-          <span className="wb-detail-category">{wish.category}</span>
-          {menu('心愿管理操作', !!wish.mine)}
-        </div>
+        {wish && (
+          <div className={'wb-toolbar-end ' + control.menu}>
+            <span className="wb-detail-category">{wish.category}</span>
+            {menu()}
+          </div>
+        )}
       </div>
-      <header className="wb-detail-heading">
-        <svg
-          className={styles.detailStamp}
-          aria-hidden="true"
-          data-inked={interested}
-          viewBox="0 0 100 100"
-          fill="currentColor"
-        >
-          <g fill="none" stroke="currentColor">
-            <circle cx="50" cy="50" r="47" strokeWidth="3.5" />
-            <circle cx="50" cy="50" r="41" strokeWidth="2" strokeDasharray="5 3" />
-            <circle cx="50" cy="50" r="36" strokeWidth="1.5" />
-          </g>
-          <path d="M50 71C44 63 29 54 29 42a12 12 0 0 1 21-7 12 12 0 0 1 21 7c0 12-15 21-21 29Z" />
-          <path d="m50 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2Zm0 56 4 5-4 5-4-5ZM23 44l3 6-3 6-3-6Zm54 0 3 6-3 6-3-6Z" />
-        </svg>
-        <h2>{wish.title}</h2>
-        <dl className="wb-detail-meta">
-          <div>
-            <dt>发起人</dt>
-            <dd>{wish.author}</dd>
-          </div>
-          <div>
-            <dt>方便时间</dt>
-            <dd>{wish.time}</dd>
-          </div>
-        </dl>
-      </header>
-      <div className="wb-detail-reading" data-with-picture={wish.coverUrl || wish.picture ? '' : undefined}>
-        {(wish.coverUrl || wish.picture) && (
-          <div className="wb-detail-picture" style={{ backgroundColor: wish.picture }}>
+      {missing ? (
+        <p role="status">这张心愿单已无法查看。</p>
+      ) : !wish ? (
+        detail.loading ? (
+          <p role="status">正在加载心愿…</p>
+        ) : (
+          <p role="alert">
+            {error ?? '暂时无法查看心愿。'}{' '}
+            <button type="button" className="wb-cancel" onClick={detail.refresh}>
+              重试
+            </button>
+          </p>
+        )
+      ) : (
+        <>
+          <header className="wb-detail-heading">
+            <svg
+              className={styles.detailStamp}
+              aria-hidden="true"
+              data-inked={wish.interested}
+              data-touched={detail.touched}
+              viewBox="0 0 100 100"
+              fill="currentColor"
+            >
+              <g fill="none" stroke="currentColor">
+                <circle cx="50" cy="50" r="47" strokeWidth="3.5" />
+                <circle cx="50" cy="50" r="41" strokeWidth="2" strokeDasharray="5 3" />
+                <circle cx="50" cy="50" r="36" strokeWidth="1.5" />
+              </g>
+              <path d="M50 71C44 63 29 54 29 42a12 12 0 0 1 21-7 12 12 0 0 1 21 7c0 12-15 21-21 29Z" />
+              <path d="m50 17 2 5 5 2-5 2-2 5-2-5-5-2 5-2Zm0 56 4 5-4 5-4-5ZM23 44l3 6-3 6-3-6Zm54 0 3 6-3 6-3-6Z" />
+            </svg>
+            <h2>{wish.title}</h2>
+            <dl className="wb-detail-meta">
+              <div>
+                <dt>发起人</dt>
+                <dd>{wish.author}</dd>
+              </div>
+              <div>
+                <dt>方便时间</dt>
+                <dd>{wish.time}</dd>
+              </div>
+            </dl>
+          </header>
+
+          <div className="wb-detail-reading" data-with-picture={wish.coverUrl ? '' : undefined}>
             {wish.coverUrl && (
-              <Image unoptimized height={180} width={320} src={wish.coverUrl} alt="心愿配图" />
+              <div className="wb-detail-picture">
+                <PreviewImage height={180} width={320} src={wish.coverUrl} alt="心愿配图" />
+              </div>
+            )}
+            <p className="wb-detail-body">{wish.body}</p>
+          </div>
+          <div className="wb-actions">
+            <button
+              className="wb-interest"
+              type="button"
+              disabled={wish.mine || busy}
+              aria-pressed={wish.interested}
+              onClick={() => (logged ? void detail.interest() : loginFor('这张心愿单'))}
+            >
+              {!logged ? '登录后参与' : wish.mine ? '我的心愿' : wish.interested ? '取消兴趣' : '感兴趣'}
+            </button>
+            {logged && wish.count > 0 ? (
+              <button
+                type="button"
+                className="wb-count"
+                aria-live="polite"
+                aria-expanded={expanded}
+                onClick={() => toggle(!expanded)}
+              >
+                {wish.count} 人感兴趣
+                <MenuIcon name="down" />
+              </button>
+            ) : (
+              <span className="wb-count" aria-live="polite">
+                {wish.count} 人感兴趣
+              </span>
+            )}
+            {logged && wish.mine && (
+              <button
+                className="wb-cancel"
+                type="button"
+                disabled={busy}
+                aria-haspopup="dialog"
+                onClick={editWish}
+              >
+                编辑心愿
+              </button>
             )}
           </div>
-        )}
-        <p className="wb-detail-body">{wish.body}</p>
-      </div>
-      <div className="wb-actions">
-        <button
-          className="wb-interest"
-          type="button"
-          disabled={wish.mine}
-          aria-pressed={interested}
-          onClick={() => {
-            if (!logged) return loginFor('这张心愿单');
-            notify('error', '暂时无法更新兴趣，请稍后再试。');
-          }}
-        >
-          {!logged ? '登录后参与' : wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
-        </button>
-        {logged && count > 0 ? (
-          <button
-            type="button"
-            className="wb-count"
-            aria-live="polite"
-            aria-expanded={expanded}
-            onClick={() => toggle(!expanded)}
-          >
-            {count} 人感兴趣
-            <MenuIcon name="down" />
-          </button>
-        ) : (
-          <span className="wb-count" aria-live="polite">
-            {count} 人感兴趣
-          </span>
-        )}
-      </div>
-      {logged && count > 0 && expanded && <InterestList wishId={wish.id} />}
-      <section className="wb-discussion" aria-labelledby={id}>
-        <h3 id={id}>
-          回复<span className="wb-discussion-count">{replies.length}</span>
-        </h3>
-        {replyId && !replies.some((reply) => reply.id === replyId) && (
-          <p role="status" data-located>
-            这条回复已删除。
-          </p>
-        )}
-        {logged && <DailyPreviewComposer variant="reply" />}
-        <ul className="wb-reply-list" aria-label="回复列表">
-          {replies.map((reply) => {
-            const parent = replies.find((other) => other.id === reply.parentId);
-            return (
-              <li
-                key={reply.id}
-                data-located={replyId === reply.id || undefined}
-                className="wb-reply-item"
-                style={{ '--wb-reply-depth': parent ? 1 : 0 } as CSSProperties}
-              >
-                <span className="wb-reply-avatar" aria-hidden="true" />
-                <div className="wb-reply-copy">
-                  <div className={`wb-reply-header ${control.menu}`}>
-                    <div className="wb-reply-byline">
-                      <b>{reply.author}</b>
-                      <time>{reply.time}</time>
-                    </div>
-                    {menu(reply.author + '的回复管理操作', !!reply.mine, reply.id)}
-                  </div>
-                  <p>
-                    {parent && '回复 ' + parent.author + '：'}
-                    <StickerText text={reply.text} />
-                  </p>
-                  {reply.files?.map((file, i) => (
-                    <ReplyPhoto file={file} key={i} />
-                  ))}
-                  <button
-                    ref={replyTo === reply.id ? replyButton : undefined}
-                    type="button"
-                    hidden={!logged}
-                    disabled={!logged}
-                    className={daily.cardAction}
-                    aria-label={'回复 ' + reply.author}
-                    aria-expanded={replyTo === reply.id}
-                    onClick={() => setReplyTo(replyTo === reply.id ? null : reply.id)}
-                  >
-                    <DailyActionIcon kind="reply" active={replyTo === reply.id} />
-                  </button>
-                  {logged && replyTo === reply.id && (
-                    <DailyPreviewEditor active variant="reply" onCancel={finishReply} />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      <PreviewDeleteDialog
-        kind={deleting?.reply ? '回复' : '心愿'}
-        open={!!deleting}
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => {
-          if (!deleting) return;
-          notify('error', '暂时无法删除，请稍后重试。');
-          setDeleting(null);
-        }}
-        afterClose={() => {
-          if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });
-        }}
-      />
+          {logged && wish.count > 0 && expanded && <InterestList key={wish.count} wishId={id} />}
+          <Discussion id={id} thread={thread} ready={ready} menu={menu} changed={detail.changed} />
+          <PreviewDeleteDialog
+            kind={deleting?.replyId ? '回复' : '心愿'}
+            open={!!deleting}
+            busy={busy}
+            onCancel={() => ask(undefined)}
+            onConfirm={async () => {
+              if (deleting && (await detail.erase(deleting, thread.reload))) ask(undefined);
+            }}
+            afterClose={() => {
+              const focus = returnFocus.current;
+              (focus?.isConnected ? focus : back.current)?.focus({ preventScroll: true });
+            }}
+          />
+          {editing && wish.mine && (
+            <WishEdit
+              id={id}
+              close={() => {
+                edit(false);
+                detail.refresh();
+              }}
+            />
+          )}
+        </>
+      )}
     </>
   );
 }
