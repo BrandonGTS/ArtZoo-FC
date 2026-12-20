@@ -14,7 +14,7 @@ export async function gate(tx: Tx, ctx: Context, mode: 'read' | 'write' | 'sign'
     (ctx.query.has('expectedViewer') && ctx.query.get('expectedViewer') !== account) ||
     ('expectedViewer' in ctx.body && ctx.body.expectedViewer !== account)
   )
-    conflict('账号已切换，请重新打开页面。');
+    reject('SESSION_CHANGED', '账号已切换，请重新打开页面。', 409);
   for (const name of ['accountId', 'creatorId', 'actorId', 'memberId', 'viewerId', 'userId']) {
     if (name in ctx.body || ctx.query.has(name)) reject('VALIDATION_ERROR', '请使用本人账号。');
   }
