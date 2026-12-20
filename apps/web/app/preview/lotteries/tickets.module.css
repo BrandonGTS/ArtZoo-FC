@@ -127,7 +127,7 @@
   min-width: 6.5rem;
   min-height: 2.625rem;
 }
-.status[data-status='待揭晓'] + .actions button,
+.status[data-status='待揭晓'] + .actions button:last-child,
 .actions button:last-child:hover {
   background: var(--ink);
   border-color: var(--ink);
@@ -543,8 +543,7 @@
   font-size: clamp(0.75rem, 3.25cqi, 0.94rem);
   white-space: nowrap;
 }
-.ticket .foil,
-.end:has(.foil) .outcome {
+.ticket .foil {
   position: absolute;
   inset: var(--frame-inset);
   left: calc(var(--frame-inset) - 2px);
@@ -558,6 +557,10 @@
   border-radius: 0 calc(1rem - var(--frame-inset)) calc(1rem - var(--frame-inset)) 0;
   font-size: max(0.85rem, 3cqi);
   font-weight: 700;
+}
+.foil[role='status'] {
+  cursor: auto;
+  touch-action: auto;
 }
 .foil canvas {
   position: absolute;

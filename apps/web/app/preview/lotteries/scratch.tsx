@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { theme } from 'antd';
 import styles from './tickets.module.css';
 
-export default function Scratch({ reveal, focus }: { reveal: () => void; focus?: boolean }) {
+export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?: boolean }) {
   const {
     token: { colorTextBase, colorWhite, colorInfo }
   } = theme.useToken();
@@ -52,9 +52,17 @@ export default function Scratch({ reveal, focus }: { reveal: () => void; focus?:
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     let cleared = 0;
     for (let i = 3; i < data.length; i += 16) if (data[i] === 0) cleared++;
-    if (cleared >= (data.length / 16) * 0.7) reveal();
+    if (cleared >= (data.length / 16) * 0.7) reveal?.();
   }
 
+  const canvas = <canvas width={320} height={240} ref={foil} aria-hidden="true" />;
+  if (!reveal)
+    return (
+      <div className={styles.foil} role="status">
+        {canvas}
+        <span>待揭晓</span>
+      </div>
+    );
   return (
     <button
       className={styles.foil}
@@ -74,7 +82,7 @@ export default function Scratch({ reveal, focus }: { reveal: () => void; focus?:
         if (event.detail === 0 || !dragged.current) reveal();
       }}
     >
-      <canvas width={320} height={240} ref={foil} />
+      {canvas}
       <span>刮开查看</span>
     </button>
   );

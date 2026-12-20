@@ -117,7 +117,7 @@
   right: 0;
   transform: rotate(180deg);
 }
-.date time {
+.date > time {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -225,13 +225,11 @@
 }
 .winners li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
 }
-.winners li span:first-child {
+.winners li strong {
   color: var(--accent);
-  font:
-    italic bold 1rem Georgia,
-    serif;
+  font-variant-numeric: tabular-nums;
 }
 .winners li span:last-child {
   text-align: end;

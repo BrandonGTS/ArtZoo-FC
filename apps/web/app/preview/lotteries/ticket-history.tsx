@@ -1,43 +1,34 @@
 import { usePreviewAccount } from '../profile/preview-account';
 import { useState } from 'react';
-import { toBeijingParts, type LotteryView } from '@artzoo/domain';
+import { toBeijingParts } from '@artzoo/domain';
 import type { TicketView } from './lottery-dialog';
 import Ticket from './ticket';
-import { canReviewTicket, participated } from './ticket-state';
+import { canReviewTicket } from './ticket-state';
+import { personalDraw, publicDraw, type DrawRow } from './draw-ui';
 import styles from './tickets.module.css';
 
 type ResultProps = {
+  row: DrawRow;
   compact?: boolean;
-  seen?: number;
   focus?: boolean;
   open(view: TicketView): void;
-  reveal(): void;
 };
 
-export function PendingTicket({ seen, ...props }: ResultProps & { row: LotteryView }) {
-  return <Ticket {...props} revealed={!!seen} />;
+export function PendingTicket({ row, compact, focus, open }: ResultProps) {
+  const { access } = usePreviewAccount();
+  const draw = personalDraw(row, access.signed);
+  if (!draw.sealed && !draw.revealed) return null;
+  // Leave the foil locked until the server can acknowledge a reveal.
+  return <Ticket row={row} compact={compact} focus={focus} open={open} revealed={!!draw.revealed} />;
 }
 
-export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: LotteryView; scratch(): void }) {
+export function HistoryRow({ row, scratch, ...props }: ResultProps & { scratch(): void }) {
   const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
-  const now = Date.parse(row.serverNow);
-  const { seen, open } = props;
-  const sealed = participated(row) && !seen;
-  const canReview = canReviewTicket(row, seen, now);
+  const { sealed, revealed, status } = personalDraw(row, access.signed);
+  const result = publicDraw(row);
+  const canReview = revealed && canReviewTicket(row, row.seen, Date.parse(row.serverNow));
   const { year, month, day } = toBeijingParts(row.drawAt);
-  const status =
-    row.state === 'CANCELLED'
-      ? '已取消'
-      : sealed
-        ? '待揭晓'
-        : row.mine.prize
-          ? '已中奖'
-          : participated(row)
-            ? '未中奖'
-            : access.signed
-              ? '未参与'
-              : '已开奖';
   return (
     <li>
       <div className={styles.record}>
@@ -45,10 +36,10 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
           {year}.{String(month).padStart(2, '0')}.{String(day).padStart(2, '0')}
         </time>
         <div className={styles.summary}>
-          <button onClick={() => open(sealed ? 'sealed' : 'detail')}>{row.title}</button>
+          <button onClick={() => props.open('detail')}>{row.title}</button>
           <small>
             {row.creator.displayName || '成员'} 发起
-            {row.result && ' · ' + row.result.participants + ' 人参加'}
+            {result && ' · ' + result.participants + ' 人参加'}
           </small>
         </div>
         <span className={styles.status} data-status={status}>
@@ -60,9 +51,10 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
               {expanded ? '收起奖券' : '查看奖券'}
             </button>
           )}
-          <button onClick={() => (sealed ? scratch() : open(row.result ? 'winners' : 'detail'))}>
-            {sealed ? '去刮奖' : row.result ? '查看名单' : '查看详情'}
+          <button onClick={() => props.open(result ? 'winners' : 'detail')}>
+            {result ? '公开结果' : '查看详情'}
           </button>
+          {sealed && <button onClick={scratch}>查看奖券</button>}
         </div>
       </div>
       {expanded && canReview && (

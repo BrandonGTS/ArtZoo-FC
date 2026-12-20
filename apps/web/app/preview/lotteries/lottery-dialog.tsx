@@ -1,6 +1,6 @@
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Image from 'next/image';
 import { Button, ConfigProvider, Input } from 'antd';
 import { prizeCount, scopeLabel, toBeijingParts, type LotteryView } from '@artzoo/domain';
@@ -16,6 +16,7 @@ import { formatPreviewDateTime } from '../preview-format';
 import icons from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import { displayPrizeImage } from './ticket-state';
+import { publicDraw, personalDraw, matchingWinners, type DrawRow } from './draw-ui';
 import { Stamps } from './ticket';
 import { useCheckin } from './checkin';
 import { moderationError } from './lottery-client';
@@ -26,7 +27,7 @@ import styles from './lottery-dialog.module.css';
 
 export type TicketView = 'detail' | 'sealed' | 'winners';
 type Props = {
-  row: LotteryView & { entryVersion?: number };
+  row: DrawRow & { entryVersion?: number };
   view: TicketView;
   busy: boolean;
   refreshing?: boolean;
@@ -106,20 +107,18 @@ function PrizeList({ row }: { row: LotteryView }) {
   );
 }
 
-function Winners({ result }: { result: NonNullable<LotteryView['result']> }) {
+function Winners({ result }: { result: NonNullable<ReturnType<typeof publicDraw>> }) {
   const [query, setQuery] = useState('');
-  const term = query.trim().toLowerCase();
-  const matches = result.winners.filter(
-    (w) => w.gameNickname.toLowerCase().includes(term) || w.prize.toLowerCase().includes(term)
-  );
+  const matches = matchingWinners(result.winners, query);
   return (
     <section className={activity.section}>
       <h3>
-        获奖成员{' '}
+        中奖编号{' '}
         <span>
           {result.participants} 人参加 · {result.winners.length} 人中奖
         </span>
       </h3>
+      <p className={styles.note}>匿名序号在本场随机分配，只公开中奖编号和奖品。个人结果请查看自己的奖券。</p>
       {result.winners.length > 8 && (
         <CollectionSearch
           className={daily.searchField}
@@ -127,38 +126,37 @@ function Winners({ result }: { result: NonNullable<LotteryView['result']> }) {
           onQueryChange={setQuery}
           onSearch={setQuery}
           onClear={() => setQuery('')}
-          searchLabel="查找中奖成员或奖品"
-          placeholder="搜索游戏名或奖品"
+          searchLabel="查找本场匿名序号或奖品"
+          placeholder="搜索编号或奖品"
         />
       )}
       {matches.length ? (
         <ol
           className={styles.winners + ' ' + home.previewScrollbar}
-          aria-label="中奖名单"
+          aria-label="本场匿名中奖编号与奖品"
           tabIndex={matches.length > 6 ? 0 : undefined}
         >
-          {matches.map((winner, i) => (
-            <li key={i}>
-              <span>{String(i + 1).padStart(2, '0')}</span>
-              <strong>{winner.gameNickname}</strong>
-              <span>{winner.prize} × 1</span>
+          {matches.map(({ label, prize }) => (
+            <li key={label}>
+              <strong>{label}</strong>
+              <span>{prize} × 1</span>
             </li>
           ))}
         </ol>
       ) : (
         <p role="status">
-          {term ? '没有找到匹配的记录。' : result.participants ? '本场无人中奖。' : '本场无人参加。'}
+          {query.trim() ? '没有找到匹配的记录。' : result.participants ? '本场无人中奖。' : '本场无人参加。'}
         </p>
       )}
-      {!!result.unassigned && (
-        <p className={styles.note}>剩余 {result.unassigned} 份奖品由发起人自行处理。</p>
-      )}
+      <p className={styles.note}>
+        未分配 {result.unassigned} 份{result.unassigned > 0 ? '，由发起人自行处理。' : '。'}
+      </p>
     </section>
   );
 }
 
 type EntryProps = {
-  row: LotteryView;
+  row: DrawRow;
   now: number;
   busy: boolean;
   act(): void;
@@ -232,21 +230,28 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
 function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view' | 'scratch'>) {
   const { row, now } = entry;
   const [roster, showRoster] = useState(view === 'winners');
-  const { result, mine } = row;
+  const page = useRef<HTMLDivElement>(null);
   const { access } = usePreviewAccount();
-  const winners = roster && view !== 'sealed' && result;
+  const result = publicDraw(row);
+  const personal = personalDraw(row, access.signed);
+  const winners = roster && result;
   const creator = row.creator.displayName || '发起人';
   const stamp = result?.processedAt ?? row.drawAt;
   const { date, weekday, time } = formatPreviewDateTime(stamp);
+  function switchView() {
+    showRoster(!roster);
+    requestAnimationFrame(() => page.current?.focus({ preventScroll: true }));
+  }
   return (
     <div
       key={String(roster)}
+      ref={page}
       className={styles.page + ' ' + home.previewScrollbar}
       data-type={row.kind}
       data-roster={!!winners || undefined}
       tabIndex={0}
       role="region"
-      aria-label={winners ? '中奖名单内容' : '抽奖详情内容'}
+      aria-label={winners ? '公开开奖结果' : '抽奖详情内容'}
     >
       <header className={activity.heading + ' ' + styles.heading}>
         <div className={activity.headingTags}>
@@ -263,7 +268,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
                     : '进行中'}
           </span>
         </div>
-        <h2>{winners ? '中奖名单' : row.title}</h2>
+        <h2>{winners ? '公开开奖结果' : row.title}</h2>
         <p>
           {winners ? row.title + ' · ' : ''}
           {creator} 发起
@@ -272,7 +277,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
       <div className={activity.body + ' ' + styles.body}>
         <div className={activity.info}>
           {winners ? <Winners result={winners} /> : <PrizeList row={row} />}
-          {row.state !== 'CANCELLED' && (
+          {row.state === 'OPEN' && (
             <section className={activity.section}>
               <h3>领奖方式</h3>
               <p>中奖后请站外联系 {creator} 领奖。本站不收集地址。</p>
@@ -282,7 +287,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
         <aside className={activity.participation + ' ' + styles.aside}>
           <div className={styles.date}>
             <h3>
-              {row.state === 'CANCELLED' ? '原定开奖时间' : '开奖时间'}
+              {row.state === 'CANCELLED' ? '原定开奖时间' : result ? '实际开奖时间' : '开奖时间'}
               <span>北京时间</span>
             </h3>
             <time dateTime={stamp}>
@@ -291,32 +296,32 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
               </span>
               <strong>{time}</strong>
             </time>
+            {result && (
+              <p className={styles.note}>
+                计划开奖{' '}
+                <time dateTime={result.drawnAt}>
+                  {toBeijingParts(result.drawnAt).year}年{formatPreviewDateTime(result.drawnAt).label}
+                </time>
+              </p>
+            )}
           </div>
           <div className={styles.entry}>
             {result ? (
               <>
-                {access.signed && <h3>我的结果</h3>}
-                {access.signed && view === 'sealed' && (mine.state === 'ACTIVE' || !!mine.prize) ? (
+                {access.signed && (
                   <>
-                    <p>刮开副券即可揭晓结果。</p>
-                    <button className={activity.register} onClick={scratch}>
-                      返回刮奖
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {access.signed && (
-                      <p className={styles.result}>
-                        {mine.prize ? '恭喜中奖' : mine.state === 'ACTIVE' ? '本场未中奖' : '本场未参加'}
-                      </p>
-                    )}
-                    {access.signed && mine.prize && <strong>{mine.prize} × 1</strong>}
-                    <button className={activity.register} onClick={() => showRoster(!roster)}>
-                      {winners ? '查看抽奖详情' : '查看名单'}
-                    </button>
+                    <h3>我的结果</h3>
+                    <p className={styles.result}>{personal.status}</p>
+                    {personal.prize && <strong>{personal.prize} × 1</strong>}
                   </>
                 )}
+                {personal.sealed && <Button onClick={scratch}>查看奖券</Button>}
+                <button className={activity.register} onClick={switchView}>
+                  {winners ? '查看抽奖详情' : '查看公开结果'}
+                </button>
               </>
+            ) : row.state === 'DRAWN' ? (
+              <p role="alert">暂时无法核对公开结果，请稍后重新打开。</p>
             ) : row.state === 'CANCELLED' ? (
               <p>抽奖已取消，不再开奖。</p>
             ) : (

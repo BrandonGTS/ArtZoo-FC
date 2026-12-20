@@ -21,7 +21,7 @@ import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
-import { participated } from './ticket-state';
+import { openPendingList } from './draw-ui';
 import styles from './tickets.module.css';
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
@@ -51,12 +51,11 @@ function Catalog({ announcement }: { announcement: string }) {
   const [query, setQuery] = useListState('query', '');
   const [search, setSearch] = useListState('search', '');
   const [page, setPage] = useListState('page', 1);
-  const [view, setView] = useState<TicketView>('detail');
-  const [pinned, setPinned] = useState<string[]>([]);
+  const [view, setView] = useState<{ id: string; mode: TicketView }>();
   const [target, setTarget] = useState<string | undefined>(id);
-  const list = usePreviewTickets({ category, q: search, page, target, pinned });
+  const list = usePreviewTickets({ category, q: search, page, target });
   const selected = usePreviewTickets(id ? { id } : undefined);
-  const { rows, change, contextHolder, seen, reveal } = list;
+  const { rows, change, contextHolder } = list;
   const count = list.data?.pending ?? 0;
   const detail = selected.rows[0];
   const close = () =>
@@ -74,27 +73,18 @@ function Catalog({ announcement }: { announcement: string }) {
 
   function goScratch(id: string) {
     if (!access.signed) return;
-    if (detail) close();
-    else replaceListParam('category', null);
+    openPendingList();
     setSearch('');
     setQuery('');
-    setPinned([]);
     setPending(true);
     setPage(1);
     setTarget(id);
   }
 
-  function ticketProps(id: string) {
-    return {
-      seen: seen.get(id),
-      open(view: TicketView) {
-        setView(view);
-        openDetail('/lotteries/' + encodeURIComponent(id) + (completed ? '?category=completed' : ''));
-      },
-      reveal() {
-        setPinned((ids) => (ids.includes(id) ? ids : [...ids, id]));
-        reveal();
-      }
+  function openTicket(id: string) {
+    return (mode: TicketView) => {
+      setView({ id, mode });
+      openDetail('/lotteries/' + encodeURIComponent(id) + (completed ? '?category=completed' : ''));
     };
   }
   return (
@@ -126,7 +116,6 @@ function Catalog({ announcement }: { announcement: string }) {
             onTabChange={(value) => {
               replaceListParam('category', value === 'completed' ? 'completed' : null);
               setPending(value === 'pending');
-              setPinned([]);
               setTarget(undefined);
               setPage(1);
             }}
@@ -163,7 +152,7 @@ function Catalog({ announcement }: { announcement: string }) {
       ) : scratching && rows.length ? (
         <div className={styles.grid + ' ' + styles.palette}>
           {rows.map((row) => (
-            <PendingTicket key={row.id} row={row} focus={row.id === target} {...ticketProps(row.id)} />
+            <PendingTicket key={row.id} row={row} focus={row.id === target} open={openTicket(row.id)} />
           ))}
         </div>
       ) : !scratching && rows.length ? (
@@ -176,16 +165,20 @@ function Catalog({ announcement }: { announcement: string }) {
                 busy={list.busy}
                 blocked={list.offline || list.loading}
                 join={() => void change(row.id, 'join')}
-                open={ticketProps(row.id).open}
+                open={openTicket(row.id)}
                 revealed={false}
-                reveal={reveal}
               />
             ))}
           </div>
         ) : (
           <ul className={styles.history + ' ' + styles.palette}>
             {rows.map((row) => (
-              <HistoryRow key={row.id} row={row} scratch={() => goScratch(row.id)} {...ticketProps(row.id)} />
+              <HistoryRow
+                key={row.id}
+                row={row}
+                scratch={() => goScratch(row.id)}
+                open={openTicket(row.id)}
+              />
             ))}
           </ul>
         )
@@ -248,7 +241,7 @@ function Catalog({ announcement }: { announcement: string }) {
           <LotteryDialog
             key={detail.id}
             row={detail}
-            view={participated(detail) && !selected.seen.has(detail.id) ? 'sealed' : view}
+            view={view?.id === detail.id ? view.mode : 'detail'}
             busy={selected.busy}
             draft={selected.draft}
             refreshing={selected.loading}

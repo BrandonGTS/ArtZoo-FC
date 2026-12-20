@@ -6,11 +6,12 @@ import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import { formatPreviewDateTime } from '../preview-format';
 import Scratch from './scratch';
-import { displayPrizeImage, participated } from './ticket-state';
+import { personalDraw, type DrawRow } from './draw-ui';
+import { displayPrizeImage } from './ticket-state';
 import styles from './tickets.module.css';
 
 type Props = {
-  row: LotteryView;
+  row: DrawRow;
   busy?: boolean;
   blocked?: boolean;
   focus?: boolean;
@@ -19,7 +20,7 @@ type Props = {
   join?(): void;
   open(view: 'detail' | 'sealed' | 'winners'): void;
   revealed: boolean;
-  reveal(): void;
+  reveal?(): void;
 };
 
 export function Stamps({
@@ -106,9 +107,10 @@ export default function Ticket(props: Props) {
   const active = mine.state === 'ACTIVE';
   const [shine, setShine] = useState<'hover'>();
   const [initiallyActive] = useState(active);
-  const played = participated(row);
-  const hidden = played && !revealed;
-  const winner = played && !!mine.prize && !hidden;
+  const draw = personalDraw(row, access.signed);
+  const played = !!(draw.sealed || draw.revealed);
+  const hidden = played && !(revealed && draw.revealed);
+  const winner = played && !hidden && !!draw.prize;
   const now = Date.parse(row.serverNow);
   const control = lotteryControls(row, now)[0]!;
   const waiting = state === 'OPEN' && now >= Date.parse(row.drawAt);
@@ -132,7 +134,7 @@ export default function Ticket(props: Props) {
   const tearing = joined && !initiallyActive;
   const roster = row.result && !hidden && (
     <button className={styles.roster} onClick={() => open('winners')}>
-      查看名单
+      公开结果
     </button>
   );
   const schedule = (
@@ -157,7 +159,7 @@ export default function Ticket(props: Props) {
       aria-hidden={!!props.depth}
       data-torn={joined || undefined}
       data-winner={winner || undefined}
-      data-missed={(played && revealed && !winner) || undefined}
+      data-missed={(played && !hidden && !winner) || undefined}
       data-shine={winner ? (finished ? shine : 'win') : undefined}
       onPointerEnter={(e) => {
         if (winner && e.pointerType === 'mouse') playShine('hover');
@@ -186,21 +188,20 @@ export default function Ticket(props: Props) {
       <button
         type="button"
         className={styles.open}
+        autoFocus={focus && hidden && !reveal}
         aria-label={'查看详情 · ' + row.title}
         onClick={() => open(hidden || state === 'OPEN' ? 'sealed' : 'detail')}
       />
       <div className={styles.end}>
-        {played ? (
+        {hidden ? (
+          <Scratch reveal={reveal} focus={focus} />
+        ) : played ? (
           <>
-            <div aria-hidden={hidden} role="status" className={styles.outcome}>
-              {!hidden && (
-                <>
-                  <strong>{mine.prize ? '恭喜中奖' : '谢谢参与'}</strong>
-                  {mine.prize ? <span>{mine.prize} × 1</span> : '下次好运'}
-                </>
-              )}
+            <div role="status" className={styles.outcome}>
+              <strong>{draw.prize ? '恭喜中奖' : '谢谢参与'}</strong>
+              {draw.prize ? <span>{draw.prize} × 1</span> : '下次好运'}
             </div>
-            {hidden ? <Scratch reveal={reveal} focus={focus} /> : roster}
+            {roster}
           </>
         ) : (
           <>

@@ -12,24 +12,24 @@ import ContactDetail from '../contact/contact-detail';
 import DailyPreviewFeed from '../daily/daily-preview-feed';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
 import { PendingTicket } from '../lotteries/ticket-history';
-import { participated } from '../lotteries/ticket-state';
+import { noticeView } from '../lotteries/draw-ui';
 import { profileDialog } from '../profile/profile-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
 import ReviewDialog from '../management/review-dialog';
-import { PrizeNotice, winningKeepsake } from '../profile/ticket-book';
 import WishNotice from '../wishes/wish-notice';
 import { AuthorProfiles } from '../members/author-avatar';
 import { closeNotice } from './inbox';
 import GreetingResponse from './greeting-response';
 
-function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close(): void }) {
-  const { rows, change, seen, reveal, busy, loading, error, code, refresh, contextHolder, draft } =
+function DrawNotice({ id, close }: { id: string; close(): void }) {
+  const { access } = usePreviewAccount();
+  const { rows, change, busy, loading, offline, error, code, refresh, contextHolder, draft } =
     usePreviewTickets({ id });
   const row = rows[0];
-  const sealed = !!row && participated(row) && !seen.has(id);
+  const initial = row && noticeView(row, access.signed);
   const [selected, setView] = useState<TicketView | 'ticket'>();
-  const view = selected ?? (sealed ? 'ticket' : 'detail');
+  const view = selected ?? initial;
   if (!row && (loading || (error && code !== 'NOT_FOUND')))
     return (
       <PaperModal {...profileDialog} open title="抽奖详情" footer={null} onCancel={close}>
@@ -37,20 +37,21 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
           <p role="status">正在读取抽奖详情…</p>
         ) : (
           <p role="alert">
-            {error} {draft.reason && '处理原因已保留，请重试后重新确认。'}{' '}
-            <Button onClick={refresh}>重试</Button>
+            {offline ? '网络已断开，请联网后重试。' : error}{' '}
+            {draft.reason && '处理原因已保留，请重试后重新确认。'}{' '}
+            <Button disabled={offline} onClick={refresh}>
+              重试
+            </Button>
           </p>
         )}
       </PaperModal>
     );
-  if (!row)
+  if (!row || !initial || !view)
     return (
       <PaperModal {...profileDialog} open title="抽奖暂时无法查看" footer={null} onCancel={close}>
         这场抽奖已无法查看。
       </PaperModal>
     );
-  const reward = prize && winningKeepsake(row, seen);
-  if (reward) return <PrizeNotice item={reward} close={close} />;
   return (
     <>
       {contextHolder}
@@ -58,19 +59,19 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
         <PaperModal
           {...profileDialog}
           open
-          title={seen.has(id) ? '我的奖券' : '待揭晓'}
+          title={initial === 'ticket' ? '待揭晓' : '我的奖券'}
           width={648}
           footer={null}
           onCancel={close}
         >
           <div data-pause-page-wheel="" style={{ paddingBlock: '1.25rem' }}>
-            <PendingTicket row={row} seen={seen.get(id)} focus open={setView} reveal={reveal} />
+            <PendingTicket row={row} focus open={setView} />
           </div>
         </PaperModal>
       ) : (
         <LotteryDialog
           row={row}
-          view={sealed ? 'sealed' : view}
+          view={view}
           busy={busy}
           draft={draft}
           refreshing={loading}
@@ -169,10 +170,20 @@ export default function MessageDialog({ notice }: { notice: string }) {
         }}
       />
     );
-  if ((source === 'prize' || source === 'coins' || source === 'lottery') && active.subjectId)
+  if (
+    source === 'lottery' &&
+    active.type === '抽奖' &&
+    isUuid(viewerId) &&
+    active.subjectId &&
+    isUuid(active.subjectId)
+  )
     return (
       <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-        <DrawNotice key={active.id} id={active.subjectId} prize={source === 'prize'} close={close} />
+        <DrawNotice
+          key={viewerId + ':' + active.id + ':' + active.subjectId}
+          id={active.subjectId}
+          close={close}
+        />
       </ConfigProvider>
     );
   if (source === 'activity' && active.subjectId && isUuid(active.subjectId))
