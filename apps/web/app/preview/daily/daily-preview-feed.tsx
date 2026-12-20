@@ -116,7 +116,7 @@ function PostContent({
 
   return (
     <div className={styles.copy}>
-      <AuthorAvatar id={post.authorId} src={post.avatar} />
+      <AuthorAvatar name={post.author} id={post.authorId} src={post.avatar} />
       <PostByline {...post} />
       {text &&
         (detail ? (
@@ -263,7 +263,7 @@ function ReplyItem({
       tabIndex={-1}
       data-reply-id={reply.id}
     >
-      <AuthorAvatar id={reply.authorId} src={reply.avatar} />
+      <AuthorAvatar name={reply.author} id={reply.authorId} src={reply.avatar} />
       <div className={styles.replyCopy}>
         <div className={`${styles.replyMenu} ${controlStyles.menu}`}>
           <PreviewManagementMenu

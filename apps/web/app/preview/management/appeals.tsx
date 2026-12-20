@@ -11,10 +11,9 @@ import ReviewDialog from './review-dialog';
 import s from './management.module.css';
 
 export default function Appeals() {
-  const { access, directory: people } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   const query = useScoreData(access.admin ? 'scores/reviews?scope=admin' : null, readReviews);
   const { selected, open, success, contextHolder } = usePanel<Review>();
-  const applicant = (r: Review) => people.find((p) => p.id === r.member);
   if (!access.admin) return null;
   return (
     <>
@@ -33,7 +32,6 @@ export default function Appeals() {
           {(r) => {
             const { record, appeal } = r;
             const { activity } = record;
-            const person = applicant(r);
             const attendance = 'seat' in record;
             const canDecide = r.canDecide && r.member !== access.accountId;
             const done = appeal.status !== 'PENDING';
@@ -65,7 +63,7 @@ export default function Appeals() {
                   </span>
                   <span className={s.line}>
                     <span className={s.applicant}>
-                      {person && <PreviewImage avatarSize={23} src={person.avatar} alt="" />}
+                      {r.memberAvatar && <PreviewImage avatarSize={23} src={r.memberAvatar} alt="" />}
                       {r.memberName}
                     </span>
                     {attendance ? (

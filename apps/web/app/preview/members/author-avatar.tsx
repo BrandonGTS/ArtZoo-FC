@@ -86,10 +86,10 @@ export function AuthorProfiles({ displayed, children }: { displayed?: string; ch
   );
 }
 
-export default function AuthorAvatar({ id, src }: { id?: string; src?: string }) {
-  const { community } = usePreviewAccount();
+export default function AuthorAvatar({ id, src, name }: { id?: string; src?: string; name: string }) {
+  const { logged, person } = usePreviewAccount();
   const { displayed } = useContext(Profiles)!;
-  const member = community.find((person) => person.id === id);
+  const member = logged && id ? { id, name: id === person.id ? person.name : name } : undefined;
   const image = src && <PreviewImage avatarSize={44} src={src} alt="" />;
   if (!member || member.id === displayed)
     return (

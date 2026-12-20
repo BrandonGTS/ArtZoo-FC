@@ -23,7 +23,7 @@ type Props = {
 };
 
 export default function ReviewDialog({ id, previous, onDecision, close }: Props) {
-  const { reviews, access, directory, inbox } = usePreviewAccount();
+  const { reviews, access, inbox } = usePreviewAccount();
   const [showActivity, show] = useState(false);
   const [retry, edit] = useState<RecordItem>();
   const [intent, confirm] = useState<boolean>();
@@ -48,7 +48,6 @@ export default function ReviewDialog({ id, previous, onDecision, close }: Props)
     );
   }
   const { record, appeal, member, points } = review;
-  const applicant = onDecision ? directory.find((person) => person.id === member) : undefined;
   const { activity } = record;
   const attendance = 'seat' in record;
   const kind = attendance ? '到场申诉' : '处罚申诉';
@@ -166,7 +165,7 @@ export default function ReviewDialog({ id, previous, onDecision, close }: Props)
               <dt>申诉人</dt>
               <dd>
                 <span className={s.applicant}>
-                  {applicant && <PreviewImage avatarSize={23} src={applicant.avatar} alt="" />}
+                  {review.memberAvatar && <PreviewImage avatarSize={23} src={review.memberAvatar} alt="" />}
                   {review.memberName}
                 </span>
               </dd>

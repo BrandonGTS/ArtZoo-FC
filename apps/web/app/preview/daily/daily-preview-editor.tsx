@@ -1,17 +1,17 @@
 'use client';
 
 import { dailyDraft, type DailyPreviewSubmission } from './daily-publish';
-import { errorDetail } from '../client';
+import { errorDetail, useAstra } from '../client';
 import { useOffline, offlineDraft } from '../use-offline';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
-import { CollectionSearch } from '../../../components/collection-controls';
+import { CollectionSearch, ListPagination } from '../../../components/collection-controls';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useLocalPhotos, type LocalPhoto } from '../preview-photos';
-import { mentionOptions } from './daily-session';
+import { mentionOptions, type DailyMember } from './daily-session';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import type { InlineStickerInputRef } from '../../../components/stickers/inline-sticker-input';
 import StickerPicker from '../../../components/stickers/sticker-picker';
@@ -28,12 +28,32 @@ const photoTypes = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.avif,.mpo';
 export type { DailyPreviewSubmission } from './daily-publish';
 
 function MemberPicker({ choose }: { choose: (id: string, label: string) => void }) {
-  const { community, access } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   const [query, setQuery] = useState('');
-  const term = query.trim().toLowerCase();
-  const options = mentionOptions(community).filter(
-    (p) => p.id !== access.accountId && (p.name + ' ' + p.location).toLowerCase().includes(term)
+  const [page, change] = useState(1);
+  const [term, search] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => search(query.trim()), 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  function type(value: string) {
+    setQuery(value);
+    change(1);
+  }
+  const path =
+    'members/candidates?' +
+    new URLSearchParams({
+      picker: '1',
+      expectedViewer: access.accountId,
+      q: term,
+      page: String(page)
+    });
+  const delaying = term !== query.trim();
+  const result = useAstra<{ page: number; totalPages: number; items: Omit<DailyMember, 'active'>[] }>(
+    access.signed && !delaying ? path : null,
+    access.accountId
   );
+  const options = mentionOptions((result.data?.items ?? []).map((item) => ({ ...item, active: true })));
   return (
     <div data-pause-page-wheel="">
       <CollectionSearch
@@ -41,11 +61,14 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
         searchLabel="搜索要提及的成员"
         placeholder="搜索昵称或服务器"
         query={query}
-        onQueryChange={setQuery}
-        onSearch={setQuery}
-        onClear={() => setQuery('')}
+        onQueryChange={type}
+        onSearch={(value) => {
+          type(value);
+          search(value.trim());
+        }}
+        onClear={() => type('')}
       />
-      <ul className={styles.mentionList}>
+      <ul key={path} className={styles.mentionList}>
         {options.map((p) => (
           <li key={p.id}>
             <button type="button" onClick={() => choose(p.id, p.label)}>
@@ -58,7 +81,26 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
           </li>
         ))}
       </ul>
-      {!options.length && <p role="status">没有找到匹配的成员</p>}
+      {result.error ? (
+        <p role="alert">
+          无法读取成员。
+          <button type="button" onClick={result.refresh}>
+            重试
+          </button>
+        </p>
+      ) : result.loading || delaying ? (
+        <p role="status">正在查找成员…</p>
+      ) : (
+        !options.length && <p role="status">没有找到匹配的成员</p>
+      )}
+      {result.data && (
+        <ListPagination
+          label="提及成员分页"
+          page={result.data.page}
+          totalPages={result.data.totalPages}
+          onPageChange={change}
+        />
+      )}
     </div>
   );
 }
@@ -81,7 +123,7 @@ export default function DailyPreviewEditor({
   const published = useRef(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState('');
-  const [mentions, setMentions] = useState<string[]>([]);
+  const [mentions, setMentions] = useState<Record<string, string>>({});
   const media = useLocalPhotos();
   const attachmentFeedbackId = useId();
   const [mentionOpen, setMentionOpen] = useState(false);
@@ -89,7 +131,7 @@ export default function DailyPreviewEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isReply = variant === 'reply';
-  const { access, community } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   const ownerId = access.accountId;
   const [prepare] = useState(() => dailyDraft(ownerId, isReply, undefined, imageKind));
   const [sending, stage] = useState('');
@@ -110,9 +152,7 @@ export default function DailyPreviewEditor({
     const limit = isReply ? 2000 : 5000;
     if (Array.from(content.trim()).length > limit)
       return setError((isReply ? '回复' : '分享') + '最多 ' + limit + ' 字。');
-    const selected = mentionOptions(community)
-      .filter((p) => mentions.includes(p.id) && content.includes('@' + p.label))
-      .map((p) => p.id);
+    const selected = Object.keys(mentions).filter((id) => content.includes('@' + mentions[id]));
     if (selected.length > 20) return setError('一次最多提醒 20 位成员。');
     const controller = new AbortController();
     operation.current = controller;
@@ -311,7 +351,7 @@ export default function DailyPreviewEditor({
         <MemberPicker
           choose={(id, label) => {
             if (editorRef.current?.insertText('@' + label + ' ')) {
-              setMentions((current) => (current.includes(id) ? current : [...current, id]));
+              setMentions((current) => ({ ...current, [id]: label }));
               setMentionOpen(false);
             }
           }}

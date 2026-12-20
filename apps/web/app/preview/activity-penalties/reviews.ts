@@ -15,6 +15,8 @@ export type Review = {
   id: string;
   member: string;
   memberName: string;
+  memberAvatar?: string;
+  earlier?: Appeal;
   canDecide: boolean;
   points: number;
   next: number;

@@ -1,13 +1,11 @@
 'use client';
 
 import { createContext, useContext, useRef, useState, type ReactNode } from 'react';
-import type { Identity } from '@artzoo/domain';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { apiWrite, errorDetail, useAstra } from '../client';
-import { readPages } from '../paged-client';
+import { apiWrite, errorDetail } from '../client';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';
 import type { DirectoryMember } from '../members/directory';
@@ -51,17 +49,8 @@ function useAccount() {
   const management = useManagement(access);
   const reviews = useReviews(logged ? accountId : null, access.admin);
   const contacts = usePreviewContacts(accountId, access.admin);
-  type Candidate = Pick<DirectoryMember, 'id' | 'name' | 'membership' | 'avatar' | 'location'>;
-  const people = useAstra<Candidate[]>(
-    logged ? 'members/candidates' : null,
-    accountId,
-    60000,
-    readPages<Candidate>
-  );
-  const directory = people.data ?? (user ? [person] : []);
   async function refreshPerson() {
     await identity.refresh();
-    people.refresh();
   }
   async function saveProfile(command: string, body: { version?: number }, requestId?: string) {
     const saved = await apiWrite<{ version: number }>(command, body, requestId);
@@ -69,27 +58,9 @@ function useAccount() {
       throw new Error('无法确认保存结果，请刷新后重试。');
     await refreshPerson();
   }
-  const community = directory.map(({ id, name, location, avatar }) => ({
-    id,
-    name,
-    location,
-    avatar,
-    active: true
-  }));
-  const names = Object.fromEntries(directory.map(({ id, name }) => [id, name]));
   const inbox = useInboxState(accountId, logged);
   return {
     management,
-    community,
-    names,
-    directory,
-    directoryState: people,
-    players: directory.map(({ id, name, membership }): Identity => ({
-      id,
-      displayName: name,
-      membership: membership === '正式成员' ? 'MEMBER' : 'FRIEND',
-      active: true
-    })),
     viewerId: accountId,
     accountId,
     contacts,

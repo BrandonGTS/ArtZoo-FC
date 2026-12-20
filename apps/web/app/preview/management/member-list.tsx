@@ -299,7 +299,7 @@ function MemberList({
   query: string;
   search(value: string): void;
 }) {
-  const { access, viewerId, directoryState } = usePreviewAccount();
+  const { access, viewerId } = usePreviewAccount();
   const { items, error, loading, refresh } = useManagedMembers(access);
   const { selected, open, success, contextHolder } = usePanel<string>();
   const members = searchMembers(items, query);
@@ -378,7 +378,6 @@ function MemberList({
               close();
               success('已更新' + current.name + '的成员信息');
               refresh();
-              directoryState.refresh();
             }}
           />
         ))}

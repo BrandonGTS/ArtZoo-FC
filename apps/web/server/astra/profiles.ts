@@ -72,6 +72,53 @@ async function pageOfMembers(tx: Tx, ctx: Context) {
   });
   return { people: rows.map(publicPerson), current, totalPages, total };
 }
+// The picker loads only the requested slice. Duplicate names are counted
+// independently of the search and the page, matching the publish-time check.
+async function mentionPicker(tx: Tx, ctx: Context) {
+  const viewer = signed(ctx).id;
+  if (ctx.query.get('expectedViewer') !== viewer) reject('SESSION_CHANGED', '请为当前账号重新选择。', 409);
+  const requested = integer(Number(ctx.query.get('page') ?? 1), 'page', 1, 1000000);
+  const terms = text(ctx.query.get('q') ?? '', 'q', 80, 0)
+    .split(/[\s·]+/u)
+    .filter(Boolean)
+    .slice(0, 8);
+  const where: Prisma.AccountWhereInput = {
+    disabledAt: null,
+    id: { not: viewer },
+    AND: terms.map((term) => {
+      const filter = { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
+      return { OR: [{ name: filter }, { world: filter }, { region: filter }] };
+    })
+  };
+  const take = 12;
+  const totalPages = Math.ceil((await tx.account.count({ where })) / take);
+  const page = Math.max(1, Math.min(totalPages, requested));
+  const rows = await tx.account.findMany({
+    where,
+    orderBy,
+    take,
+    skip: take * (page - 1),
+    select: { id: true, name: true, region: true, world: true, avatar: true }
+  });
+  const names = await tx.account.groupBy({
+    by: ['name'],
+    where: { disabledAt: null, name: { in: rows.map((item) => item.name) } },
+    _count: { _all: true }
+  });
+  const duplicates = new Set(names.filter((item) => item._count._all > 1).map((item) => item.name));
+  return {
+    page,
+    totalPages,
+    items: rows.map(({ id, name, avatar, region, world }) => ({
+      id,
+      name,
+      avatar,
+      location: [region, world],
+      duplicate: duplicates.has(name)
+    }))
+  };
+}
+
 async function detail(tx: Tx, ctx: Context) {
   const memberId = id(ctx.query.get('id'));
   await lockShared(tx, 'account:' + memberId);
@@ -154,6 +201,7 @@ export const profiles: Registry = {
   'members/candidates': {
     access: 'user',
     async run(tx, ctx) {
+      if (ctx.query.get('picker') === '1') return mentionPicker(tx, ctx);
       const options = page(ctx.query);
       const rows = await tx.account.findMany({
         where: filters(ctx.query),
