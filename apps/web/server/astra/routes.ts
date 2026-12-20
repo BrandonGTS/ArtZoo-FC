@@ -1,3 +1,6 @@
+import { albumFeatures } from './albums/featured';
+import { albumWrites } from './albums/service';
+import { albumReads } from './albums/read';
 import { wishWrites } from './wishes/service';
 import { wishReads } from './wishes/read';
 import { dailyReads } from './daily/read';
@@ -16,6 +19,9 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...albumFeatures,
+  ...albumWrites,
+  ...albumReads,
   ...wishWrites,
   ...wishReads,
   ...dailyReads,
