@@ -108,3 +108,25 @@ export async function discard(tx: Tx, mediaId: string, ownerId: string) {
   await releaseIfUnused(tx, mediaId, 0);
   return { discarded: true };
 }
+
+/** The caller holds the parent content lock. Remove all its references in
+ * bounded batches without touching another parent that still uses the asset. */
+export async function detachImages(tx: Tx, subject: string, targetIds: readonly string[], keep = week) {
+  for (let i = 0; i < targetIds.length; i += 400) {
+    const targetId = { in: targetIds.slice(i, i + 400) };
+    const where = { subject, targetId };
+    const used = await tx.mediaUse.findMany({ where, select: { mediaId: true } });
+    const ids = [...new Set(used.map((r) => r.mediaId))];
+    if (!ids.length) continue;
+    await lockAll(
+      tx,
+      ids.map((key) => 'media:' + key)
+    );
+    await tx.mediaUse.deleteMany({ where });
+    const releasedAt = new Date();
+    await tx.mediaAsset.updateMany({
+      where: { id: { in: ids }, stage: 'READY', refs: { none: {} } },
+      data: { releasedAt, expiresAt: new Date(releasedAt.getTime() + keep) }
+    });
+  }
+}
