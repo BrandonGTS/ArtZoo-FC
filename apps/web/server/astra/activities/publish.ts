@@ -14,10 +14,10 @@ import {
   id,
   missing,
   reject,
-  signed,
   type Context,
   type Registry
 } from '../contract';
+import { claimWish, bindWish } from '../wishes/activity';
 import { setImages } from '../media/references';
 import { chargeIn } from '../service';
 import { parseDraft, schedule, type Plan } from './draft';
@@ -85,11 +85,20 @@ export async function insertActivity(
 async function create(tx: Tx, ctx: Context) {
   const plan = parseDraft(ctx.body.draft);
   const { startsAt, registrationClosesAt } = schedule(plan);
-  const now = await calendar(tx, ctx, true);
-  const creatorId = signed(ctx).id;
+  if (ctx.body.id !== undefined || ctx.body.activityId !== undefined || ctx.body.seriesId !== undefined)
+    reject('VALIDATION_ERROR', '请发布新的活动。');
+  let now = await calendar(tx, ctx, true);
+  const creatorId = checkRequester(ctx).id;
+  const wishId = await claimWish(tx, ctx);
+  if (wishId) now = await calendar(tx, ctx, true);
   if (startsAt <= now || registrationClosesAt <= now)
     reject('VALIDATION_ERROR', '开始和报名截止时间都应晚于当前时间。', 400, 'startsAt');
   await chargeIn(tx, [{ key: 'activity-create:' + creatorId, limit: 30, seconds: 3600 }]);
+  const saved = await publishPeriods(tx, creatorId, plan, startsAt, now);
+  return wishId ? { ...saved, ...(await bindWish(tx, ctx, wishId, saved.id)) } : saved;
+}
+
+async function publishPeriods(tx: Tx, creatorId: string, plan: Plan, startsAt: Date, now: Date) {
   if (!plan.periods) return receipt(await insertActivity(tx, creatorId, plan, startsAt, now));
   const series = await tx.activitySeries.create({ data: { total: plan.periods.length, createdAt: now } });
   const periods: Activity[] = [];

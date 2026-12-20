@@ -1,5 +1,6 @@
 import { activeCount, enrolled, type Tx } from '@artzoo/db/astra';
 import { id, missing, type Context, type Registry } from '../contract';
+import { originWish } from '../wishes/activity';
 import { latest, ownRecord, participantFields, occupant } from './personal';
 import { calendar } from './gate';
 import { describe } from './projection';
@@ -54,6 +55,7 @@ async function detail(tx: Tx, ctx: Context) {
       })
     : undefined;
   const activity = {
+    wish: await originWish(tx, row),
     ...describe(row, ctx.actor, row._count.registrations),
     ...(ctx.actor ? ownRecord(personal ?? undefined) : {})
   };

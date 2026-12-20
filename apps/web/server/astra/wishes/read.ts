@@ -22,6 +22,7 @@ function fields(actor: Actor | null) {
     body: true,
     coverUrl: true,
     author: { select: author },
+    link: { select: { detachedAt: true, activity: { select: { id: true, title: true, canceledAt: true } } } },
     _count: { select: { interests: { where: active } } },
     ...(actor ? { interests: { where: { accountId: actor.id }, select: { accountId: true } } } : {})
   } as const;
@@ -40,6 +41,15 @@ function card(row: Row, actor: Actor | null, detail = false) {
     surface: surfaces[Number.parseInt(row.id.slice(0, 2), 16) % 4],
     size: len > 82 ? 'l' : len > 42 ? 'm' : 's',
     ...(row.coverUrl ? { coverUrl: imageUrl(imageId(row.coverUrl), detail ? 'preview' : 'thumbnail') } : {}),
+    ...(row.link && !row.link.detachedAt
+      ? {
+          activity: {
+            id: row.link.activity.id,
+            title: row.link.activity.title,
+            canceled: !!row.link.activity.canceledAt
+          }
+        }
+      : {}),
     count: row._count.interests,
     interested: !!actor && !!row.interests?.length,
     ...(detail ? { body: row.body } : {})

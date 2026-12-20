@@ -14,7 +14,8 @@ import {
 } from '../contract';
 import { contribution, mentioned, removal, replyBranch } from '../content';
 import { imageUrl, imageId, setImages, detachImages } from '../media/references';
-import { notify, notifyAll } from '../messages/deliver';
+import { linkedNotice } from './activity';
+import { notifyAll, type EventNotice } from '../messages/deliver';
 
 const categories = ['坐骑收集', '高难挑战', '生产采集', '探索冒险', '成就收集', '其他心愿'] as const;
 const ownership = { authorId: true, version: true } as const;
@@ -70,15 +71,20 @@ async function interest(tx: Tx, ctx: Context) {
   const key = { wishId, accountId };
   if (interested) {
     await tx.wishInterest.createMany({ data: [{ ...key, createdAt: ctx.now }], skipDuplicates: true });
-    await notify(tx, {
-      recipientId: wish.authorId,
-      actorId: accountId,
-      eventKey: 'wish-interest:' + accountId + ':' + wishId,
-      type: '心愿',
-      source: 'wish-interest',
-      subjectId: wishId,
-      createdAt: ctx.now
-    });
+    const events: EventNotice[] = [
+      {
+        recipientId: wish.authorId,
+        actorId: accountId,
+        eventKey: 'wish-interest:' + accountId + ':' + wishId,
+        type: '心愿',
+        source: 'wish-interest',
+        subjectId: wishId,
+        createdAt: ctx.now
+      }
+    ];
+    const link = await tx.wishActivity.findUnique({ where: { wishId }, select: { detachedAt: true } });
+    if (link && !link.detachedAt) events.push(linkedNotice(wishId, wish.authorId, accountId, ctx.now));
+    await notifyAll(tx, events);
   } else await tx.wishInterest.deleteMany({ where: key });
   const count = await tx.wishInterest.count({ where: { wishId, account: { disabledAt: null } } });
   return { id: wishId, interested, count };
@@ -140,6 +146,12 @@ async function remove(tx: Tx, ctx: Context) {
   if (!replyId) {
     await lock(tx, 'wish-board');
     await tx.wish.update({ where: { id: wishId }, data: marker });
+    if (wish.authorId === actor.id) {
+      await tx.wishActivity.updateMany({
+        where: { wishId, detachedAt: null },
+        data: { detachedAt: ctx.now }
+      });
+    }
     await detachImages(tx, 'wish', [wishId]);
   }
   const live = await tx.wishReply.findMany({
