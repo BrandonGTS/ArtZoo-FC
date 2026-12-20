@@ -72,7 +72,9 @@ export default function AlbumEditor({
   const fields = albumFields(draft, choice, album);
   const tooLong = albumNameTooLong(fields.name, choice, album);
   const lost = !!choice && (!enabled || expired);
-  const blocked = offline || conflict || tooLong || lost || !fields.name;
+  const descriptionLength = Array.from(draft.description.trim()).length;
+  const overLimit = descriptionLength > 2000;
+  const blocked = offline || conflict || tooLong || overLimit || lost || !fields.name;
 
   function selectActivity(item?: LinkableActivity) {
     const automatic = !draft.name.trim() || (choice && draft.name === automaticName(choice));
@@ -223,17 +225,23 @@ export default function AlbumEditor({
       <section>
         <label htmlFor="album-description">
           <strong>相册说明</strong>
-          <span>{draft.description.length} / 2000</span>
+          <span>{descriptionLength} / 2000</span>
         </label>
         <Input.TextArea
           id="album-description"
           autoComplete="off"
           rows={3}
-          maxLength={2000}
+          aria-invalid={overLimit || undefined}
+          aria-describedby={overLimit ? 'album-description-error' : undefined}
           value={draft.description}
           onChange={(e) => patch({ description: e.target.value })}
           placeholder="写一段说明（选填）"
         />
+        {overLimit && (
+          <p id="album-description-error" role="alert">
+            相册说明不能超过 2000 字。
+          </p>
+        )}
       </section>
       <section>
         <strong>可见范围</strong>

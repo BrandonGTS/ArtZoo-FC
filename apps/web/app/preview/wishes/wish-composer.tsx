@@ -63,13 +63,16 @@ export default function WishComposer({
             const form = event.currentTarget;
             const data = new FormData(form);
             const get = (name: string) => String(data.get(name) ?? '').trim();
-            for (const name of ['title', 'time', 'body'])
-              if (!get(name)) {
-                const field = form.elements.namedItem(name) as HTMLInputElement;
-                field.setCustomValidity('请填写这项内容');
+            // Native maxlength counts UTF-16 units and can cut off a valid final character.
+            for (const [name, limit] of Object.entries({ title: 100, time: 120, body: 1000 })) {
+              const value = get(name);
+              if (!value || Array.from(value).length > limit) {
+                const field = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+                field.setCustomValidity(value ? '请填写不超过 ' + limit + ' 个字符。' : '请填写这项内容');
                 field.reportValidity();
                 return;
               }
+            }
             if (reading || offline || submitting.current) return;
             setSendError('');
             submitting.current = true;
@@ -146,7 +149,6 @@ export default function WishComposer({
                 name="title"
                 defaultValue={initial?.title}
                 required
-                maxLength={100}
                 placeholder="例如 周末一起挖宝"
               />
             </div>
@@ -166,20 +168,12 @@ export default function WishComposer({
                 name="time"
                 defaultValue={initial?.time}
                 required
-                maxLength={120}
                 placeholder="比如周六晚饭后"
               />
             </div>
             <div className="wb-compose-field wb-compose-wide">
               <label htmlFor={id + 'body'}>心愿说明</label>
-              <Input.TextArea
-                id={id + 'body'}
-                name="body"
-                defaultValue={initial?.body}
-                rows={3}
-                required
-                maxLength={1000}
-              />
+              <Input.TextArea id={id + 'body'} name="body" defaultValue={initial?.body} rows={3} required />
             </div>
           </div>
           <div className="wb-compose-aside">
