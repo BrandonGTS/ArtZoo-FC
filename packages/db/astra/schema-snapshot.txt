@@ -12,6 +12,98 @@
 
 ## 函数
 
+### astra_account_origin()
+CREATE OR REPLACE FUNCTION public.astra_account_origin()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  INSERT INTO "AccountOrigin" ("accountId","createdAt","membership","disabled")
+    VALUES (NEW."id",NEW."createdAt",NEW."membership",NEW."disabledAt" IS NOT NULL);
+  RETURN NEW;
+END;
+$function$
+
+### astra_check_draw()
+CREATE OR REPLACE FUNCTION public.astra_check_draw()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE summary "LotteryDraw"%ROWTYPE;
+        units int;
+BEGIN
+  SELECT * INTO summary FROM "LotteryDraw" WHERE "lotteryId"=NEW."id";
+  SELECT sum("quantity") INTO units FROM "LotteryPrize" WHERE "lotteryId"=NEW."id";
+  IF summary."lotteryId" IS NULL OR summary."drawnAt"<>NEW."drawAt" OR units IS NULL
+     OR summary."awarded"<>least(summary."participants",units)
+     OR summary."unassigned"<>units-summary."awarded"
+     OR summary."participants"<>(SELECT count(*) FROM "LotteryTicket" WHERE "lotteryId"=NEW."id")
+     OR summary."participants"<>(SELECT count(*) FROM "LotteryDelivery" WHERE "lotteryId"=NEW."id")
+     OR summary."awarded"<>(SELECT count("prizeId") FROM "LotteryTicket" WHERE "lotteryId"=NEW."id")
+     OR EXISTS (
+       SELECT 1 FROM "LotteryTicket" t LEFT JOIN "LotteryPrize" p ON t."prizeId"=p."id"
+       WHERE t."lotteryId"=NEW."id" AND (
+         t."number">summary."participants" OR t."joinedAt">=NEW."drawAt"
+         OR (NEW."audience"='MEMBER' AND t."membership"<>'MEMBER')
+         OR (NEW."mode"='MANUAL' AND t."count" IS NOT NULL)
+         OR (NEW."mode"='AUTO' AND (t."count" IS NULL OR t."count"<NEW."minDays"))
+         OR (t."prizeId" IS NOT NULL AND (p."lotteryId"<>NEW."id" OR t."unit">p."quantity"))
+       )
+     ) THEN RAISE EXCEPTION 'The sealed draw is inconsistent' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+
+### astra_count_eligibility()
+CREATE OR REPLACE FUNCTION public.astra_count_eligibility()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF TG_OP='INSERT' THEN
+    NEW."eligibilityUpdates" := 0;
+  ELSE
+    NEW."eligibilityUpdates" := OLD."eligibilityUpdates" +
+     (OLD."membership" <> NEW."membership" OR (OLD."disabledAt" IS NULL) <> (NEW."disabledAt" IS NULL))::int;
+  END IF;
+  RETURN NEW;
+END;
+$function$
+
+### astra_draw_committed()
+CREATE OR REPLACE FUNCTION public.astra_draw_committed()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "Lottery" WHERE "id"=NEW."lotteryId" AND "state"='DRAWN') THEN
+    RAISE EXCEPTION 'Drawing was not sealed' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+
+### astra_draw_open()
+CREATE OR REPLACE FUNCTION public.astra_draw_open()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE parent uuid;
+BEGIN
+  IF TG_OP='DELETE' THEN parent:=OLD."lotteryId"; ELSE parent:=NEW."lotteryId"; END IF;
+  IF TG_OP='UPDATE' AND OLD."lotteryId"<>parent THEN
+    RAISE EXCEPTION 'Cannot move lottery records' USING ERRCODE='23514';
+  END IF;
+  PERFORM 1 FROM "Lottery" WHERE "id"=parent AND "state"='OPEN' AND "removedAt" IS NULL FOR UPDATE;
+  IF NOT FOUND OR (TG_TABLE_NAME='LotteryPrize' AND EXISTS (SELECT 1 FROM "LotterySeal" WHERE "lotteryId"=parent)) THEN
+    RAISE EXCEPTION 'The lottery record is closed' USING ERRCODE='23514';
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$function$
+
 ### astra_history_immutable()
 CREATE OR REPLACE FUNCTION public.astra_history_immutable()
  RETURNS trigger
@@ -36,6 +128,22 @@ BEGIN
     RETURN NEW;
   END IF;
   RAISE EXCEPTION 'Published lottery is immutable' USING ERRCODE = '23514';
+END;
+$function$
+
+### astra_seal_prizes()
+CREATE OR REPLACE FUNCTION public.astra_seal_prizes()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+DECLARE units int;
+BEGIN
+  SELECT sum("quantity") INTO units FROM "LotteryPrize" WHERE "lotteryId"=NEW."id";
+  IF units IS NULL OR units > 1000 OR NEW."state" <> 'OPEN' THEN
+    RAISE EXCEPTION 'Invalid published prize list' USING ERRCODE='23514';
+  END IF;
+  INSERT INTO "LotterySeal" ("lotteryId") VALUES (NEW."id");
+  RETURN NEW;
 END;
 $function$
 
@@ -77,12 +185,24 @@ $function$
   列 "updatedAt" timestamp(3) with time zone NOT NULL
   列 "coverX" integer NOT NULL DEFAULT 50
   列 "coverY" integer NOT NULL DEFAULT 50
+  列 "eligibilityUpdates" integer NOT NULL DEFAULT 0
   约束 "Account_cover_position" CHECK ("coverX" >= 0 AND "coverX" <= 100 AND "coverY" >= 0 AND "coverY" <= 100)
   约束 "Account_pkey" PRIMARY KEY (id)
   约束 "Account_versions" CHECK (version > 0 AND "authVersion" > 0)
   索引 CREATE INDEX "Account_disabledAt_createdAt_id_idx" ON public."Account" USING btree ("disabledAt", "createdAt", id)
   索引 CREATE UNIQUE INDEX "Account_phoneHash_key" ON public."Account" USING btree ("phoneHash")
   索引 CREATE UNIQUE INDEX "Account_world_name_key" ON public."Account" USING btree (world, name)
+  触发器 CREATE TRIGGER "Account_eligibility" BEFORE INSERT OR UPDATE ON "Account" FOR EACH ROW EXECUTE FUNCTION astra_count_eligibility()
+  触发器 CREATE TRIGGER "Account_origin" AFTER INSERT ON "Account" FOR EACH ROW EXECUTE FUNCTION astra_account_origin()
+
+### "AccountOrigin"
+  列 "accountId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL
+  列 "membership" "Membership" NOT NULL
+  列 "disabled" boolean NOT NULL
+  约束 "AccountOrigin_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "AccountOrigin_pkey" PRIMARY KEY ("accountId")
+  触发器 CREATE TRIGGER "AccountOrigin_append" BEFORE DELETE OR UPDATE ON "AccountOrigin" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
 
 ### "AccountTransition"
   列 "id" uuid NOT NULL
@@ -467,10 +587,39 @@ $function$
   约束 "Lottery_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Lottery_pkey" PRIMARY KEY (id)
   约束 "Lottery_rules" CHECK (revision > 0 AND length(TRIM(BOTH FROM title)) > 0 AND "drawAt" > "createdAt" AND (audience::text = ANY (ARRAY['MEMBER'::character varying, 'MEMBER_FRIEND'::character varying]::text[])) AND (kind::text = 'ORDINARY'::text AND mode::text = 'MANUAL'::text AND month IS NULL AND "minDays" IS NULL OR kind::text = 'MONTHLY'::text AND mode::text = 'AUTO'::text AND month IS NOT NULL AND month ~ '^[0-9]{4}-(0[1-9]|1[012])$'::text AND "minDays" IS NOT NULL AND "minDays" >= 1 AND "minDays" <= 31) AND ((state::text = ANY (ARRAY['OPEN'::character varying, 'DRAWN'::character varying]::text[])) AND "canceledAt" IS NULL OR state::text = 'CANCELLED'::text AND "canceledAt" IS NOT NULL AND "canceledAt" < "drawAt"))
+  约束 "Lottery_seal" TRIGGER DEFERRABLE INITIALLY DEFERRED
   索引 CREATE UNIQUE INDEX "Lottery_creatorId_publicationId_key" ON public."Lottery" USING btree ("creatorId", "publicationId")
   索引 CREATE INDEX "Lottery_month_drawAt_idx" ON public."Lottery" USING btree (month, "drawAt")
+  索引 CREATE INDEX "Lottery_publicationId_idx" ON public."Lottery" USING btree ("publicationId")
   索引 CREATE INDEX "Lottery_removedAt_state_drawAt_id_idx" ON public."Lottery" USING btree ("removedAt", state, "drawAt", id)
   触发器 CREATE TRIGGER "Lottery_published" BEFORE DELETE OR UPDATE ON "Lottery" FOR EACH ROW EXECUTE FUNCTION astra_lottery_guard()
+  触发器 CREATE CONSTRAINT TRIGGER "Lottery_seal" AFTER INSERT ON "Lottery" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION astra_seal_prizes()
+  触发器 CREATE TRIGGER "Lottery_totals" BEFORE UPDATE ON "Lottery" FOR EACH ROW WHEN (new.state::text = 'DRAWN'::text AND old.state::text = 'OPEN'::text) EXECUTE FUNCTION astra_check_draw()
+
+### "LotteryDelivery"
+  列 "lotteryId" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "sentAt" timestamp(3) with time zone
+  列 "skippedAt" timestamp(3) with time zone
+  约束 "LotteryDelivery_lotteryId_accountId_fkey" FOREIGN KEY ("lotteryId", "accountId") REFERENCES "LotteryTicket"("lotteryId", "accountId") ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryDelivery_once" CHECK ("sentAt" IS NULL OR "skippedAt" IS NULL)
+  约束 "LotteryDelivery_pkey" PRIMARY KEY ("lotteryId", "accountId")
+  索引 CREATE INDEX "LotteryDelivery_sentAt_skippedAt_lotteryId_idx" ON public."LotteryDelivery" USING btree ("sentAt", "skippedAt", "lotteryId")
+
+### "LotteryDraw"
+  列 "lotteryId" uuid NOT NULL
+  列 "drawnAt" timestamp(3) with time zone NOT NULL
+  列 "processedAt" timestamp(3) with time zone NOT NULL
+  列 "participants" integer NOT NULL
+  列 "awarded" integer NOT NULL
+  列 "unassigned" integer NOT NULL
+  约束 "LotteryDraw_committed" TRIGGER DEFERRABLE INITIALLY DEFERRED
+  约束 "LotteryDraw_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "Lottery"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryDraw_numbers" CHECK ("processedAt" > "drawnAt" AND participants >= awarded AND awarded >= 0 AND unassigned >= 0)
+  约束 "LotteryDraw_pkey" PRIMARY KEY ("lotteryId")
+  触发器 CREATE TRIGGER "LotteryDraw_append" BEFORE DELETE OR UPDATE ON "LotteryDraw" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+  触发器 CREATE CONSTRAINT TRIGGER "LotteryDraw_committed" AFTER INSERT ON "LotteryDraw" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION astra_draw_committed()
+  触发器 CREATE TRIGGER "LotteryDraw_open" BEFORE INSERT ON "LotteryDraw" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
 
 ### "LotteryEntry"
   列 "lotteryId" uuid NOT NULL
@@ -483,6 +632,7 @@ $function$
   约束 "LotteryEntry_pkey" PRIMARY KEY ("lotteryId", "accountId")
   约束 "LotteryEntry_state" CHECK (version > 0 AND ("leftAt" IS NULL OR "leftAt" >= "joinedAt"))
   索引 CREATE INDEX "LotteryEntry_accountId_lotteryId_idx" ON public."LotteryEntry" USING btree ("accountId", "lotteryId")
+  触发器 CREATE TRIGGER "LotteryEntry_open" BEFORE INSERT OR DELETE OR UPDATE ON "LotteryEntry" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
 
 ### "LotteryPrize"
   列 "id" uuid NOT NULL
@@ -496,6 +646,35 @@ $function$
   约束 "LotteryPrize_pkey" PRIMARY KEY (id)
   索引 CREATE UNIQUE INDEX "LotteryPrize_lotteryId_position_key" ON public."LotteryPrize" USING btree ("lotteryId", "position")
   触发器 CREATE TRIGGER "LotteryPrize_append" BEFORE DELETE OR UPDATE ON "LotteryPrize" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+  触发器 CREATE TRIGGER "LotteryPrize_open" BEFORE INSERT ON "LotteryPrize" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
+
+### "LotterySeal"
+  列 "lotteryId" uuid NOT NULL
+  约束 "LotterySeal_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "Lottery"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotterySeal_pkey" PRIMARY KEY ("lotteryId")
+  触发器 CREATE TRIGGER "LotterySeal_append" BEFORE DELETE OR UPDATE ON "LotterySeal" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+
+### "LotteryTicket"
+  列 "id" uuid NOT NULL
+  列 "lotteryId" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "membership" "Membership" NOT NULL
+  列 "joinedAt" timestamp(3) with time zone NOT NULL
+  列 "count" integer
+  列 "number" integer NOT NULL
+  列 "prizeId" uuid
+  列 "unit" integer
+  约束 "LotteryTicket_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryTicket_fields" CHECK (number > 0 AND (count IS NULL OR count >= 1 AND count <= 31) AND ("prizeId" IS NULL AND unit IS NULL OR "prizeId" IS NOT NULL AND unit IS NOT NULL AND unit > 0))
+  约束 "LotteryTicket_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "LotteryDraw"("lotteryId") ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryTicket_pkey" PRIMARY KEY (id)
+  约束 "LotteryTicket_prizeId_fkey" FOREIGN KEY ("prizeId") REFERENCES "LotteryPrize"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "LotteryTicket_accountId_lotteryId_idx" ON public."LotteryTicket" USING btree ("accountId", "lotteryId")
+  索引 CREATE UNIQUE INDEX "LotteryTicket_lotteryId_accountId_key" ON public."LotteryTicket" USING btree ("lotteryId", "accountId")
+  索引 CREATE UNIQUE INDEX "LotteryTicket_lotteryId_number_key" ON public."LotteryTicket" USING btree ("lotteryId", number)
+  索引 CREATE UNIQUE INDEX "LotteryTicket_prizeId_unit_key" ON public."LotteryTicket" USING btree ("prizeId", unit)
+  触发器 CREATE TRIGGER "LotteryTicket_append" BEFORE DELETE OR UPDATE ON "LotteryTicket" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+  触发器 CREATE TRIGGER "LotteryTicket_open" BEFORE INSERT ON "LotteryTicket" FOR EACH ROW EXECUTE FUNCTION astra_draw_open()
 
 ### "MediaAsset"
   列 "id" uuid NOT NULL

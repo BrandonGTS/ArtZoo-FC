@@ -52,61 +52,65 @@ enum AdminRole {
 
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
+/// Account_origin captures creation. Account_eligibility counts every actual eligibility change.
 model Account {
-  checkins          Checkin[]
-  lotteries         Lottery[]
-  lotteryEntries    LotteryEntry[]
-  transitions       AccountTransition[]
-  coverX            Int                 @default(50)
-  coverY            Int                 @default(50)
-  id                String              @id @default(uuid()) @db.Uuid
-  phoneHash         String              @unique @db.Char(64)
-  phoneCipher       String
-  phoneTail         String              @db.Char(4)
-  passwordHash      String
-  authVersion       Int                 @default(1)
-  role              AdminRole           @default(NONE)
-  membership        Membership
-  name              String              @db.VarChar(30)
-  region            String
-  world             String
-  avatar            String              @default("/artzoo/icons/user-round.svg")
-  cover             String              @default("/artzoo/preview/profile/bay.webp")
-  bio               String              @default("")
-  jobs              String[]            @default([])
-  version           Int                 @default(1)
-  disabledAt        DateTime?           @db.Timestamptz(3)
-  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
-  sessions          Session[]
-  audits            Audit[]
-  invitations       Invitation[]
-  registration      InvitationUse?
-  images            MediaAsset[]
-  inbox             Notification[]
-  readBatches       ReadBatch[]
-  greetingsSent     Greeting[]          @relation("greetingSender")
-  greetingsReceived Greeting[]          @relation("greetingRecipient")
-  announcements     Announcement[]
-  handledContacts   Contact[]
-  dailyPosts        DailyPost[]
-  dailyReplies      DailyReply[]
-  postLikes         DailyPostLike[]
-  replyLikes        DailyReplyLike[]
-  wishes            Wish[]
-  wishReplies       WishReply[]
-  interests         WishInterest[]
-  albums            Album[]
-  albumPhotos       AlbumPhoto[]
-  activities        Activity[]
-  registrations     Registration[]
-  activityTemplates ActivityTemplate[]
-  marks             Attendance[]
-  scoreEvents       ScoreEvent[]
-  standing          Standing?
-  scoreChanges      ScoreChange[]
-  appeals           Appeal[]            @relation("applicant")
-  decisions         Appeal[]            @relation("adjudicator")
+  eligibilityUpdates Int                 @default(0)
+  origin             AccountOrigin?
+  tickets            LotteryTicket[]
+  checkins           Checkin[]
+  lotteries          Lottery[]
+  lotteryEntries     LotteryEntry[]
+  transitions        AccountTransition[]
+  coverX             Int                 @default(50)
+  coverY             Int                 @default(50)
+  id                 String              @id @default(uuid()) @db.Uuid
+  phoneHash          String              @unique @db.Char(64)
+  phoneCipher        String
+  phoneTail          String              @db.Char(4)
+  passwordHash       String
+  authVersion        Int                 @default(1)
+  role               AdminRole           @default(NONE)
+  membership         Membership
+  name               String              @db.VarChar(30)
+  region             String
+  world              String
+  avatar             String              @default("/artzoo/icons/user-round.svg")
+  cover              String              @default("/artzoo/preview/profile/bay.webp")
+  bio                String              @default("")
+  jobs               String[]            @default([])
+  version            Int                 @default(1)
+  disabledAt         DateTime?           @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+  sessions           Session[]
+  audits             Audit[]
+  invitations        Invitation[]
+  registration       InvitationUse?
+  images             MediaAsset[]
+  inbox              Notification[]
+  readBatches        ReadBatch[]
+  greetingsSent      Greeting[]          @relation("greetingSender")
+  greetingsReceived  Greeting[]          @relation("greetingRecipient")
+  announcements      Announcement[]
+  handledContacts    Contact[]
+  dailyPosts         DailyPost[]
+  dailyReplies       DailyReply[]
+  postLikes          DailyPostLike[]
+  replyLikes         DailyReplyLike[]
+  wishes             Wish[]
+  wishReplies        WishReply[]
+  interests          WishInterest[]
+  albums             Album[]
+  albumPhotos        AlbumPhoto[]
+  activities         Activity[]
+  registrations      Registration[]
+  activityTemplates  ActivityTemplate[]
+  marks              Attendance[]
+  scoreEvents        ScoreEvent[]
+  standing           Standing?
+  scoreChanges       ScoreChange[]
+  appeals            Appeal[]            @relation("applicant")
+  decisions          Appeal[]            @relation("adjudicator")
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -806,7 +810,10 @@ model Checkin {
 
 /// Lottery_rules protects the mode, audience, publication time and status.
 /// Lottery_published allows only a single cancellation or draw and a separate moderation mark.
+/// Lottery_seal seals prize positions upon publication. Lottery_totals checks every ticket and award.
 model Lottery {
+  seal          LotterySeal?
+  draw          LotteryDraw?
   id            String         @id @default(uuid()) @db.Uuid
   creatorId     String         @db.Uuid
   creator       Account        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
@@ -829,18 +836,21 @@ model Lottery {
   entries       LotteryEntry[]
 
   @@unique([creatorId, publicationId])
+  @@index([publicationId])
   @@index([removedAt, state, drawAt, id])
   @@index([month, drawAt])
 }
 
 /// LotteryPrize_fields keeps the printed position, name and number of units valid.
 /// LotteryPrize_append protects the published prize definition from changes and deletion.
+/// LotteryPrize_open rejects new prizes on an already published lottery.
 model LotteryPrize {
-  id        String  @id @default(uuid()) @db.Uuid
-  lotteryId String  @db.Uuid
-  lottery   Lottery @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  tickets   LotteryTicket[]
+  id        String          @id @default(uuid()) @db.Uuid
+  lotteryId String          @db.Uuid
+  lottery   Lottery         @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
   position  Int
-  name      String  @db.VarChar(80)
+  name      String          @db.VarChar(80)
   quantity  Int
   imageUrl  String?
 
@@ -848,6 +858,7 @@ model LotteryPrize {
 }
 
 /// LotteryEntry_state pairs each withdrawal with the latest entry.
+/// LotteryEntry_open forbids changing the sign-up list after closure.
 model LotteryEntry {
   lotteryId String    @db.Uuid
   lottery   Lottery   @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
@@ -859,4 +870,67 @@ model LotteryEntry {
 
   @@id([lotteryId, accountId])
   @@index([accountId, lotteryId])
+}
+
+/// AccountOrigin_append makes the account's initial eligibility an immutable starting point.
+model AccountOrigin {
+  accountId  String     @id @db.Uuid
+  account    Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt  DateTime   @db.Timestamptz(3)
+  membership Membership
+  disabled   Boolean
+}
+
+/// LotterySeal_append prevents reopening a published prize list.
+model LotterySeal {
+  lotteryId String  @id @db.Uuid
+  lottery   Lottery @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+}
+
+/// LotteryDraw_numbers ties the totals to the number of eligible participants.
+/// LotteryDraw_open, LotteryDraw_committed and LotteryDraw_append bind the result to a single draw.
+model LotteryDraw {
+  lotteryId    String          @id @db.Uuid
+  lottery      Lottery         @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  drawnAt      DateTime        @db.Timestamptz(3)
+  processedAt  DateTime        @db.Timestamptz(3)
+  participants Int
+  awarded      Int
+  unassigned   Int
+  tickets      LotteryTicket[]
+}
+
+/// LotteryTicket_fields requires distinct, numbered prize units and valid check-in counts.
+/// LotteryTicket_open and LotteryTicket_append freeze the eligible roster when the draw is sealed.
+model LotteryTicket {
+  id         String           @id @default(uuid()) @db.Uuid
+  lotteryId  String           @db.Uuid
+  draw       LotteryDraw      @relation(fields: [lotteryId], references: [lotteryId], onDelete: Restrict)
+  accountId  String           @db.Uuid
+  account    Account          @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  membership Membership
+  joinedAt   DateTime         @db.Timestamptz(3)
+  count      Int?
+  number     Int
+  prizeId    String?          @db.Uuid
+  prize      LotteryPrize?    @relation(fields: [prizeId], references: [id], onDelete: Restrict)
+  unit       Int?
+  delivery   LotteryDelivery?
+
+  @@unique([lotteryId, accountId])
+  @@unique([lotteryId, number])
+  @@unique([prizeId, unit])
+  @@index([accountId, lotteryId])
+}
+
+/// LotteryDelivery_once records one outcome per recipient after the result commits.
+model LotteryDelivery {
+  lotteryId String        @db.Uuid
+  accountId String        @db.Uuid
+  ticket    LotteryTicket @relation(fields: [lotteryId, accountId], references: [lotteryId, accountId], onDelete: Restrict)
+  sentAt    DateTime?     @db.Timestamptz(3)
+  skippedAt DateTime?     @db.Timestamptz(3)
+
+  @@id([lotteryId, accountId])
+  @@index([sentAt, skippedAt, lotteryId])
 }
