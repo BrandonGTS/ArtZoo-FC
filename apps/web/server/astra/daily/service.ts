@@ -38,6 +38,7 @@ async function publish(tx: Tx, ctx: Context) {
   if (postId) {
     await tx.dailyReply.create({ data: { ...data, postId, parentId, depth: parent ? parent.depth + 1 : 0 } });
   } else {
+    await lock(tx, 'daily-feed');
     await tx.dailyPost.create({ data: { ...data, searchText: stickerLabelText(body) } });
   }
   if (images.length) {
@@ -114,6 +115,7 @@ async function remove(tx: Tx, ctx: Context) {
   const targetId = replyId ?? postId;
   const marker = { deletedAt: ctx.now, version: { increment: 1 } };
   if (!replyId) {
+    await lock(tx, 'daily-feed');
     await tx.dailyPost.update({ where: { id: postId }, data: marker });
     await detachImages(tx, 'daily', [postId]);
   }

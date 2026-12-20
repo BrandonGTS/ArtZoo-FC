@@ -1,3 +1,4 @@
+import { dailyPreview } from '../daily/preview';
 import { contactPreview } from '../management/contacts';
 import { greetingPreview } from '../greetings';
 import type { Prisma, Tx } from '@artzoo/db/astra';
@@ -29,6 +30,9 @@ type Content = {
   canRespond?: boolean;
   target?: string;
   processed?: boolean;
+  replyId?: string;
+  summary?: string;
+  picture?: string;
   answer?: string;
 };
 type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content | null>;
@@ -36,6 +40,9 @@ type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content |
 // Each resolver must re-read its source and check current access before returning
 // any names, image URLs or navigation ids. Null also covers a missing source.
 const sources = new Map<string, Resolver>([
+  ['daily-comment', dailyPreview],
+  ['daily-mention', dailyPreview],
+  ['daily-like', dailyPreview],
   ['contact', contactPreview],
   ['greeting', greetingPreview],
   ['greeting-reply', greetingPreview],
