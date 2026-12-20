@@ -2,7 +2,7 @@ import { beijingDateKey, beijingMonthKey, monthBounds, toBeijingParts } from '@a
 import { Button } from 'antd';
 import { createContext, useContext, useState } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
-import { profileDialog } from '../profile/profile-dialog';
+import { menuDialogKeys, profileDialog } from '../profile/profile-dialog';
 import s from './checkin.module.css';
 import { useAstra } from '../client';
 import { useOffline } from '../use-offline';
@@ -43,6 +43,8 @@ export function SignInCalendar({ viewer, close }: { viewer: string; close(): voi
       title="签到记录"
       zIndex={1150}
       width={478}
+      closable={{ 'aria-label': '关闭' }}
+      wrapProps={menuDialogKeys(dismiss)}
       onCancel={dismiss}
       afterClose={close}
       footer={

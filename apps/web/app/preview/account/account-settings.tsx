@@ -10,7 +10,7 @@ import { usePreviewIdentity } from '../profile/preview-identity';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
-import { profileDialog } from '../profile/profile-dialog';
+import { menuDialogKeys, profileDialog } from '../profile/profile-dialog';
 import AccountForm, { Mark, maskedPhone, useCodeRequests } from './account-form';
 import QqSettings, { useQqGroups } from './qq-settings';
 import s from './account-settings.module.css';
@@ -134,6 +134,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
           </div>
         }
         closable={{ 'aria-label': '关闭', disabled: pending }}
+        wrapProps={screen === 'main' && !pending ? menuDialogKeys(() => close('close')) : undefined}
         footer={null}
         onCancel={(e) => {
           if (pending) return;
