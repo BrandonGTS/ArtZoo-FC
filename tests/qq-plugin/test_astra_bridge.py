@@ -2,15 +2,12 @@
 import hashlib
 import hmac
 import json
-from pathlib import Path
 import secrets
-import sys
 import unittest
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from plugins.astrbot_plugin_artzoo.astra_bridge import (  # noqa: E402
+from plugins.astrbot_plugin_artzoo.astra_bridge import (
     Bridge, BridgeError, HttpsTransport, PREFIX, Rejected, Scope,
 )
 

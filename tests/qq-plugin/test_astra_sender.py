@@ -134,6 +134,18 @@ class SenderTests(LedgerCase):
         self.assertEqual(self.claims, 1)
         self.api.post_group_message.assert_awaited_once()
 
+    async def test_late_provider_reply_cannot_override_an_expired_dispatch(self):
+        async def late(**kwargs):
+            self.now += 30_000
+            return {"id": "mock_late"}
+
+        self.api.post_group_message.side_effect = late
+        self.assertEqual(await self.sender.poll(self.scope), "UNKNOWN")
+        self.assertEqual(self.acks[0]["outcome"], "UNKNOWN")
+        self.assertNotIn("messageId", self.acks[0])
+        await self.sender.poll(self.scope)
+        self.api.post_group_message.assert_awaited_once()
+
     async def test_cancel_during_send_is_durable_before_propagating_cancellation(self):
         self.api.post_group_message.side_effect = asyncio.CancelledError()
         with self.assertRaises(asyncio.CancelledError):

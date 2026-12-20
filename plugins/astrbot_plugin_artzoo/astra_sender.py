@@ -51,8 +51,7 @@ class Sender:
             # Timeout, malformed or missing id, transport loss and unknown SDK errors
             # cannot establish a negative result. Never log the provider exception.
             pass
-        journal.finish(reservation, outcome, receipt, pause=pause)
-        return outcome
+        return journal.finish(reservation, outcome, receipt, pause=pause)
 
     async def flush(self, scope: Scope) -> bool:
         """Flush even if new sends are disabled or paused. No SDK or claim in this method."""

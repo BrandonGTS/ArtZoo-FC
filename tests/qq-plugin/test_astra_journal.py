@@ -146,6 +146,25 @@ class LedgerTests(LedgerCase):
         self.now += 1
         self.assertTrue(self.open().can_claim(self.scope))
 
+    def test_batch_caps_include_both_directions_in_the_same_rolling_window(self):
+        caps = Limits(shared_day=3, shared_minute=2)
+        journal, other = self.open(caps), self.open(caps)
+        reply = journal.reserve_reply(self.scope, "mock_one", "mock_member")
+        journal.finish(reply, "SENT", "mock_result")
+        notice = other.reserve_notice(self.scope, self.task())
+        other.finish(notice, "UNKNOWN")
+        self.assertFalse(journal.can_claim(self.scope))
+        self.assertIsNone(other.reserve_reply(self.scope, "mock_two", "mock_member"))
+        self.now += MINUTE
+        self.assertTrue(journal.can_claim(self.scope))
+        last = other.reserve_reply(self.scope, "mock_two", "mock_member")
+        other.finish(last, "FAILED")
+        self.now += MINUTE
+        self.assertFalse(journal.can_claim(self.scope))
+        self.assertIsNone(other.reserve_reply(self.scope, "mock_three", "mock_member"))
+        self.now += DAY - 2 * MINUTE
+        self.assertTrue(journal.can_claim(self.scope))
+
     def test_only_an_owned_directory_and_private_single_link_regular_database_are_accepted(self):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)

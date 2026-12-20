@@ -106,6 +106,10 @@ class Journal:
                     receipt TEXT, ack TEXT, checked INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS recent ON attempts(channel, at);
+                CREATE INDEX IF NOT EXISTS charged ON attempts(channel, direction, at)
+                    WHERE state<>'DENIED';
+                CREATE INDEX IF NOT EXISTS expiring ON attempts(expires)
+                    WHERE state IN ('PREPARED','STARTED');
                 CREATE INDEX IF NOT EXISTS due ON attempts(channel, ack, checked);
                 CREATE TABLE IF NOT EXISTS paused (
                     channel TEXT, direction TEXT, PRIMARY KEY(channel, direction)
@@ -157,18 +161,26 @@ class Journal:
                 AND direction=? AND state<>'DENIED'""", (group, direction)).fetchone()[0]
             if count >= total:
                 return False
-        rows = self.db.execute("""SELECT member,direction,at FROM attempts
-            WHERE channel=? AND at>? AND state<>'DENIED'""", (group, now - DAY)).fetchall()
-        recent = [row for row in rows if row["at"] > now - MINUTE]
-        if ((cap.shared_minute is not None and len(recent) >= cap.shared_minute)
-                or (cap.shared_day is not None and len(rows) >= cap.shared_day)):
+        # Materialize at most the last minute. Longer windows only need indexed counts.
+        if cap.shared_day is not None:
+            day = self.db.execute("""SELECT COUNT(*) FROM attempts
+                WHERE channel=? AND at>? AND state<>'DENIED'""", (group, now - DAY)).fetchone()[0]
+            if day >= cap.shared_day:
+                return False
+        recent = self.db.execute("""SELECT member,direction FROM attempts
+            WHERE channel=? AND at>? AND state<>'DENIED'""", (group, now - MINUTE)).fetchall()
+        if cap.shared_minute is not None and len(recent) >= cap.shared_minute:
             return False
         minute = sum(row["direction"] == direction for row in recent)
         if reply:
             return (minute < cap.passive_minute
                     and sum(row["member"] == member for row in recent) < cap.member_minute)
-        return (minute < cap.proactive_minute
-                and sum(row["direction"] == direction for row in rows) < cap.proactive_day)
+        if minute >= cap.proactive_minute:
+            return False
+        day = self.db.execute("""SELECT COUNT(*) FROM attempts
+            WHERE channel=? AND direction=? AND at>? AND state<>'DENIED'""",
+                              (group, direction, now - DAY)).fetchone()[0]
+        return day < cap.proactive_day
 
     def can_claim(self, scope: Scope):
         with self._transaction() as now:
@@ -239,7 +251,7 @@ class Journal:
             row = self.db.execute("SELECT * FROM attempts WHERE token=? AND fence=?",
                                   (reservation.token, reservation.fence)).fetchone()
             if not row or row["state"] not in ("PREPARED", "STARTED"):
-                return
+                return row["state"] if row else None
             if row["state"] == "PREPARED" and outcome == "SENT":
                 raise Rejected("not_started")
             if pause or (self.limits.pause_on_unknown and outcome == "UNKNOWN"):
@@ -250,6 +262,7 @@ class Journal:
             ack = "DUE" if row["delivery"] else None
             self.db.execute("UPDATE attempts SET state=?,receipt=?,ack=? WHERE token=?",
                             (outcome, receipt if ack else None, ack, reservation.token))
+            return outcome
 
     def pending(self, scope: Scope):
         with self._transaction() as now:
