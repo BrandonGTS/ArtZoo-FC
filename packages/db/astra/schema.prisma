@@ -53,27 +53,27 @@ enum AdminRole {
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
-  coverX            Int            @default(50)
-  coverY            Int            @default(50)
-  id                String         @id @default(uuid()) @db.Uuid
-  phoneHash         String         @unique @db.Char(64)
+  coverX            Int              @default(50)
+  coverY            Int              @default(50)
+  id                String           @id @default(uuid()) @db.Uuid
+  phoneHash         String           @unique @db.Char(64)
   phoneCipher       String
-  phoneTail         String         @db.Char(4)
+  phoneTail         String           @db.Char(4)
   passwordHash      String
-  authVersion       Int            @default(1)
-  role              AdminRole      @default(NONE)
+  authVersion       Int              @default(1)
+  role              AdminRole        @default(NONE)
   membership        Membership
-  name              String         @db.VarChar(30)
+  name              String           @db.VarChar(30)
   region            String
   world             String
-  avatar            String         @default("/artzoo/icons/user-round.svg")
-  cover             String         @default("/artzoo/preview/profile/bay.webp")
-  bio               String         @default("")
-  jobs              String[]       @default([])
-  version           Int            @default(1)
-  disabledAt        DateTime?      @db.Timestamptz(3)
-  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+  avatar            String           @default("/artzoo/icons/user-round.svg")
+  cover             String           @default("/artzoo/preview/profile/bay.webp")
+  bio               String           @default("")
+  jobs              String[]         @default([])
+  version           Int              @default(1)
+  disabledAt        DateTime?        @db.Timestamptz(3)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
   sessions          Session[]
   audits            Audit[]
   invitations       Invitation[]
@@ -81,10 +81,14 @@ model Account {
   images            MediaAsset[]
   inbox             Notification[]
   readBatches       ReadBatch[]
-  greetingsSent     Greeting[]     @relation("greetingSender")
-  greetingsReceived Greeting[]     @relation("greetingRecipient")
+  greetingsSent     Greeting[]       @relation("greetingSender")
+  greetingsReceived Greeting[]       @relation("greetingRecipient")
   announcements     Announcement[]
   handledContacts   Contact[]
+  dailyPosts        DailyPost[]
+  dailyReplies      DailyReply[]
+  postLikes         DailyPostLike[]
+  replyLikes        DailyReplyLike[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -342,4 +346,71 @@ model Contact {
 
   @@index([processedAt, id])
   @@index([createdAt, id])
+}
+
+/// DailyPost_input bounds body length, media, mentions and version.
+model DailyPost {
+  id         String          @id @default(uuid()) @db.Uuid
+  seq        BigInt          @unique @default(autoincrement())
+  authorId   String          @db.Uuid
+  author     Account         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  body       String
+  images     String[]        @default([])
+  mentionIds String[]        @default([]) @db.Uuid
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?       @db.Timestamptz(3)
+  version    Int             @default(1)
+  searchText String
+  likes      DailyPostLike[]
+  replies    DailyReply[]
+
+  @@index([deletedAt, seq])
+  @@index([authorId, deletedAt, seq])
+}
+
+/// DailyReply_input also requires a positive depth for nested replies.
+model DailyReply {
+  id         String           @id @default(uuid()) @db.Uuid
+  seq        BigInt           @unique @default(autoincrement())
+  authorId   String           @db.Uuid
+  author     Account          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  body       String
+  images     String[]         @default([])
+  mentionIds String[]         @default([]) @db.Uuid
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?        @db.Timestamptz(3)
+  version    Int              @default(1)
+  postId     String           @db.Uuid
+  post       DailyPost        @relation(fields: [postId], references: [id], onDelete: Restrict)
+  depth      Int              @default(0)
+  parentId   String?          @db.Uuid
+  parent     DailyReply?      @relation("thread", fields: [parentId, postId], references: [id, postId], onDelete: Restrict, onUpdate: NoAction)
+  children   DailyReply[]     @relation("thread")
+  likes      DailyReplyLike[]
+
+  @@unique([id, postId])
+  @@index([postId, deletedAt, seq])
+  @@index([parentId, deletedAt])
+}
+
+model DailyPostLike {
+  accountId String    @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  postId    String    @db.Uuid
+  post      DailyPost @relation(fields: [postId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, postId])
+  @@index([postId])
+}
+
+model DailyReplyLike {
+  accountId String     @db.Uuid
+  account   Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  replyId   String     @db.Uuid
+  reply     DailyReply @relation(fields: [replyId], references: [id], onDelete: Restrict)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, replyId])
+  @@index([replyId])
 }

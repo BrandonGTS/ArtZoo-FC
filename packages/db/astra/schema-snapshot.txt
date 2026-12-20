@@ -13,6 +13,8 @@
 ## 函数
 
 ## 序列
+"DailyPost_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyPost"."seq"
+"DailyReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyReply"."seq"
 "Notification_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Notification"."seq"
 
 ## 视图
@@ -99,6 +101,64 @@
   约束 "Contact_processorId_fkey" FOREIGN KEY ("processorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   索引 CREATE INDEX "Contact_createdAt_id_idx" ON public."Contact" USING btree ("createdAt", id)
   索引 CREATE INDEX "Contact_processedAt_id_idx" ON public."Contact" USING btree ("processedAt", id)
+
+### "DailyPost"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"DailyPost_seq_seq"'::regclass)
+  列 "authorId" uuid NOT NULL
+  列 "body" text NOT NULL
+  列 "images" text[] DEFAULT ARRAY[]::text[]
+  列 "mentionIds" uuid[] DEFAULT ARRAY[]::uuid[]
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "deletedAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "searchText" text NOT NULL
+  约束 "DailyPost_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "DailyPost_input" CHECK (char_length(body) <= 5000 AND cardinality(images) >= 0 AND cardinality(images) <= 10 AND cardinality("mentionIds") >= 0 AND cardinality("mentionIds") <= 20 AND (body <> ''::text OR cardinality(images) > 0) AND version > 0)
+  约束 "DailyPost_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "DailyPost_authorId_deletedAt_seq_idx" ON public."DailyPost" USING btree ("authorId", "deletedAt", seq)
+  索引 CREATE INDEX "DailyPost_deletedAt_seq_idx" ON public."DailyPost" USING btree ("deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "DailyPost_seq_key" ON public."DailyPost" USING btree (seq)
+
+### "DailyPostLike"
+  列 "accountId" uuid NOT NULL
+  列 "postId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "DailyPostLike_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "DailyPostLike_pkey" PRIMARY KEY ("accountId", "postId")
+  约束 "DailyPostLike_postId_fkey" FOREIGN KEY ("postId") REFERENCES "DailyPost"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "DailyPostLike_postId_idx" ON public."DailyPostLike" USING btree ("postId")
+
+### "DailyReply"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"DailyReply_seq_seq"'::regclass)
+  列 "authorId" uuid NOT NULL
+  列 "body" text NOT NULL
+  列 "images" text[] DEFAULT ARRAY[]::text[]
+  列 "mentionIds" uuid[] DEFAULT ARRAY[]::uuid[]
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "deletedAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "postId" uuid NOT NULL
+  列 "depth" integer NOT NULL DEFAULT 0
+  列 "parentId" uuid
+  约束 "DailyReply_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "DailyReply_input" CHECK (char_length(body) <= 2000 AND cardinality(images) >= 0 AND cardinality(images) <= 10 AND cardinality("mentionIds") >= 0 AND cardinality("mentionIds") <= 20 AND (body <> ''::text OR cardinality(images) > 0) AND version > 0 AND ("parentId" IS NULL AND depth = 0 OR "parentId" IS NOT NULL AND depth > 0))
+  约束 "DailyReply_parentId_postId_fkey" FOREIGN KEY ("parentId", "postId") REFERENCES "DailyReply"(id, "postId") ON DELETE RESTRICT
+  约束 "DailyReply_pkey" PRIMARY KEY (id)
+  约束 "DailyReply_postId_fkey" FOREIGN KEY ("postId") REFERENCES "DailyPost"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "DailyReply_parentId_deletedAt_idx" ON public."DailyReply" USING btree ("parentId", "deletedAt")
+  索引 CREATE INDEX "DailyReply_postId_deletedAt_seq_idx" ON public."DailyReply" USING btree ("postId", "deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "DailyReply_seq_key" ON public."DailyReply" USING btree (seq)
+
+### "DailyReplyLike"
+  列 "accountId" uuid NOT NULL
+  列 "replyId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "DailyReplyLike_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "DailyReplyLike_pkey" PRIMARY KEY ("accountId", "replyId")
+  约束 "DailyReplyLike_replyId_fkey" FOREIGN KEY ("replyId") REFERENCES "DailyReply"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "DailyReplyLike_replyId_idx" ON public."DailyReplyLike" USING btree ("replyId")
 
 ### "Greeting"
   列 "id" uuid NOT NULL
