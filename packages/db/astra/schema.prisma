@@ -83,6 +83,7 @@ model Account {
   readBatches       ReadBatch[]
   greetingsSent     Greeting[]     @relation("greetingSender")
   greetingsReceived Greeting[]     @relation("greetingRecipient")
+  announcements     Announcement[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -306,4 +307,23 @@ model Greeting {
 
   @@unique([senderId, recipientId, day])
   @@index([recipientId, sentAt])
+}
+
+model Announcement {
+  id        String             @id @default(uuid()) @db.Uuid
+  authorId  String             @db.Uuid
+  author    Account            @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  text      String             @db.VarChar(2000)
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+  display   AnnouncementBoard?
+
+  @@index([createdAt, id])
+}
+
+/// AnnouncementBoard_singleton allows a single display pointer and version.
+model AnnouncementBoard {
+  key       String        @id @default("site")
+  currentId String?       @unique @db.Uuid
+  current   Announcement? @relation(fields: [currentId], references: [id], onDelete: Restrict)
+  version   Int           @default(0)
 }
