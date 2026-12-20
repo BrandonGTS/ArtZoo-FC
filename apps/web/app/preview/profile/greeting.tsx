@@ -1,26 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { errorDetail } from '../client';
-import { stickers } from '../../../components/stickers/sticker-codec';
+import { greetings, type Greeting } from './greeting-client';
+export { greetings, type Greeting };
 import s from './greeting.module.css';
 
-const sticker = (id: string) => stickers.find((item) => item.id === id)!.url;
 const stickerMoves = new Map([
   ['ArrowLeft', -1],
   ['ArrowRight', 1],
   ['ArrowUp', -3],
   ['ArrowDown', 3]
 ]);
-export const greetings = [
-  { label: '挥手', url: '/artzoo/preview/profile/wave.webp', text: '向你挥了挥手' },
-  { label: '比心', url: sticker('07'), text: '向你比了个心' },
-  { label: '拥抱', url: sticker('10'), text: '给了你一个拥抱' },
-  { label: '欢呼', url: sticker('01'), text: '为你欢呼' },
-  { label: '摸头', url: sticker('11'), text: '摸了摸你的头' },
-  { label: '送花', url: '/artzoo/preview/profile/flowers.webp', text: '送了你一束花' }
-];
-
-export type Greeting = (typeof greetings)[number];
 export type Exchange = {
   day?: string;
   sent: Greeting;
@@ -36,14 +26,6 @@ export type GreetingConversation = {
   setExchange?(value: Exchange): Promise<void>;
 };
 
-type ConversationFor = (sender: string, recipient: string) => GreetingConversation;
-const unavailable: ConversationFor = () => ({});
-
-// Without a service the picker can show stickers, but cannot mark one as sent.
-export function useGreetingExchange(conversation: ConversationFor = unavailable) {
-  return { conversation };
-}
-
 export function GreetingPicker({
   name,
   reply = false,
@@ -55,25 +37,29 @@ export function GreetingPicker({
   reply?: boolean;
   dialog?: boolean;
   close(): void;
-  send?(item: Greeting): void | Promise<void>;
+  send(item: Greeting): Promise<void>;
 }) {
   const first = useRef<HTMLButtonElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
+  const locked = useRef(false);
   useEffect(() => {
-    if (reply) (send ? first : dismiss).current?.focus({ preventScroll: true });
-  }, [reply, send]);
+    if (reply) first.current?.focus({ preventScroll: true });
+  }, [reply]);
 
   async function choose(item: Greeting) {
-    if (!send || busy) return;
+    if (locked.current) return;
+    locked.current = true;
     setBusy(true);
     fail('');
     try {
       await send(item);
+      if (dismiss.current) close();
     } catch (reason) {
       fail(errorDetail(reason).message);
     } finally {
+      locked.current = false;
       setBusy(false);
     }
   }
@@ -90,7 +76,6 @@ export function GreetingPicker({
           role={dialog ? undefined : 'menuitem'}
           tabIndex={dialog ? undefined : -1}
           ref={dismiss}
-          data-menu-initial={!send ? '' : undefined}
           aria-label={reply ? '返回消息' : '关闭打招呼'}
           onClick={close}
         >
@@ -127,8 +112,8 @@ export function GreetingPicker({
             role={dialog ? undefined : 'menuitem'}
             tabIndex={dialog ? undefined : -1}
             ref={index === 0 ? first : undefined}
-            disabled={!send || busy}
-            data-menu-initial={send && index === 0 ? '' : undefined}
+            aria-disabled={busy}
+            data-menu-initial={index === 0 ? '' : undefined}
             onClick={() => void choose(item)}
           >
             <Image unoptimized src={item.url} alt="" width={80} height={96} />
@@ -150,7 +135,7 @@ export function GreetingPicker({
           <rect x="4" y="10" width="16" height="12" rx="2" />
           <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v4" />
         </svg>
-        {!send ? '打招呼暂未开放' : busy ? '正在发送…' : reply ? '仅你们可见' : '仅你们可见 · 每天一次'}
+        {busy ? '正在发送…' : reply ? '仅你们可见' : '仅你们可见 · 每天一次'}
       </div>
     </div>
   );

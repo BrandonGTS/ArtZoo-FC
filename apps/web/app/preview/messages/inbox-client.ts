@@ -1,6 +1,7 @@
 import { isMemberId as isUuid } from '@artzoo/domain';
 import { AccountApiError } from '../../../components/account/api';
 import { apiRead, apiWrite } from '../client';
+import { greetingNotice } from '../profile/greeting-client';
 import { categories, initialView, type Notice, type Status } from './inbox';
 
 type View = typeof initialView;
@@ -59,14 +60,14 @@ export async function readInbox(path: string, signal: AbortSignal, pin?: string)
     !/^\d+$/.test(data.watermark)
   )
     invalid();
-  return data;
+  return { ...data, rows: data.rows.map(greetingNotice), bell: data.bell.map(greetingNotice) };
 }
 
 export async function readNotice(path: string, signal: AbortSignal) {
   const data = await apiRead<Notice>(path, signal);
   signal.throwIfAborted();
   if (!validNotice(data) || data.id !== new URLSearchParams(path.split('?')[1]).get('id')) invalid();
-  return data;
+  return greetingNotice(data);
 }
 
 export type InboxChange =

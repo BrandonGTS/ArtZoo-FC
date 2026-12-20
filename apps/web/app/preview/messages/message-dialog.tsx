@@ -22,6 +22,7 @@ import { PrizeNotice, winningKeepsake } from '../profile/ticket-book';
 import WishNotice from '../wishes/wish-notice';
 import { AuthorProfiles } from '../members/author-avatar';
 import { closeNotice } from './inbox';
+import GreetingResponse from './greeting-response';
 
 function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close(): void }) {
   const { rows, change, seen, reveal, unavailable, contextHolder } = usePreviewTickets();
@@ -121,11 +122,13 @@ export default function MessageDialog({ notice }: { notice: string }) {
       </PaperModal>
     );
   if (!active) return unavailable;
+  if (active.canRespond) return <GreetingResponse notice={active} close={close} refresh={refresh} />;
   if (!active.target)
     return (
       <PaperModal {...profileDialog} open title="消息详情" footer={null} onCancel={close}>
         <p>
           <strong>{active.name}</strong> {active.text}
+          {active.answer && <span> · {active.answer}</span>}
         </p>
       </PaperModal>
     );

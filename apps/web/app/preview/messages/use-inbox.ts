@@ -4,6 +4,12 @@ import { useFeedbackMessage, FEEDBACK_DURATION_SECONDS } from '../../../componen
 import { errorDetail, useAstra } from '../client';
 import { useInboxClock } from '../contact/use-preview-contacts';
 import { useOffline } from '../use-offline';
+import {
+  createGreetingWriter,
+  currentGreeting,
+  staleGreeting,
+  type Greeting
+} from '../profile/greeting-client';
 import { initialView, type Notice, type Status } from './inbox';
 import {
   applyChange,
@@ -19,13 +25,21 @@ export function useInboxState(accountId: string, logged: boolean) {
   const offline = useOffline();
   const now = useInboxClock(logged);
   const [view, select] = useState(initialView);
-  const [replyId, pick] = useState<string>();
+  const [selected, pick] = useState<Notice>();
+  const [writeGreeting] = useState(createGreetingWriter);
   const notice = useSearchParams().get('notice');
-  const pin = view.only ? (notice ?? replyId) : undefined;
+  const pin = view.only ? (notice ?? selected?.id) : undefined;
   // Pinning changes the server query, not the page key. Keep the scroll container
   // and row buttons mounted while the opened message is marked and refreshed.
   const load = useCallback((path: string, signal: AbortSignal) => readInbox(path, signal, pin), [pin]);
-  const { data, error, loading, refresh } = useAstra(logged ? inboxPath(view) : null, accountId, 30000, load);
+  const { data, error, code, loading, refresh } = useAstra(
+    logged ? inboxPath(view) : null,
+    accountId,
+    30000,
+    load
+  );
+  const greeting = currentGreeting(data?.rows, selected, code);
+  if (selected && !greeting && (data || code)) pick(undefined);
   const [busy, setBusy] = useState(false);
   const [failure, fail] = useState<{ change: InboxChange; requestId: string; message: string }>();
   const owner = useRef<string>(null);
@@ -118,6 +132,20 @@ export function useInboxState(accountId: string, logged: boolean) {
     );
   }
 
+  async function respond(item: Notice, sticker: Greeting) {
+    if (!item.canRespond || !item.subjectId || owner.current !== accountId)
+      throw new Error('Unavailable greeting');
+    try {
+      await writeGreeting({ id: item.subjectId }, sticker);
+      if (owner.current !== accountId) return;
+      if (failure?.change.kind === 'mark' && failure.change.body.id === item.id) fail(undefined);
+      refresh();
+    } catch (error) {
+      if (owner.current === accountId && staleGreeting(error)) refresh();
+      throw error;
+    }
+  }
+
   function open(item: Notice, fromBell = false) {
     if (busy) return;
     if (item.target) openNotice(item.id, fromBell);
@@ -131,8 +159,10 @@ export function useInboxState(accountId: string, logged: boolean) {
   return {
     view,
     select,
-    replyId,
+    greeting,
     pick,
+    respond,
+    code,
     now,
     data,
     refresh,

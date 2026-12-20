@@ -36,6 +36,8 @@ export type Notice = {
   subjectId?: string;
   replyId?: string;
   processed?: boolean;
+  stickerLabel?: string;
+  canRespond?: boolean;
   sticker?: Greeting;
   answer?: string;
   respond?(item: Greeting): void;

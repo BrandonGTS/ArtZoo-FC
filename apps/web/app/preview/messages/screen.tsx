@@ -9,7 +9,7 @@ import PaperModal from '../../../components/ui/paper-modal';
 import PreviewHeader from '../preview-header';
 import { formatPreviewDateTime } from '../preview-format';
 import { lotteryTheme } from '../lotteries/preview-tickets';
-import { GreetingPicker } from '../profile/greeting';
+import GreetingResponse from './greeting-response';
 import {
   ContactStatus,
   Icon,
@@ -23,7 +23,6 @@ import { focusInboxRow } from './inbox-client';
 import album from '../album/album-preview.module.css';
 import home from '../home/home-preview.module.css';
 import members from '../members/members.module.css';
-import account from '../profile/account.module.css';
 import s from './messages.module.css';
 
 export default function MessagesPage() {
@@ -48,7 +47,7 @@ function Inbox() {
     readAll,
     view,
     select,
-    replyId,
+    greeting,
     pick,
     busy,
     offline,
@@ -60,7 +59,6 @@ function Inbox() {
     sub = types[category],
     all = category === '全部';
   const [deleting, remove] = useState<Notice>();
-  const greeting = rows.find((m) => m.id === replyId);
   const { page = 1, totalPages = 0, scopeUnread = 0, unread = 0 } = data ?? {};
   const count = data
     ? unread
@@ -83,7 +81,7 @@ function Inbox() {
     function activate() {
       if (busy) return;
       open(m);
-      if (m.respond) pick(m.id);
+      if (m.canRespond) pick(m);
     }
     return (
       <article
@@ -108,7 +106,7 @@ function Inbox() {
           <ContactStatus processed={m.processed} />
           <small>{m.time}</small>
         </button>
-        {m.respond ? (
+        {m.canRespond ? (
           <button type="button" className={s.reply} onClick={activate}>
             回个招呼
           </button>
@@ -231,32 +229,7 @@ function Inbox() {
         totalPages={totalPages}
         onPageChange={(page) => select({ ...view, page })}
       />
-      {greeting?.respond && (
-        <PaperModal
-          open
-          className={home.previewDialog}
-          width={420}
-          footer={null}
-          closable={false}
-          title={'回复' + greeting.name}
-          classNames={{ header: home.visuallyHidden }}
-          styles={{ container: { padding: 0, background: 'var(--activities-paper)' } }}
-          onCancel={() => pick(undefined)}
-        >
-          <div className={account.popup}>
-            <GreetingPicker
-              dialog
-              reply
-              name={greeting.name}
-              close={() => pick(undefined)}
-              send={async (item) => {
-                await greeting.respond?.(item);
-                pick(undefined);
-              }}
-            />
-          </div>
-        </PaperModal>
-      )}
+      {greeting && <GreetingResponse notice={greeting} close={() => pick(undefined)} />}
       {deleting && (
         <PaperModal
           open

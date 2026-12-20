@@ -17,6 +17,7 @@ import { ErrorState, LoadingState, MissingState } from '../page-state';
 import { Icon, usePreviewAccount } from './preview-account';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, type Greeting } from './greeting';
+import { useGreeting } from './use-greeting';
 import MenuIcon from './menu-icon';
 import ProfileEditor from './profile-editor';
 import TicketBook from './ticket-book';
@@ -32,7 +33,7 @@ export default function Profile({
   back?(): void;
   embedded?: boolean;
 }) {
-  const { logged, viewerId, person: self, conversation } = usePreviewAccount();
+  const { logged, viewerId, person: self } = usePreviewAccount();
   const id = memberId ?? viewerId;
   const visitor = viewerId !== id;
   const detail = useAstra<DirectoryMember>(
@@ -41,8 +42,8 @@ export default function Profile({
     30000
   );
   const person = visitor ? detail.data : self;
-  const { exchange, setExchange } = conversation(viewerId, id);
-  const [floating, setFloating] = useState<Greeting>();
+  const greeting = useGreeting(viewerId, logged && visitor && person ? id : null, detail.refresh);
+  const [floating, setFloating] = useState<{ id: string; item: Greeting }>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();
   if (!embedded && logged && visitor && !person) {
@@ -99,11 +100,11 @@ export default function Profile({
             <section className={s.person}>
               <div className={s.avatar}>
                 <PreviewImage avatarSize={200} src={person.avatar} alt={person.name + '的头像'} />
-                {visitor && floating && (
+                {visitor && floating?.id === id && (
                   <Image
                     className={s.float}
                     unoptimized
-                    src={floating.url}
+                    src={floating.item.url}
                     width={80}
                     height={96}
                     alt=""
@@ -136,7 +137,17 @@ export default function Profile({
                 </div>
               </div>
               {visitor ? (
-                exchange ? (
+                !greeting.ready ? (
+                  <button
+                    type="button"
+                    className={s.sent}
+                    disabled={greeting.loading}
+                    onClick={greeting.refresh}
+                    title={greeting.error}
+                  >
+                    {greeting.loading ? '正在加载…' : '重试打招呼'}
+                  </button>
+                ) : greeting.sent ? (
                   <button
                     type="button"
                     className={s.sent}
@@ -162,15 +173,9 @@ export default function Profile({
                       <GreetingPicker
                         name={person.name}
                         close={close}
-                        send={
-                          setExchange
-                            ? async (item) => {
-                                await setExchange({ sent: item, read: false });
-                                setFloating(item);
-                                close();
-                              }
-                            : undefined
-                        }
+                        send={async (item) => {
+                          if (await greeting.send(item)) setFloating({ id, item });
+                        }}
                       />
                     )}
                   </AccountDropdown>
@@ -183,7 +188,7 @@ export default function Profile({
               )}
             </section>
             <span className={home.visuallyHidden} role="status">
-              {visitor && exchange && '已向' + person.name + '发送' + exchange.sent.label}
+              {visitor && greeting.sent && '已向' + person.name + '发送' + greeting.sent.label}
             </span>
             <div className={s.columns} key={id}>
               <ProfileContent visitor={visitor} memberId={id} embedded={embedded} />

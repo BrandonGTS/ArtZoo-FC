@@ -17,7 +17,8 @@ import { usePreviewContacts } from '../contact/use-preview-contacts';
 import { getStandalonePage, managementPath, myActivitiesPath, penaltiesPath } from '../preview-pages';
 import { usePreviewIdentity } from './preview-identity';
 import AccountDropdown from './account-dropdown';
-import { GreetingPicker, useGreetingExchange } from './greeting';
+import { GreetingPicker } from './greeting';
+import { currentGreeting } from './greeting-client';
 import MenuIcon from './menu-icon';
 import type { Notice } from '../messages/inbox';
 import { useInboxState } from '../messages/use-inbox';
@@ -109,7 +110,6 @@ function useAccount() {
       show: () => setSettingsAt(page),
       close: () => setSettingsAt(undefined)
     },
-    ...useGreetingExchange(),
     logged,
     viewer: person,
     inbox,
@@ -240,29 +240,22 @@ function MessageList({
 }) {
   const { data, readAll, open, hasUnread, busy, offline, loading } = inbox;
   const messages = data?.bell ?? [];
-  const [replying, setReplying] = useState<string>();
+  const [replying, setReplying] = useState<Notice>();
   const list = useRef<HTMLDivElement>(null);
   const router = useRouter();
-  const current = messages.find((m) => m.id === replying);
+  const current = currentGreeting(data?.bell, replying, inbox.code);
+  if (replying && !current && (data || inbox.code)) setReplying(undefined);
   function back() {
     setReplying(undefined);
     requestAnimationFrame(() =>
       list.current
-        ?.querySelector<HTMLButtonElement>('[data-receipt="' + replying + '"]')
+        ?.querySelector<HTMLButtonElement>('[data-receipt="' + replying?.id + '"]')
         ?.focus({ preventScroll: true })
     );
   }
-  if (current?.respond)
+  if (current)
     return (
-      <GreetingPicker
-        reply
-        name={current.name}
-        close={back}
-        send={async (item) => {
-          await current.respond?.(item);
-          back();
-        }}
-      />
+      <GreetingPicker reply name={current.name} close={back} send={(item) => inbox.respond(current, item)} />
     );
 
   return (
@@ -310,12 +303,12 @@ function MessageList({
             type="button"
             role="menuitem"
             tabIndex={-1}
-            aria-disabled={busy || (!item.fresh && !item.respond && !item.target)}
+            aria-disabled={busy || (!item.fresh && !item.canRespond && !item.target)}
             onClick={() => {
               if (busy) return;
               if (item.target) close();
               open(item, true);
-              if (item.respond) setReplying(item.id);
+              if (item.canRespond) setReplying(item);
             }}
             data-receipt={item.id}
           >
@@ -325,7 +318,7 @@ function MessageList({
                 <strong>{item.name}</strong> {item.text}
                 {item.summary && ' · ' + item.summary}
               </span>
-              <small>{item.respond ? '回个招呼' : (item.answer ?? item.time)}</small>
+              <small>{item.canRespond ? '回个招呼' : (item.answer ?? item.time)}</small>
             </span>
             {item.sticker && (
               <Image unoptimized className={s.badge} src={item.sticker.url} alt="" width={38} height={45} />
