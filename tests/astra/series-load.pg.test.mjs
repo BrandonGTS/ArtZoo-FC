@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { fillTwoHundred } from '../fixtures/astra-full-game.mjs';
 import assert from 'node:assert/strict';
 import { createAstraDatabase } from '../_shared/astra-database.mjs';
 import { member } from '../_shared/astra-api.mjs';
@@ -12,31 +12,7 @@ test('200 人报名后确认 10 期，每期都有独立席位和报名，每位
   const { db } = isolated;
   const host = await member(db);
   const event = await publishSeries(host, { capacity: 200, periodCount: 10 });
-  const seats = await db.seat.findMany({ where: { activityId: event.id }, orderBy: { number: 'asc' } });
-  assert.equal(seats.length, 200);
-  // These rows have no usable credentials. The measured operation is the
-  // host's authenticated confirmation with an already-full first period.
-  const members = seats.map(({ number }) => ({
-    id: randomUUID(),
-    phoneHash: randomBytes(32).toString('hex'),
-    phoneTail: '0000',
-    passwordHash: randomBytes(32).toString('hex'),
-    phoneCipher: randomBytes(32).toString('hex'),
-    membership: 'MEMBER',
-    region: '陆行鸟',
-    world: '红玉海',
-    name: '参团测试' + number
-  }));
-  await db.account.createMany({ data: members });
-  await db.registration.createMany({
-    data: seats.map((seat, i) => ({
-      accountId: members[i].id,
-      activityId: event.id,
-      seatNumber: seat.number,
-      seatId: seat.id
-    }))
-  });
-  await db.activity.update({ where: { id: event.id }, data: { rosterVersion: 200 } });
+  const members = await fillTwoHundred(db, event);
   const confirmed = await confirmSeries(host, event);
   assert.equal(confirmed.rosterVersion, 201);
   const rows = await db.registration.findMany({
