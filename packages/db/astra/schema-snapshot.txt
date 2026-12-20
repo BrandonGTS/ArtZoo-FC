@@ -13,6 +13,7 @@
 ## 函数
 
 ## 序列
+"Notification_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Notification"."seq"
 
 ## 视图
 
@@ -164,6 +165,30 @@
   索引 CREATE UNIQUE INDEX "MediaUse_mediaId_subject_targetId_key" ON public."MediaUse" USING btree ("mediaId", subject, "targetId")
   索引 CREATE INDEX "MediaUse_subject_targetId_idx" ON public."MediaUse" USING btree (subject, "targetId")
 
+### "Notification"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"Notification_seq_seq"'::regclass)
+  列 "recipientId" uuid NOT NULL
+  列 "eventKey" character varying(240) NOT NULL
+  列 "type" character varying(16) NOT NULL
+  列 "source" character varying(48) NOT NULL
+  列 "actorId" uuid
+  列 "subjectId" uuid
+  列 "replyId" uuid
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "readAt" timestamp(3) with time zone
+  列 "deletedAt" timestamp(3) with time zone
+  列 "batchId" uuid
+  约束 "Notification_batchId_recipientId_fkey" FOREIGN KEY ("batchId", "recipientId") REFERENCES "ReadBatch"(id, "recipientId") ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Notification_pkey" PRIMARY KEY (id)
+  约束 "Notification_read_batch" CHECK ("batchId" IS NULL OR "readAt" IS NOT NULL AND "deletedAt" IS NULL)
+  约束 "Notification_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "Notification_batchId_idx" ON public."Notification" USING btree ("batchId")
+  索引 CREATE INDEX "Notification_recipientId_deletedAt_readAt_type_seq_idx" ON public."Notification" USING btree ("recipientId", "deletedAt", "readAt", type, seq)
+  索引 CREATE INDEX "Notification_recipientId_deletedAt_seq_idx" ON public."Notification" USING btree ("recipientId", "deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "Notification_recipientId_eventKey_key" ON public."Notification" USING btree ("recipientId", "eventKey")
+  索引 CREATE UNIQUE INDEX "Notification_seq_key" ON public."Notification" USING btree (seq)
+
 ### "RateSample"
   列 "id" uuid NOT NULL
   列 "bucket" character(64) NOT NULL
@@ -171,6 +196,17 @@
   约束 "RateSample_pkey" PRIMARY KEY (id)
   索引 CREATE INDEX "RateSample_bucket_createdAt_idx" ON public."RateSample" USING btree (bucket, "createdAt")
   索引 CREATE INDEX "RateSample_createdAt_id_idx" ON public."RateSample" USING btree ("createdAt", id)
+
+### "ReadBatch"
+  列 "id" uuid NOT NULL
+  列 "recipientId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "undoneAt" timestamp(3) with time zone
+  列 "changed" integer NOT NULL DEFAULT 0
+  约束 "ReadBatch_pkey" PRIMARY KEY (id)
+  约束 "ReadBatch_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE UNIQUE INDEX "ReadBatch_id_recipientId_key" ON public."ReadBatch" USING btree (id, "recipientId")
+  索引 CREATE INDEX "ReadBatch_recipientId_createdAt_idx" ON public."ReadBatch" USING btree ("recipientId", "createdAt")
 
 ### "RequestReceipt"
   列 "id" uuid NOT NULL

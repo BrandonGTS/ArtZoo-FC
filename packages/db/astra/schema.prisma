@@ -79,6 +79,8 @@ model Account {
   invitations  Invitation[]
   registration InvitationUse?
   images       MediaAsset[]
+  inbox        Notification[]
+  readBatches  ReadBatch[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -247,4 +249,41 @@ model MediaUse {
 
   @@unique([mediaId, subject, targetId])
   @@index([subject, targetId])
+}
+
+/// Notification_read_batch links only live, read entries to a batch.
+model Notification {
+  id          String     @id @default(uuid()) @db.Uuid
+  seq         BigInt     @unique @default(autoincrement())
+  recipientId String     @db.Uuid
+  recipient   Account    @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  eventKey    String     @db.VarChar(240)
+  type        String     @db.VarChar(16)
+  source      String     @db.VarChar(48)
+  actorId     String?    @db.Uuid
+  subjectId   String?    @db.Uuid
+  replyId     String?    @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  readAt      DateTime?  @db.Timestamptz(3)
+  deletedAt   DateTime?  @db.Timestamptz(3)
+  batchId     String?    @db.Uuid
+  batch       ReadBatch? @relation(fields: [batchId, recipientId], references: [id, recipientId], onDelete: Restrict)
+
+  @@unique([recipientId, eventKey])
+  @@index([recipientId, deletedAt, seq])
+  @@index([recipientId, deletedAt, readAt, type, seq])
+  @@index([batchId])
+}
+
+model ReadBatch {
+  id          String         @id @default(uuid()) @db.Uuid
+  recipientId String         @db.Uuid
+  recipient   Account        @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  undoneAt    DateTime?      @db.Timestamptz(3)
+  changed     Int            @default(0)
+  entries     Notification[]
+
+  @@unique([id, recipientId])
+  @@index([recipientId, createdAt])
 }
