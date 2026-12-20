@@ -12,6 +12,7 @@ export type Actor = {
 export type Context = {
   actor: Actor | null;
   interruption?: 'expired' | 'disabled';
+  secure: boolean;
   credential: string | null;
   source: string;
   query: URLSearchParams;

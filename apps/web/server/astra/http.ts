@@ -84,6 +84,7 @@ export function newContext(request: Request): Context {
   const token = matches.length === 1 ? matches[0]!.slice(prefix.length) : '';
   return {
     actor: null,
+    secure,
     credential: /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null,
     source: resolveRequestSource(request),
     query: new URL(request.url).searchParams,

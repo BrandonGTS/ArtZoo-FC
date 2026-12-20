@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import { lock, lockShared, type Account, type Tx } from '@artzoo/db/astra';
-import { securityPolicy } from '../auth/security';
 import { digest } from './auth/password';
 import { reject, type Context } from './contract';
 
@@ -53,7 +52,7 @@ export function sessionUser(account: Account) {
   };
 }
 function cookie(ctx: Context, token: string, maxAge: number) {
-  const { secure } = securityPolicy();
+  const { secure } = ctx;
   ctx.headers.set(
     'Set-Cookie',
     (secure ? '__Host-' : '') +
