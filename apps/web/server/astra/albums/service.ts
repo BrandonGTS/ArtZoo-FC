@@ -14,6 +14,8 @@ import {
 import { imageId, imageUrl, setImages, detachImages } from '../media/references';
 import { removal } from '../content';
 import { catalogLock, permissions, settings, audience } from './policy';
+import { calendar } from '../activities/gate';
+import { claimPeriod, albumName, expectAlbumActor } from './link';
 import { withdraw } from './featured';
 
 const receipt = { id: true, version: true } as const;
@@ -27,18 +29,29 @@ async function current(tx: Tx, ctx: Context) {
 }
 
 async function create(tx: Tx, ctx: Context) {
-  const creatorId = signed(ctx).id;
-  const data = settings(ctx.body);
-  await lock(tx, catalogLock);
-  return tx.album.create({ data: { ...data, creatorId, createdAt: ctx.now }, select: receipt });
+  const creatorId = expectAlbumActor(ctx).id;
+  const row = ctx.body.activityId !== undefined ? await claimPeriod(tx, ctx) : undefined;
+  const data = settings(ctx.body, row ? { id: row.id, name: albumName(row.title) } : undefined);
+  if (!row) await lock(tx, catalogLock);
+  return tx.album.create({
+    data: { ...data, activityId: row?.id, creatorId, createdAt: ctx.now },
+    select: receipt
+  });
 }
 
 async function edit(tx: Tx, ctx: Context) {
-  const actorId = signed(ctx).id;
+  const actorId = expectAlbumActor(ctx).id;
   const album = await current(tx, ctx);
   if (actorId !== album.creatorId) forbidden();
   assertVersion(ctx.body.version, album.version);
-  const data = settings(ctx.body);
+  if (
+    album.activityId &&
+    (ctx.body.activityId !== album.activityId ||
+      ctx.body.uploadMode !== 'activity' ||
+      ctx.body.category !== album.category)
+  )
+    forbidden();
+  const data = settings(ctx.body, album.activityId ? { id: album.activityId, name: album.name } : undefined);
   if (data.visibility !== album.visibility) {
     const photos = await tx.albumPhoto.findMany({
       where: { albumId: album.id, deletedAt: null },
@@ -87,7 +100,8 @@ function files(input: unknown) {
   return items;
 }
 async function upload(tx: Tx, ctx: Context) {
-  const actor = signed(ctx);
+  await calendar(tx, ctx);
+  const actor = expectAlbumActor(ctx);
   const album = await current(tx, ctx);
   if (!(await permissions(tx, album, actor)).canUpload) forbidden();
   assertVersion(ctx.body.version, album.version);
@@ -125,7 +139,7 @@ async function upload(tx: Tx, ctx: Context) {
   return { ...saved, photoIds };
 }
 async function cover(tx: Tx, ctx: Context) {
-  const actorId = signed(ctx).id;
+  const actorId = expectAlbumActor(ctx).id;
   const album = await current(tx, ctx);
   if (album.creatorId !== actorId) forbidden();
   assertVersion(ctx.body.version, album.version);

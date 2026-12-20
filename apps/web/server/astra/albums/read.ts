@@ -2,9 +2,12 @@ import { lockShared, type Prisma, type Tx } from '@artzoo/db/astra';
 import { toBeijingParts } from '@artzoo/domain';
 import { choice, id, integer, missing, text, type Actor, type Context, type Registry } from '../contract';
 import { imageUrl } from '../media/references';
+import { calendar } from '../activities/gate';
+import { selectable } from './link';
 import { catalogLock, categories, permissions, manager } from './policy';
 
 const relations = {
+  activity: { select: { title: true, startsAt: true, periodNumber: true } },
   creator: { select: { name: true, disabledAt: true } },
   cover: { select: { mediaId: true, deletedAt: true } },
   _count: { select: { photos: { where: { deletedAt: null } } } }
@@ -19,6 +22,14 @@ function summary(album: Omit<Row, 'description'>, actor: Actor | null) {
     id,
     name,
     category,
+    ...(album.activity
+      ? {
+          activityId: album.activityId,
+          activityTitle: album.activity.title,
+          activityStartsAt: album.activity.startsAt,
+          ...(album.activity.periodNumber ? { periodNumber: album.activity.periodNumber } : {})
+        }
+      : {}),
     version,
     visibility,
     uploadMode,
@@ -68,6 +79,7 @@ async function list(tx: Tx, ctx: Context) {
 }
 async function detail(tx: Tx, ctx: Context) {
   const key = id(ctx.query.get('id'));
+  await calendar(tx, ctx);
   await lockShared(tx, catalogLock);
   const album = await tx.album.findFirst({ where: { ...visible(ctx), id: key }, include: relations });
   if (!album) missing();
@@ -146,8 +158,6 @@ export const albumReads: Registry = {
   'albums/profile': { access: 'user', run: (tx, ctx) => photos(tx, ctx, true) },
   'albums/linkable': {
     access: 'user',
-    async run() {
-      return { items: [] };
-    }
+    run: selectable
   }
 };

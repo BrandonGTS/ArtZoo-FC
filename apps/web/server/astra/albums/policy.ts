@@ -1,5 +1,5 @@
 import type { Album, Tx } from '@artzoo/db/astra';
-import { choice, forbidden, id, reject, text, type Actor, type Input } from '../contract';
+import { choice, forbidden, reject, text, type Actor, type Input } from '../contract';
 
 export const catalogLock = 'album-catalog';
 export const categories = ['活动', '摄影', '日常', '线下'] as const;
@@ -12,17 +12,18 @@ export const manager = (actor: Actor | null) => actor?.role === 'ADMIN' || actor
 export const audience = (visibility: string) =>
   visibility === 'PUBLIC' ? ('PUBLIC' as const) : ('SIGNED' as const);
 
-export function settings(input: Input) {
+export function settings(input: Input, attachment?: { id: string; name: string }) {
   const category = choice(input.category, categories, 'category');
   const visibility = choice(input.visibility, ['PUBLIC', 'MEMBERS'] as const, 'visibility');
   const uploadMode = choice(input.uploadMode, ['creator', 'community', 'activity'] as const, 'uploadMode');
   const uploadsClosed = input.uploadsClosed ?? false;
   if (typeof uploadsClosed !== 'boolean')
     reject('VALIDATION_ERROR', '请选择上传状态。', 400, 'uploadsClosed');
-  if (input.activityId !== undefined) id(input.activityId, 'activityId');
-  if (input.activityId !== undefined || uploadMode === 'activity') forbidden();
+  if (!attachment && (input.activityId !== undefined || uploadMode === 'activity')) forbidden();
+  const automatic =
+    attachment && (input.name === undefined || input.name === '' || input.name === attachment.name);
   return {
-    name: text(input.name, 'name', 100),
+    name: automatic ? attachment.name : text(input.name, 'name', 100),
     description: text(input.description ?? '', 'description', 2000, 0),
     category,
     visibility,
@@ -40,7 +41,22 @@ export async function permissions(tx: Tx, album: Album, actor: Actor | null) {
   }));
   const { uploadsClosed, uploadMode } = album;
   const canUpload =
-    !!actor && !uploadsClosed && (uploadMode === 'community' || (uploadMode === 'creator' && creator));
+    !!actor &&
+    !uploadsClosed &&
+    (uploadMode === 'community' ||
+      (uploadMode === 'creator' && creator) ||
+      (uploadMode === 'activity' &&
+        !!album.activityId &&
+        !!(await tx.registration.findFirst({
+          where: {
+            accountId: actor.id,
+            activityId: album.activityId,
+            endedAt: null,
+            activity: { canceledAt: null },
+            account: { disabledAt: null }
+          },
+          select: { id: true }
+        }))));
   return {
     canEdit: creator,
     canDelete: creator && !hasContributors,

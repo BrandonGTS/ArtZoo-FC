@@ -17,6 +17,7 @@ import {
   type Context,
   type Registry
 } from '../contract';
+import { createForHost, requestedAlbum } from '../albums/link';
 import { claimWish, bindWish } from '../wishes/activity';
 import { setImages } from '../media/references';
 import { chargeIn } from '../service';
@@ -90,12 +91,14 @@ async function create(tx: Tx, ctx: Context) {
   let now = await calendar(tx, ctx, true);
   const creatorId = checkRequester(ctx).id;
   const wishId = await claimWish(tx, ctx);
-  if (wishId) now = await calendar(tx, ctx, true);
+  const withAlbum = await requestedAlbum(tx, ctx);
+  if (wishId || withAlbum) now = await calendar(tx, ctx, true);
   if (startsAt <= now || registrationClosesAt <= now)
     reject('VALIDATION_ERROR', '开始和报名截止时间都应晚于当前时间。', 400, 'startsAt');
   await chargeIn(tx, [{ key: 'activity-create:' + creatorId, limit: 30, seconds: 3600 }]);
   const saved = await publishPeriods(tx, creatorId, plan, startsAt, now);
-  return wishId ? { ...saved, ...(await bindWish(tx, ctx, wishId, saved.id)) } : saved;
+  const linked = withAlbum ? { ...saved, ...(await createForHost(tx, saved.id)) } : saved;
+  return wishId ? { ...linked, ...(await bindWish(tx, ctx, wishId, saved.id)) } : linked;
 }
 
 async function publishPeriods(tx: Tx, creatorId: string, plan: Plan, startsAt: Date, now: Date) {
