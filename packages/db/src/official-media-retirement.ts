@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { isMemberId, mediaBudgetDay, mediaBudgetFail } from '@artzoo/domain';
+import { isMemberId } from '@artzoo/domain';
+import { mediaBudgetDay, mediaBudgetFail } from '@artzoo/domain/media-budget';
 import type { Prisma, PrismaClient } from './generated/prisma/client.js';
 import type { MediaBudgetReceipt } from './media-budget.js';
 import { verifiedBoundAllocation, type MediaBoundAllocationTicket } from './media-stock-components.js';

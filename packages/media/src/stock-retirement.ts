@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mediaBudgetFail, mediaByteCount, mediaBudgetDay, isMemberId } from '@artzoo/domain';
+import { isMemberId } from '@artzoo/domain';
+import { mediaBudgetFail, mediaByteCount, mediaBudgetDay } from '@artzoo/domain/media-budget';
 import {
   verifiedBoundAllocation,
   verifiedOfficialUnusedBatch,
@@ -965,7 +966,7 @@ async function retirePhotoOrphan(
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch:
     DailyOrphanBatch | WishOrphanBatch | LotteryOrphanBatch | KnowledgeOrphanBatch | AlbumCommentOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date,
   scope: 'daily' | 'wish' | 'lottery-image' | 'knowledge' | 'album-comment'
 ): Promise<boolean> {
@@ -1111,7 +1112,7 @@ export function retireDailyOrphan(
   db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch: DailyOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date
 ): Promise<boolean> {
   return retirePhotoOrphan(db, namespaces, batch, policy, clock, 'daily');
@@ -1120,7 +1121,7 @@ export function retireWishOrphan(
   db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch: WishOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date
 ): Promise<boolean> {
   return retirePhotoOrphan(db, namespaces, batch, policy, clock, 'wish');
@@ -1130,7 +1131,7 @@ export function retireLotteryOrphan(
   db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch: LotteryOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date
 ): Promise<boolean> {
   return retirePhotoOrphan(db, namespaces, batch, policy, clock, 'lottery-image');
@@ -1140,7 +1141,7 @@ export function retireKnowledgeOrphan(
   db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch: KnowledgeOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date
 ) {
   return retirePhotoOrphan(db, namespaces, batch, policy, clock, 'knowledge');
@@ -1149,7 +1150,7 @@ export async function retireAlbumCommentOrphan(
   db: Pick<PrismaClient, '$queryRaw' | '$transaction'>,
   namespaces: { original: MediaRetirementNamespace; derived: MediaRetirementNamespace },
   batch: AlbumCommentOrphanBatch,
-  policy: import('@artzoo/domain').MediaBudgetPolicy,
+  policy: import('@artzoo/domain/media-budget').MediaBudgetPolicy,
   clock: () => Date
 ) {
   if (policy.enabled !== true || policy.cleanupExecute !== true) return false;

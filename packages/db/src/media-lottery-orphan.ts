@@ -1,7 +1,8 @@
 import { MEDIA_RESERVATION_PROTOCOL } from './media-reservation-contract.js';
 import { matchesPhotoOrphan } from './media-photo-orphan-checks.js';
 import { createHash } from 'node:crypto';
-import { isMemberId, mediaBudgetDay, mediaBudgetFail } from '@artzoo/domain';
+import { isMemberId } from '@artzoo/domain';
+import { mediaBudgetDay, mediaBudgetFail } from '@artzoo/domain/media-budget';
 import type { Prisma } from './generated/prisma/client.js';
 import type { LotteryMountReceipt } from './media-lottery-orphan-contract.js';
 import {

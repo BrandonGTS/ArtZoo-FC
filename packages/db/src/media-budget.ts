@@ -12,7 +12,7 @@ import {
   type MediaWriterReservationInput,
   type MediaRawReservationInput,
   type MediaReceiptRetryLinks
-} from '@artzoo/domain';
+} from '@artzoo/domain/media-budget';
 import {
   quoteMediaComponents,
   registerReceiptComponents,

@@ -3,32 +3,11 @@ import { invalid } from './account-contract.js';
 
 export type ActivityScene = 'GAME' | 'OFFLINE';
 export type ActivityMode = 'SINGLE' | 'SERIES';
-export interface OfflineActivityInput {
-  location: string;
-  meetingInstructions: string;
-  registrationClosesAt: string;
-  capacity: number | null;
-}
 export type SeriesEnd = { kind: 'COUNT'; count: number } | { kind: 'DATE'; date: string };
 export interface ActivitySeriesInput {
   weekdays: number[];
   durationMinutes: number;
   end: SeriesEnd;
-}
-export interface ActivitySeriesSummary {
-  id: string;
-  state: 'RECRUITING' | 'FORMED' | 'CANCELLED';
-  formedAt: string | null;
-  periodNumber: number;
-  totalPeriods: number;
-  periods: {
-    id: string;
-    revision: number;
-    number: number;
-    startsAt: string;
-    endsAt: string;
-    cancelledAt: string | null;
-  }[];
 }
 export const SERIES_LIMITS = { minPeriods: 2, maxPeriods: 10 } as const;
 const exact = (value: Record<string, unknown>, keys: string[], field: string) => {

@@ -1,30 +1,5 @@
-import { invalid, validateGameNickname, validateGameServer, type Membership } from './account-contract.js';
+import { invalid, validateGameNickname, validateGameServer } from './account-contract.js';
 
-export interface AvatarSummary {
-  id: string;
-  url: string;
-  smallUrl: string;
-  width: number;
-  height: number;
-}
-export interface MemberSummary {
-  id: string;
-  displayName: string | null;
-  gameRegion: string | null;
-  gameServer: string | null;
-  membership: Membership;
-  avatar: AvatarSummary | null;
-  bio: string;
-  registeredAt?: string;
-}
-export interface MemberProfile extends MemberSummary {
-  commonJobs: string[];
-  preferredPlaystyles: string[];
-  revision: number;
-}
-export interface MemberList {
-  items: MemberSummary[];
-}
 export interface ProfileInput {
   displayName: string;
   gameRegion: string;
@@ -33,11 +8,6 @@ export interface ProfileInput {
   commonJobs: string[];
   preferredPlaystyles: string[];
   revision: number;
-}
-export interface AvatarCrop {
-  x: number;
-  y: number;
-  size: number;
 }
 export const AVATAR_RULES = {
   maxBytes: 10_000_000,
@@ -83,81 +53,4 @@ export function validateMemberProfile(body: Record<string, unknown>): ProfileInp
     preferredPlaystyles: tags(body.preferredPlaystyles, 'preferredPlaystyles'),
     revision: profileRevision(body.revision)
   };
-}
-
-/** Only internal, implemented destinations can be used after authentication. */
-export function safeAccountReturnTo(value: string): string {
-  if (
-    [
-      '/admin/quick-links',
-      '/admin/announcements',
-      '/admin/contact-requests',
-      '/admin/roles',
-      '/admin/official-events',
-      '/',
-      '/resources',
-      '/admin/resources',
-      '/daily',
-      '/knowledge',
-      '/knowledge/new',
-      '/admin/knowledge-categories',
-      '/admin',
-      '/admin/invitations',
-      '/admin/accounts',
-      '/admin/attendance-appeals',
-      '/admin/penalty-appeals',
-      '/me/activity-penalties',
-      '/me/messages',
-      '/me/profile',
-      '/members',
-      '/activities',
-      '/activities/new',
-      '/me/activities',
-      '/teams',
-      '/teams/new',
-      '/me/teams',
-      '/me/teams/history',
-      '/albums',
-      '/featured',
-      '/admin/featured'
-    ].includes(value)
-  )
-    return value;
-  if (value.startsWith('/albums/')) {
-    const [path, query] = value.split('?');
-    if (!isMemberId(path!.slice('/albums/'.length))) return '/';
-    if (query === undefined) return value;
-    const params = new URLSearchParams(query),
-      entries = [...params.entries()];
-    if (
-      entries.length === 1 &&
-      entries.every(
-        ([key, id]) =>
-          (['periodActivityId', 'photoId'].includes(key) && isMemberId(id)) ||
-          (key === 'comments' && id === '1')
-      ) &&
-      !value.includes('#')
-    )
-      return value;
-    return '/';
-  }
-  if (
-    ['/lotteries', '/lotteries/new'].includes(value) ||
-    (value.startsWith('/lotteries/') && isMemberId(value.slice('/lotteries/'.length)))
-  )
-    return value;
-  if (
-    ['/wishes', '/wishes/new'].includes(value) ||
-    /^\/wishes\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\/(?:activity|edit)|\?commentId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/i.test(
-      value
-    )
-  )
-    return value;
-  if (value.startsWith('/daily/') && isMemberId(value.slice('/daily/'.length))) return value;
-  if (value.startsWith('/teams/') && isMemberId(value.slice('/teams/'.length))) return value;
-  if (value.startsWith('/members/') && isMemberId(value.slice('/members/'.length))) return value;
-  if (value.startsWith('/activities/') && isMemberId(value.slice('/activities/'.length))) return value;
-  if (/^\/knowledge\/[0-9a-f-]{36}(?:\/edit)?$/i.test(value) && isMemberId(value.split('/')[2]!))
-    return value;
-  return '/';
 }

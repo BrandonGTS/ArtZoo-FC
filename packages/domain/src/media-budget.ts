@@ -29,24 +29,6 @@ export interface MediaBudgetPolicy {
   globalLimitBytes: bigint;
   dailyLimitBytes: bigint;
 }
-export function mediaBudgetPolicy(env: Record<string, string | undefined>): MediaBudgetPolicy {
-  const flag = (key: string) => {
-    const value = env[key] ?? '0';
-    if (value !== '0' && value !== '1') mediaBudgetFail('MEDIA_BUDGET_INVALID_FLAG');
-    return value === '1';
-  };
-  const bytes = (key: string, fallback: string) => {
-    const value = env[key] ?? fallback;
-    if (!/^[1-9]\d{0,18}$/.test(value)) mediaBudgetFail('MEDIA_BUDGET_INVALID_CONFIG');
-    return mediaByteCount(BigInt(value), true);
-  };
-  return {
-    enabled: flag('ARTZOO_MEDIA_BUDGET_ENABLED'),
-    cleanupExecute: flag('ARTZOO_MEDIA_CLEANUP_EXECUTE'),
-    globalLimitBytes: bytes('ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES', '10000000000'),
-    dailyLimitBytes: bytes('ARTZOO_MEDIA_DAILY_LIMIT_BYTES', '2000000000')
-  };
-}
 export interface MediaReservationInput {
   scope: string;
   operationKey: string;

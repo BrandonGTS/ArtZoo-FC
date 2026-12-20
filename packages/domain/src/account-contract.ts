@@ -2,20 +2,6 @@ import { GAME_SERVER_REGIONS } from './ff14-game-servers.js';
 export { GAME_SERVER_REGIONS, GAME_SERVER_SOURCE } from './ff14-game-servers.js';
 export type Membership = 'MEMBER' | 'FRIEND';
 export type AdminRole = 'NONE' | 'ADMIN' | 'SUPER_ADMIN';
-export interface AccountSummary {
-  id: string;
-  phoneMasked: string;
-  displayName: string | null;
-  membership: Membership;
-  adminRole: AdminRole;
-  gameRegion: string | null;
-  gameServer: string | null;
-}
-export interface SessionSnapshot {
-  user: AccountSummary | null;
-  expiresAt: string | null;
-  capabilities: { manageInvitations: boolean; manageMembership: boolean };
-}
 export interface ApiError {
   code: string;
   message: string;
@@ -23,49 +9,6 @@ export interface ApiError {
   retryAfterSeconds?: number;
 }
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
-export type InvitationUsageMode = 'SINGLE' | 'MULTIPLE';
-export type InvitationStatus = 'ACTIVE' | 'USED' | 'REVOKED' | 'EXPIRED';
-export interface InvitationSummary {
-  id: string;
-  membership: Membership;
-  usageMode: InvitationUsageMode;
-  status: InvitationStatus;
-  createdAt: string;
-  expiresAt: string;
-  usedAt: string | null;
-  revokedAt: string | null;
-  linkAvailable: boolean;
-  createdBy: { id: string; displayName: string | null };
-}
-export interface PageResult<T> {
-  items: T[];
-  nextCursor: string | null;
-}
-export interface NumberedPageResult<T> {
-  items: T[];
-  page: number;
-  pageSize: number;
-  total: number;
-}
-export interface AuthConfig {
-  password: { minLength: 8; maxLength: 30 };
-  verification: { length: 6; expiresInSeconds: 300; resendAfterSeconds: 60 };
-  sessionDays: 30;
-  phone: { ready: boolean; defaultRegion: string | null; hint: string };
-  sms: { mode: 'unconfigured' | 'mock' | 'aliyun'; available: boolean };
-}
-export interface AuditSummary {
-  id: string;
-  action: string;
-  actor: AccountSummary;
-  targetAccountId: string | null;
-  invitationId: string | null;
-  beforeMembership: Membership | null;
-  afterMembership: Membership | null;
-  reason: string | null;
-  createdAt: string;
-}
-export type VerificationPurpose = 'REGISTER' | 'RESET_PASSWORD';
 export const ACCOUNT_RULES = {
   passwordMin: 8,
   passwordMax: 30,
@@ -115,27 +58,9 @@ export function membershipInput(value: unknown, field = 'membership'): Membershi
   if (value !== 'MEMBER' && value !== 'FRIEND') invalid(field, '请选择正式成员或朋友');
   return value;
 }
-export function reasonInput(value: unknown): string {
-  const reason = textInput(value, 'reason', 1000).trim();
-  if (!reason) invalid('reason', '请填写操作原因');
-  return reason;
-}
 export function canAdminister(role: AdminRole): boolean {
   return role === 'ADMIN' || role === 'SUPER_ADMIN';
 }
-/** UI availability and server authorization share the same role/target rule.
- * Server callers must use current, locked account rows, never client summaries. */
-export function canChangeAccountMembership(
-  actor: Pick<AccountSummary, 'id' | 'adminRole'> | null | undefined,
-  target: Pick<AccountSummary, 'id' | 'adminRole'>
-): boolean {
-  if (!actor || !canAdminister(actor.adminRole)) return false;
-  return actor.adminRole === 'SUPER_ADMIN' || (actor.id !== target.id && target.adminRole !== 'SUPER_ADMIN');
-}
-export function anonymousSession(): SessionSnapshot {
-  return { user: null, expiresAt: null, capabilities: { manageInvitations: false, manageMembership: false } };
-}
-
 /** Exact official membership; do not silently trim or rewrite location values. */
 export function validateGameServer(
   region: unknown,
