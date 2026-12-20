@@ -1,6 +1,8 @@
 import { retireQq, type Tx } from '@artzoo/db/astra';
 import {
   assertVersion,
+  choice,
+  integer,
   conflict,
   id,
   missing,
@@ -10,6 +12,7 @@ import {
   type Context,
   type Registry
 } from '../contract';
+import { kindName, templates } from './templates';
 import { enabled, groupScope, settings, websiteGate } from './scope';
 
 const fields = {
@@ -31,7 +34,31 @@ async function board(tx: Tx, ctx: Context) {
         select: fields
       })
     : [];
-  return { now: now.getTime(), mode: config?.mode ?? 'off', groups, templates: [], unknown: [] };
+  const pending = groups.length
+    ? await tx.qqDelivery.findMany({
+        where: { groupId: { in: groups.map((item) => item.id) }, state: 'UNKNOWN' },
+        orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+        take: 100,
+        select: {
+          id: true,
+          groupId: true,
+          kind: true,
+          startedAt: true,
+          fence: true,
+          scheduleVersion: true,
+          listing: { select: { code: true, activity: { select: { title: true } } } }
+        }
+      })
+    : [];
+  const unknown = pending.map(({ id, groupId, kind, startedAt, fence, scheduleVersion, listing }) => ({
+    id,
+    groupId,
+    fence,
+    kind: kindName(kind),
+    startedAt: startedAt!.getTime(),
+    summary: listing.activity.title + ' · 第 ' + scheduleVersion + ' 版 · ' + listing.code
+  }));
+  return { now: now.getTime(), mode: config?.mode ?? 'off', groups, templates: templates(), unknown };
 }
 async function create(tx: Tx, ctx: Context) {
   const createdAt = await websiteGate(tx, ctx, true);
@@ -104,7 +131,41 @@ async function configure(tx: Tx, ctx: Context, total: boolean) {
   });
   return { id: targetId, version: changed.version };
 }
+async function resolve(tx: Tx, ctx: Context) {
+  const now = await websiteGate(tx, ctx, true);
+  const config = enabled();
+  const targetId = id(ctx.body.id);
+  const fence = integer(ctx.body.fence, 'fence', 1, 2147483647);
+  const outcome = choice(ctx.body.outcome, ['SENT', 'CLOSED'] as const, 'outcome');
+  const reason = text(ctx.body.reason, 'reason', 1000);
+  if (ctx.body.confirmed !== true) reject('VALIDATION_ERROR', '请先核对并确认处理结果。');
+  const row = await tx.qqDelivery.findFirst({
+    where: {
+      id: targetId,
+      listing: { group: { appHash: config.appHash } }
+    }
+  });
+  if (!row) missing();
+  if (row.state !== 'UNKNOWN' || row.fence !== fence) conflict('投递状态已变化，请重新核对。');
+  await tx.qqDelivery.update({
+    where: { id: targetId, state: 'UNKNOWN', fence },
+    data: { state: outcome, resolvedAt: now, finishedAt: now }
+  });
+  await tx.audit.create({
+    data: {
+      actorId: signed(ctx).id,
+      targetId,
+      action: 'QQ_DELIVERY_RESOLVED',
+      createdAt: now,
+      reason,
+      before: { state: row.state, fence, groupId: row.groupId },
+      after: { state: outcome, fence, groupId: row.groupId }
+    }
+  });
+  return { id: targetId, outcome };
+}
 export const robotSettings: Registry = {
+  'management/groups/resolve': { access: 'owner', write: true, run: resolve },
   'management/groups': { access: 'owner', run: board },
   'management/groups/create': { access: 'owner', write: true, run: create },
   'management/groups/toggle': { access: 'owner', write: true, run: (tx, ctx) => configure(tx, ctx, true) },

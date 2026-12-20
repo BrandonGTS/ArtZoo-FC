@@ -6,6 +6,7 @@ import { conflict, forbidden, missing, reject } from '../contract';
 import { charge, secret } from '../service';
 import { enabled, groupScope } from './scope';
 import { command } from './commands';
+import { delivery } from './delivery';
 
 const prefix = '/api/astra-qq/';
 function invalid(): never {
@@ -69,9 +70,13 @@ async function authenticate(request: Request, path: string, clock: () => Date) {
 export async function dispatchQq(request: Request, path: string, clock: () => Date = () => new Date()) {
   try {
     if (request.method !== 'POST') reject('METHOD_NOT_ALLOWED', '请求方法无效。', 405);
-    if (path !== 'commands') missing();
+    if (!['commands', 'deliveries/claim', 'deliveries/begin', 'deliveries/ack'].includes(path)) missing();
     const input = await authenticate(request, path, clock);
-    const data = await transaction((tx) => command(tx, input.scope, input.body, input.clock));
+    const data = await transaction(async (tx) =>
+      path === 'commands'
+        ? command(tx, input.scope, input.body, input.clock)
+        : delivery(tx, path, input.scope, input.body, input.clock)
+    );
     return Response.json({ ok: true, data }, { headers: responseHeaders });
   } catch (error) {
     return failure(error);
