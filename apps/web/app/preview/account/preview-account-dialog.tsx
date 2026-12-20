@@ -7,10 +7,10 @@ import { useHydrated } from '../../../components/account/use-hydrated';
 import PaperModal from '../../../components/ui/paper-modal';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import InkTitle from '../ink-title';
-import { usePreviewIdentity, type AccountEntry } from '../profile/preview-identity';
+import { usePreviewIdentity, type AccountEntry, type Session } from '../profile/preview-identity';
 import home from '../home/home-preview.module.css';
 import AccountForm, { type FormMode } from './account-form';
-import { requestInvitation } from '../management/preview-invitations';
+import { apiWrite } from '../client';
 import type { InviteResult } from '../management/desk';
 import s from './account-dialog.module.css';
 
@@ -51,9 +51,11 @@ function IssuedInvitation({ token }: { token: string }) {
   const [result, setResult] = useState<InviteResult>();
   useEffect(() => {
     let active = true;
-    void requestInvitation(token).then((value) => {
-      if (active) setResult(value);
-    });
+    void apiWrite<InviteResult>('auth/invitation', { token })
+      .catch((): InviteResult => ({ status: '无效' }))
+      .then((value) => {
+        if (active) setResult(value);
+      });
     return () => {
       active = false;
     };
@@ -92,7 +94,9 @@ function AccountDialog({ entry, token, reason }: { entry: AccountEntry; token?: 
     return () => el?.close();
   }, []);
 
-  function complete(mode: FormMode) {
+  const session = useRef<Session | undefined>(undefined);
+  function complete(mode: FormMode, next?: Session) {
+    session.current = next;
     if (mode === 'login') setClosed('login');
     else setScreen(mode === 'register' ? 'registered' : 'changed');
   }
@@ -121,8 +125,8 @@ function AccountDialog({ entry, token, reason }: { entry: AccountEntry; token?: 
           if (!pending) setClosed('cancel');
         }}
         afterClose={() => {
-          if (closed === 'login') finishLogin();
-          closeAccount();
+          if (closed === 'login' && session.current) finishLogin(session.current);
+          else closeAccount();
         }}
       >
         <div className={s.art} aria-hidden="true" style={{ backgroundImage: 'url(' + welcome + ')' }} />
@@ -166,7 +170,7 @@ function AccountDialog({ entry, token, reason }: { entry: AccountEntry; token?: 
                       : invalid === '已过期'
                         ? '这条邀请链接已过期，请向部队管理员获取新的链接。'
                         : token
-                          ? '请在同一浏览器中保留创建邀请的预览页，或重新获取邀请链接。'
+                          ? '无法使用这条邀请链接，请向管理员确认或稍后重试。'
                           : '请向部队管理员获取新的邀请链接。'
                     : screen === 'registered'
                       ? '欢迎加入 ArtZoo！请使用刚刚注册的手机号登录。'

@@ -1,19 +1,14 @@
 import { useOffline, offlineDraft } from '../use-offline';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from 'antd';
-import {
-  ACCOUNT_RULES,
-  AccountError,
-  validateGameNickname,
-  validateGameServer,
-  validatePassword
-} from '@artzoo/domain';
+import { AccountError, validateGameNickname, validateGameServer, validatePassword } from '@artzoo/domain';
 import { mainlandPhoneDigits, mainlandPhoneMessage } from '../../../components/account/phone-input';
-import { Icon, usePreviewAccount } from '../profile/preview-account';
+import { Icon } from '../profile/preview-account';
 import ServerPicker from '../profile/server-picker';
 import { profileDialog } from '../profile/profile-dialog';
 import { previewCodeState, type PreviewCode } from './preview-code';
-import { applicantFor, requestInvitation } from '../management/preview-invitations';
+import { apiWrite, errorDetail } from '../client';
+import type { Session } from '../profile/preview-identity';
 import s from './account-dialog.module.css';
 
 export type FormMode = 'login' | 'reset' | 'register';
@@ -29,7 +24,7 @@ type EntryProps = {
   };
   setPhone(phone: string): void;
   switchTo(mode: 'login' | 'reset'): void;
-  complete(mode: FormMode): void;
+  complete(mode: FormMode, session?: Session): void;
 };
 type Props = EntryProps | { mode: 'change'; phone: string; cancel(): void; complete(): void };
 
@@ -37,7 +32,6 @@ export function maskedPhone(phone: string) {
   return '*** ' + phone.slice(-4);
 }
 
-const demoCode = '123456';
 const paths = {
   phone:
     'M8 2h8a2.5 2.5 0 0 1 2.5 2.5v15A2.5 2.5 0 0 1 16 22H8a2.5 2.5 0 0 1-2.5-2.5v-15A2.5 2.5 0 0 1 8 2Zm3 16.7h2',
@@ -73,7 +67,9 @@ type Failure = { field: string; message: string };
 export default function AccountForm(props: Props) {
   const offline = useOffline();
   const { mode, phone } = props;
-  const { signIn, registered, registerProfile, codes, setCodes } = usePreviewAccount();
+  const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
+  const [busy, setBusy] = useState(false);
+  const command = useRef<{ fields: string; id: string } | undefined>(undefined);
   const invitation = mode === 'register' ? props.invitation : undefined;
   const login = mode === 'login',
     register = mode === 'register',
@@ -122,6 +118,17 @@ export default function AccountForm(props: Props) {
     }
   }, [sent, invitation?.pending]);
 
+  function pending(value: boolean) {
+    requesting.current = value;
+    setBusy(value);
+    invitation?.setPending(value);
+  }
+  function reject(e: unknown, field: Field) {
+    const detail = e instanceof AccountError ? e : errorDetail(e);
+    if (invitation && detail.code === 'INVITATION_INVALID') return invitation.expire('无效');
+    const target = Object.keys(detail.fieldErrors ?? {})[0] ?? field;
+    fail({ field: target, message: detail.fieldErrors?.[target] ?? detail.message });
+  }
   async function send() {
     if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
     if (
@@ -132,31 +139,33 @@ export default function AccountForm(props: Props) {
       previewCodeState(sent, mode, Date.now()).remaining
     )
       return;
-    if (invitation) {
-      requesting.current = true;
-      invitation.setPending(true);
-      const result = await requestInvitation(invitation.token).finally(() => {
-        requesting.current = false;
-        invitation.setPending(false);
+    pending(true);
+    try {
+      await apiWrite('auth/code', {
+        purpose: mode,
+        phone: change ? undefined : number,
+        token: invitation?.token
       });
-      if (result.status !== '可使用') return invitation.expire(result.status);
+      const time = Date.now();
+      fail(undefined);
+      setFilled(false);
+      focusCode.current = true;
+      saveCode(number, { purpose: mode, time, attempts: 0, token: invitation?.token });
+      tick(time);
+    } catch (e) {
+      reject(e, 'code');
+    } finally {
+      pending(false);
     }
-    const time = Date.now();
-    fail(undefined);
-    setFilled(false);
-    focusCode.current = true;
-    saveCode(number, { purpose: mode, time, attempts: 0, token: invitation?.token });
-    tick(time);
   }
 
-  // Only validate the demo locally. Never persist a password or pass it to site auth.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (offline || requesting.current || invitation?.pending) return;
     const data = new FormData(event.currentTarget);
     const value = (key: Field) => String(data.get(key) ?? '');
     try {
-      const name = register ? validateGameNickname(value('displayName')) : '';
+      const name = register ? validateGameNickname(value('displayName')) : undefined;
       if (register) validateGameServer(location[0], location[1]);
       if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
       if (!login) {
@@ -164,57 +173,30 @@ export default function AccountForm(props: Props) {
         if (!previewCodeState(sent, mode, Date.now(), invitation?.token).active)
           return fail({ field: 'code', message: '验证码已失效，请重新获取' });
         if (!/^\d{6}$/.test(value('code'))) return fail({ field: 'code', message: '请输入 6 位数字验证码' });
-        if (value('code') !== demoCode) {
-          const attempts = sent.attempts + 1;
-          saveCode(number, { ...sent, attempts });
-          return fail({
-            field: 'code',
-            message:
-              attempts === ACCOUNT_RULES.codeAttempts
-                ? '验证码已失效，请重新获取'
-                : '验证码不正确，请重新输入'
-          });
-        }
       }
       if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
       if (!login) validatePassword(value('password'), value('confirmPassword'));
-      if (register) {
-        const duplicate = { field: 'phone', message: '此手机号已注册，请登录' };
-        if (registered(number)) return fail(duplicate);
-        if (invitation) {
-          requesting.current = true;
-          invitation.setPending(true);
-          const result = await applicantFor(invitation.token, number, name, location)
-            .then((applicant) => requestInvitation(invitation.token, applicant))
-            .finally(() => {
-              requesting.current = false;
-              invitation.setPending(false);
-            });
-          if (result.status === '手机号重复') return fail(duplicate);
-          if (result.status === '昵称重复')
-            return fail({ field: 'displayName', message: '该服务器已有同名角色' });
-          if (result.status !== '已注册') return invitation.expire(result.status);
-          registerProfile(number, { name, location, membership: result.member.membership }, result.member.id);
-        } else if (!registerProfile(number, { name, location, membership: props.membership }))
-          return fail(duplicate);
-      }
-      if (login) {
-        if (!signIn(number)) return fail({ field: 'phone', message: '此账号已停用，请联系管理员。' });
-      } else if (sent) saveCode(number, { ...sent, purpose: 'used' });
+      pending(true);
+      const body = {
+        phone: change ? undefined : number,
+        password: value('password'),
+        confirmPassword: login ? undefined : value('confirmPassword'),
+        code: login ? undefined : value('code'),
+        name,
+        location: register ? location : undefined,
+        token: invitation?.token
+      };
+      const fields = JSON.stringify([mode, number, name, location, sent?.time]);
+      if (fields !== command.current?.fields) command.current = { fields, id: crypto.randomUUID() };
+      const response = await apiWrite<Session>('auth/' + mode, body, command.current.id);
+      if (login && !response?.user) return fail({ field: 'password', message: '无法确认登录状态，请重试。' });
       if (change) props.complete();
-      else props.complete(mode);
+      else props.complete(mode, response);
     } catch (e) {
-      if (!(e instanceof AccountError)) throw e;
-      const field = Object.keys(e.fieldErrors ?? {})[0] ?? 'password';
-      fail({
-        field,
-        message:
-          field === 'displayName'
-            ? '请输入 1–30 个有效字符'
-            : field === 'gameLocation'
-              ? '请选择大区和服务器'
-              : e.message
-      });
+      if (errorDetail(e).code !== 'NETWORK_ERROR') command.current = undefined;
+      reject(e, login ? 'password' : 'code');
+    } finally {
+      pending(false);
     }
   }
 
@@ -360,7 +342,11 @@ export default function AccountForm(props: Props) {
                 placeholder={change ? '6 位验证码' : '请输入验证码'}
               />
             </div>
-            <button type="button" disabled={offline || remaining > 0 || invitation?.pending} onClick={send}>
+            <button
+              type="button"
+              disabled={busy || offline || remaining > 0 || invitation?.pending}
+              onClick={send}
+            >
               {remaining > 0
                 ? remaining + ' 秒后重发'
                 : change && sent?.purpose === 'change'
@@ -371,7 +357,7 @@ export default function AccountForm(props: Props) {
           change ? (
             <span>发送至 {maskedPhone(phone)}</span>
           ) : (
-            <span role="status">{active ? '预览码 ' + demoCode : ''}</span>
+            <span role="status">{active ? '验证码已发送' : ''}</span>
           )
         )}
       {change && (
@@ -379,8 +365,8 @@ export default function AccountForm(props: Props) {
           {expired
             ? '验证码已失效，请重新获取。'
             : active
-              ? '预览码 ' + demoCode + '，5 分钟内有效。'
-              : '仅供预览，不会发送真实短信。'}
+              ? '验证码已发送，5 分钟内有效。'
+              : '请向绑定手机获取验证码。'}
         </p>
       )}
       {offline && (
@@ -395,13 +381,13 @@ export default function AccountForm(props: Props) {
           <p className={s.warning}>修改成功后，所有设备都会退出登录，包括当前设备。</p>
           <div className={profileDialog.classNames.footer}>
             <Button onClick={props.cancel}>取消</Button>
-            <Button type="primary" htmlType="submit" disabled={offline || !active || !filled}>
+            <Button type="primary" htmlType="submit" disabled={busy || offline || !active || !filled}>
               确认修改
             </Button>
           </div>
         </>
       ) : (
-        <button type="submit" className={s.primary} disabled={offline || invitation?.pending}>
+        <button type="submit" className={s.primary} disabled={busy || offline || invitation?.pending}>
           {login ? '登录' : register ? '完成注册' : '重置密码'}
         </button>
       )}

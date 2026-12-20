@@ -7,7 +7,7 @@ import {
   issueBinding,
   secondsLeft,
   unlinkGroup
-} from '../../apps/web/app/preview/account/preview-binding.ts';
+} from '../fixtures/management/preview-binding.ts';
 
 const [first, second] = groups;
 const initial = { bound: [], issued: [] };
