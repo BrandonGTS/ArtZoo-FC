@@ -191,3 +191,84 @@ test('月签取消只通知已达标且当时有效的参与者，不要求物�
     [active.account.id, returned.account.id].sort()
   );
 });
+
+test('取消封存当时的月签参与者，之后的签到、升降级、恢复和重试均不改写参与', async () => {
+  const [active, missed, friend, disabled, withdrawn] = await Promise.all([
+    member(db),
+    member(db),
+    member(db, { membership: 'FRIEND' }),
+    member(db),
+    member(db)
+  ]);
+  const begin = start(8),
+    at = begin + day,
+    later = at + day;
+  const event = await monthly(begin, 2, begin + 6 * day, base, { audience: 'MEMBER' });
+  for (const person of [active, missed, friend, disabled, withdrawn, creator]) await sign(person, begin);
+  for (const person of [active, friend, disabled, withdrawn, creator]) await sign(person, at);
+  await leave(withdrawn, event, at + 1, 0);
+  await apply(owner, await preview(owner, disabled, at + 2), at + 2);
+  const requestId = crypto.randomUUID();
+  const canceled = await cancel(creator, event, at + 3, { requestId });
+  await sign(missed, later);
+  await sign(active, later);
+  await change(active, active.account.version, '其他亲友', later + 1);
+  await change(friend, friend.account.version, '正式成员', later + 2);
+  const restored = await restore(owner, disabled, later + 3);
+  for (const person of [missed, friend, restored]) {
+    const { mine: record } = await mine(person, event, later + 4);
+    assert.equal(record.state, 'NONE');
+    assert.equal(record.joinedAt, null);
+    assert.equal(record.source, null);
+    assert.equal(record.eligible, false);
+    assert.equal(await entry(person, event), null);
+  }
+  assert.equal((await mine(missed, event, later + 4)).mine.count, 1);
+  assert.equal((await mine(withdrawn, event, later + 4)).mine.state, 'WITHDRAWN');
+  for (const person of [active, creator]) {
+    const { mine: record } = await mine(person, event, later + 4);
+    assert.equal(record.state, 'ACTIVE');
+    assert.equal(record.joinedAt, new Date(at).toISOString());
+    assert.equal(record.count, 2);
+    assert.equal(record.source, 'AUTO');
+    assert.equal(record.eligible, false);
+  }
+  assert.deepEqual(await cancel(creator, event, later + 5, { requestId }), canceled);
+  const lotteryId = event.id;
+  assert.equal(await db.lotteryEntry.count({ where: { lotteryId } }), 3);
+  assert.equal(await db.lotteryTicket.count({ where: { lotteryId } }), 0);
+  assert.deepEqual(
+    await db.notification.findMany({
+      where: { subjectId: lotteryId, source: 'lottery-canceled' },
+      select: { recipientId: true }
+    }),
+    [{ recipientId: active.account.id }]
+  );
+});
+
+test('取消时投递失败整笔回滚，发布前已达标者的历史参加时间不得早于发布', async () => {
+  const person = await member(db),
+    begin = start(9),
+    published = begin + day;
+  await sign(person, begin);
+  const event = await monthly(begin, 1, begin + 5 * day, published);
+  const lotteryId = event.id;
+  const { pool } = isolated;
+  await pool.query(
+    "CREATE FUNCTION fail_cancel_notice() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test'; END; $$"
+  );
+  await pool.query(
+    'CREATE TRIGGER test_cancel BEFORE INSERT ON "Notification" FOR EACH ROW WHEN (NEW."source"=\'lottery-canceled\') EXECUTE FUNCTION fail_cancel_notice()'
+  );
+  try {
+    await cancel(creator, event, published + 1, { status: 503 });
+    assert.equal((await db.lottery.findUniqueOrThrow({ where: { id: lotteryId } })).state, 'OPEN');
+    assert.equal(await db.lotteryEntry.count({ where: { lotteryId } }), 0);
+    assert.equal(await db.notification.count({ where: { subjectId: lotteryId } }), 0);
+  } finally {
+    await pool.query('DROP TRIGGER test_cancel ON "Notification"');
+  }
+  await cancel(creator, event, published + 2);
+  assert.equal((await entry(person, event))?.joinedAt.getTime(), published);
+  assert.equal(await db.notification.count({ where: { subjectId: lotteryId } }), 1);
+});

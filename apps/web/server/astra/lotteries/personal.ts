@@ -31,13 +31,25 @@ function personal(
 ) {
   const allowed = admitted(row, actor);
   const days = row.month
-    ? records.filter((record) => record.day.slice(0, 7) === row.month && record.at < row.drawAt)
+    ? records.filter(
+        (record) =>
+          record.day.slice(0, 7) === row.month &&
+          record.at < row.drawAt &&
+          (!row.canceledAt || record.at <= row.canceledAt)
+      )
     : null;
   const met = days?.[(row.minDays ?? 0) - 1]?.at;
-  const auto = met && allowed ? new Date(Math.max(row.createdAt.getTime(), met.getTime())) : null;
+  const auto =
+    met && allowed && !row.canceledAt ? new Date(Math.max(row.createdAt.getTime(), met.getTime())) : null;
   const joined = entry?.joinedAt ?? auto;
   const permanent = row.mode === 'AUTO' && !!entry?.leftAt;
-  const reason = !allowed ? '本场仅限正式成员参加。' : permanent ? '已放弃本场自动参加资格。' : null;
+  const reason = row.canceledAt
+    ? '抽奖已取消，不再开奖。'
+    : !allowed
+      ? '本场仅限正式成员参加。'
+      : permanent
+        ? '已放弃本场自动参加资格。'
+        : null;
   return {
     id: row.id,
     entryVersion: entry?.version ?? 0,
