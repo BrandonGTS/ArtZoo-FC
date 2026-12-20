@@ -108,7 +108,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
         />
       )}
       {!currentAlbum ? (
-        <Link className={styles.noFeatures} href="/preview/album">
+        <Link className={styles.noFeatures} href="/album">
           <i className={state.mark} aria-hidden="true" />
           <span>暂无精选照片</span>
           查看公会相册 →
@@ -147,10 +147,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
               </div>
             </Fragment>
           </div>
-          <Link
-            className={styles.albumCaption}
-            href={`/preview/album?albumId=${encodeURIComponent(currentAlbum.albumId)}`}
-          >
+          <Link className={styles.albumCaption} href={`/album/${encodeURIComponent(currentAlbum.albumId)}`}>
             精选相册 · {currentAlbum.count} 张照片
             <h2>
               <span>{currentAlbum.name}</span>

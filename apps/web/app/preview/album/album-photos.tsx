@@ -1,5 +1,8 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { openDetail, closeDetail } from '../list-navigation';
+import PaperModal from '../../../components/ui/paper-modal';
 import PreviewImage from '../preview-image';
 import { useState, type RefObject } from 'react';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
@@ -27,8 +30,20 @@ export default function AlbumPhotos({
   onSetCover: (id: string) => void;
   onRemovePhoto: (id: string, moderate: boolean) => void;
 }) {
-  const [index, setIndex] = useState(0);
-  const [open, setOpen] = useState(false);
+  const photoId = useSearchParams().get('photoId');
+  const albumPath = '/album/' + encodeURIComponent(album.id);
+  const selectedIndex = photoId === null ? -1 : album.photos.findIndex((item) => item.id === photoId);
+  const [lastIndex, rememberIndex] = useState(0);
+  if (selectedIndex >= 0 && selectedIndex !== lastIndex) rememberIndex(selectedIndex);
+  const index = selectedIndex < 0 ? lastIndex : selectedIndex;
+  function changePhoto(next: number) {
+    const photo = album.photos[next];
+    if (!photo) return;
+    const url = new URL(location.href);
+    url.searchParams.set('photoId', photo.id);
+    const { astraDetail, astraList } = history.state ?? {};
+    history.replaceState({ astraDetail, astraList }, '', url);
+  }
   const { feature, slides } = usePreviewAlbums();
   const { notify, contextHolder } = useFeedbackMessage();
 
@@ -62,7 +77,7 @@ export default function AlbumPhotos({
           if (album.canSetCover) {
             items.push({ key: 'cover', label: '设为封面', disabled: album.coverPhotoId === photo.id });
           }
-          if (album.canFeature && 'url' in photo)
+          if (feature && album.canFeature && 'url' in photo)
             items.push({ key: 'feature', label: picked ? '取消首页精选' : '设为首页精选' });
           if (photo.canDelete) items.push({ key: 'delete', label: '删除', danger: true });
           if (album.canModerate) items.push({ key: 'moderate', label: '违规删除', danger: true });
@@ -80,8 +95,7 @@ export default function AlbumPhotos({
                     selection.onToggle(photo.id);
                     return;
                   }
-                  setIndex(position);
-                  setOpen(true);
+                  openDetail(albumPath + '?photoId=' + encodeURIComponent(photo.id));
                 }}
               >
                 {'url' in photo ? <PreviewImage src={photo.url} alt="" fill /> : null}
@@ -105,7 +119,8 @@ export default function AlbumPhotos({
                     onAction={(action) => {
                       if (action === 'cover') onSetCover(photo.id);
                       else if (action === 'feature' && album.canFeature) {
-                        feature(ref, picked ? 'remove' : 'add');
+                        if (!feature?.(ref, picked ? 'remove' : 'add'))
+                          return notify('error', '未能更新精选照片，请稍后重试。');
                         notify('success', picked ? '已取消首页精选' : '已加入首页精选');
                       } else if (action === 'delete' || action === 'moderate') {
                         onRemovePhoto(photo.id, action === 'moderate');
@@ -119,12 +134,17 @@ export default function AlbumPhotos({
         })}
       </ul>
       {!album.photos.length ? <p className={styles.empty}>暂无照片</p> : null}
+      {photoId !== null && selectedIndex < 0 && (
+        <PaperModal open title="照片暂时无法查看" footer={null} onCancel={() => closeDetail(albumPath)}>
+          照片可能已移除，或当前账号没有查看权限。
+        </PaperModal>
+      )}
       <AlbumPhotoViewer
         album={album}
         index={index}
-        open={open}
-        onChange={setIndex}
-        onClose={() => setOpen(false)}
+        open={selectedIndex >= 0}
+        onChange={changePhoto}
+        onClose={() => closeDetail(albumPath)}
         afterClose={() => grid.current?.children[index + 1]?.querySelector('button')?.focus()}
       />
     </>

@@ -14,7 +14,7 @@ export default function WishComposer({
   onPublish
 }: {
   onCancel(): void;
-  onPublish(draft: WishDraft): Promise<boolean>;
+  onPublish?(draft: WishDraft): Promise<boolean>;
 }) {
   const [draftVersion, setDraftVersion] = useState(0);
   const [category, setCategory] = useState('坐骑收集');
@@ -53,7 +53,7 @@ export default function WishComposer({
                 field.reportValidity();
                 return;
               }
-            if (reading || offline || submitting.current) return;
+            if (!onPublish || reading || offline || submitting.current) return;
             setSendError('');
             submitting.current = true;
             setSending(true);
@@ -165,11 +165,17 @@ export default function WishComposer({
               )}
             </div>
             {(offline || sendError) && <p role="alert">{offline ? offlineDraft : sendError}</p>}
+            {!offline && !onPublish && <p role="status">暂时无法发布，草稿仅保留在当前页面。</p>}
             <div className="wb-compose-actions">
               <Button shape="round" onClick={onCancel}>
                 取消
               </Button>
-              <Button shape="round" type="primary" htmlType="submit" disabled={offline || sending || reading}>
+              <Button
+                shape="round"
+                type="primary"
+                htmlType="submit"
+                disabled={!onPublish || offline || sending || reading}
+              >
                 贴上心愿板
               </Button>
             </div>

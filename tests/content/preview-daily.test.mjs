@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { interact, postsFor, mentionOptions } from '../../apps/web/app/preview/daily/daily-session.ts';
+import { interact, postsFor, mentionOptions } from '../fixtures/daily/daily-session.ts';
 import {
   deliveredNotices,
   visibleNotices,

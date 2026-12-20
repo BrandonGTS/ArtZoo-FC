@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { nextPaperStack } from '../../apps/web/app/preview/wishes/scatter-papers.js';
-import { createWishSession } from '../../apps/web/app/preview/wishes/wish-session.ts';
+import { createWishSession } from '../fixtures/wishes/wish-session.ts';
 import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 import {
   deliveredNotices,

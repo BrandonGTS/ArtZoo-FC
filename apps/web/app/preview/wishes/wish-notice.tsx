@@ -9,21 +9,22 @@ import home from '../home/home-preview.module.css';
 import { inboxPath, usePreviewAccount } from '../profile/preview-account';
 import { profileDialog } from '../profile/profile-dialog';
 import WishDetail from './wish-detail';
+import { wishList } from './wish-session';
 import styles from './wish-board.module.css';
 
 export default function WishNotice({ id, replyId, close }: { id: string; replyId?: string; close(): void }) {
-  const { wishes, access } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   const fromInbox = usePathname() === inboxPath;
   const pane = useRef<HTMLDivElement>(null);
   const located = useRef(false);
-  const wish = wishes.list().find((w) => w.id === id);
+  const wish = wishList().find((w) => w.id === id);
   if (!wish)
     return (
-      <PaperModal {...profileDialog} open title="心愿已删除" footer={null} onCancel={close}>
+      <PaperModal {...profileDialog} open title="心愿暂时无法查看" footer={null} onCancel={close}>
         这张心愿单已无法查看。
       </PaperModal>
     );
-  const discussion = wishes.discussion(id);
+  const discussion = wish.discussion;
   return (
     <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
       <PaperModal
@@ -56,12 +57,7 @@ export default function WishNotice({ id, replyId, close }: { id: string; replyId
               canModerate={access.superAdmin}
               backLabel={fromInbox ? '返回消息中心' : '返回原页面'}
               replyId={replyId}
-              onChange={(value) => wishes.update(id, value)}
               onClose={close}
-              onDelete={() => {
-                close();
-                wishes.remove(id);
-              }}
             />
           </div>
         </section>

@@ -10,8 +10,8 @@ import {
   memberPhotos,
   saveAlbum,
   visibleAlbums
-} from '../../apps/web/app/preview/album/album-preview-data.ts';
-import { previewActivities } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+} from '../fixtures/album/album-preview-data.ts';
+import { previewActivities } from '../fixtures/activities/activities-preview-data.ts';
 import {
   changeFeature,
   featuredSlides,

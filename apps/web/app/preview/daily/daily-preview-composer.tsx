@@ -12,7 +12,7 @@ export default function DailyPreviewComposer({
   variant = 'share'
 }: {
   active?: boolean;
-  onPublish(submission: DailyPreviewSubmission): void;
+  onPublish?(submission: DailyPreviewSubmission): void;
   variant?: 'share' | 'reply';
 }) {
   const { logged, loginFor } = usePreviewIdentity();
@@ -46,6 +46,7 @@ export default function DailyPreviewComposer({
   }
 
   function publish(submission: DailyPreviewSubmission) {
+    if (!onPublish) return;
     onPublish(submission);
     discardAndClose();
   }
@@ -144,7 +145,7 @@ export default function DailyPreviewComposer({
               active={active && expanded}
               variant={variant}
               onCancel={discardAndClose}
-              onPublish={publish}
+              onPublish={onPublish ? publish : undefined}
             />
           )}
         </div>

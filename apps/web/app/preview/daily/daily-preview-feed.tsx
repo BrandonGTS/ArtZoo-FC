@@ -4,18 +4,10 @@ import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import AuthorAvatar, { AuthorProfiles } from '../members/author-avatar';
-import { Deliveries } from '../messages/received';
-import { useLocalPhotos } from '../preview-photos';
-import {
-  interact,
-  postsFor,
-  type DailyState,
-  type Interaction,
-  type PreviewPost,
-  type PreviewReply
-} from './daily-session';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { closeDetail, openDetail } from '../list-navigation';
+import { postsFor, type PreviewPost, type PreviewReply } from './daily-session';
 import PostPhotos from './post-photos';
-import { comment, sunset } from '../messages/inbox';
 import { ConfigProvider } from 'antd';
 import {
   createContext,
@@ -39,11 +31,11 @@ import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
-import { EmptyList } from '../page-state';
+import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
 import controlStyles from '../preview-icon-controls.module.css';
 import DailyPreviewComposer from './daily-preview-composer';
-import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
+import DailyPreviewEditor from './daily-preview-editor';
 import styles from './daily-preview.module.css';
 
 type DeleteTarget = { postId: string; replyId?: string };
@@ -51,149 +43,17 @@ type DeleteTarget = { postId: string; replyId?: string };
 const POSTS_PER_PAGE = 5;
 const graphemeSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined;
 
-const scenery = (...names: string[]) =>
-  names.map((name) => ({
-    id: name,
-    name: '日常照片',
-    url: '/artzoo/preview/profile/' + name + '.webp'
-  }));
-
-const samplePosts: readonly PreviewPost[] = [
-  {
-    id: 'sample-sunset',
-    author: '松枝',
-    authorId: 'writer-pine',
-    createdAt: '2026-11-21T18:40:00+08:00',
-    body: '海都的晚霞，今天也赶上了。',
-    photos: scenery('sunset', 'bay'),
-    replies: [
-      {
-        id: 'sunset-1',
-        author: '浅湾',
-        authorId: 'writer-inlet',
-        createdAt: '2026-11-21T18:43:00+08:00',
-        body: '今天的云特别好看。'
-      },
-      {
-        id: 'sunset-2',
-        author: '栗子',
-        authorId: 'writer-chestnut',
-        createdAt: '2026-11-21T18:51:00+08:00',
-        body: '下次我也去码头等晚霞！'
-      }
-    ],
-    likes: 36
-  },
-  {
-    id: 'sample-walk',
-    author: '浅湾',
-    authorId: 'writer-inlet',
-    createdAt: '2026-11-21T17:20:00+08:00',
-    title: '海都散步拍摄手记',
-    body: '从码头走到上层甲板，记下三个适合看日落的地方。',
-    photos: scenery('pier'),
-    replies: [
-      {
-        id: 'walk-1',
-        author: '澄叶',
-        authorId: 'writer-leaf',
-        createdAt: '2026-11-21T17:35:00+08:00',
-        body: '记下了，下次从码头走一遍。'
-      }
-    ],
-    likes: 24
-  },
-  {
-    id: 'sample-treasure',
-    author: '澄叶',
-    authorId: 'writer-leaf',
-    createdAt: '2026-11-21T16:05:00+08:00',
-    body: '今晚有人一起挖宝吗？',
-    replies: [
-      {
-        id: 'treasure-1',
-        author: '松枝',
-        authorId: 'writer-pine',
-        createdAt: '2026-11-21T16:12:00+08:00',
-        body: '我来，晚一点上线。'
-      }
-    ],
-    likes: 21
-  },
-  {
-    id: 'sample-lamp',
-    author: '栗子',
-    authorId: 'writer-chestnut',
-    createdAt: '2026-11-21T14:30:00+08:00',
-    title: '给部队房换了一盏灯',
-    body: '试了几种灯光，最后把窗边留给了那盏暖色小灯。',
-    photos: scenery('welcome'),
-    replies: [
-      {
-        id: 'lamp-1',
-        author: '浅湾',
-        authorId: 'writer-inlet',
-        createdAt: '2026-11-21T14:44:00+08:00',
-        body: '暖色小灯和窗边很搭。'
-      }
-    ],
-    likes: 18
-  },
-  {
-    id: 'sample-market',
-    author: '浅湾',
-    authorId: 'writer-inlet',
-    createdAt: '2026-11-21T12:15:00+08:00',
-    body: '中午去了一趟格里达尼亚，顺手拍了市集旁的小路。',
-    photos: scenery('flowers'),
-    replies: [],
-    likes: 9
-  },
-  {
-    id: 'sample-fishing',
-    author: '澄叶',
-    authorId: 'writer-leaf',
-    createdAt: '2026-11-21T10:50:00+08:00',
-    body: '在湾边钓到一条新鱼，终于补齐了这一页图鉴。',
-    replies: [],
-    likes: 6
-  },
-  {
-    id: 'coast',
-    authorId: 'owner',
-    author: '白桃乌龙',
-    createdAt: '2026-11-20T18:55:00+08:00',
-    body: sunset,
-    photos: scenery('sunset', 'wave'),
-    likes: 36,
-    replies: [
-      {
-        id: 'coast-comment',
-        authorId: 'traveler-5',
-        author: '薄荷拿铁',
-        createdAt: '2026-11-21T19:10:00+08:00',
-        body: comment
-      },
-      {
-        id: 'coast-cloud',
-        author: '浅湾',
-        authorId: 'writer-inlet',
-        createdAt: '2026-11-20T19:00:00+08:00',
-        body: '好漂亮！'
-      }
-    ]
-  }
-];
-
 function PostByline({ author, createdAt, location }: Pick<PreviewPost, 'author' | 'createdAt' | 'location'>) {
   return (
     <header className={styles.byline}>
       <div className={styles.person}>
         <span className={styles.authorName}>{author}</span>
-        <span className={styles.location}>
-          <DailyToolbarIcon kind="server" />
-          {location ?? '莫古力·神拳痕'}
-        </span>
+        {location && (
+          <span className={styles.location}>
+            <DailyToolbarIcon kind="server" />
+            {location}
+          </span>
+        )}
       </div>
       <time dateTime={createdAt}>{formatPreviewDateTime(createdAt).label}</time>
     </header>
@@ -294,7 +154,6 @@ type ReplyPanel = {
 type PostInteractions = {
   post: PreviewPost;
   onLike(): void;
-  onReply(submission: DailyPreviewSubmission, parentId?: string): void;
   onReplyLike(replyId: string): void;
   onRequestDelete(replyId?: string): void;
   menuDisabled: boolean;
@@ -362,7 +221,6 @@ function ReplyItem({
   depth,
   replyCount,
   active,
-  onReply,
   onLike,
   onRequestDelete,
   menuDisabled
@@ -372,7 +230,6 @@ function ReplyItem({
   depth: number;
   replyCount: number;
   active: boolean;
-  onReply(submission: DailyPreviewSubmission): void;
   onLike(): void;
   onRequestDelete(): void;
   menuDisabled: boolean;
@@ -452,10 +309,6 @@ function ReplyItem({
               variant="reply"
               active={active && open}
               onCancel={closeEditor}
-              onPublish={(submission) => {
-                onReply(submission);
-                closeEditor();
-              }}
             />
           </>
         )}
@@ -470,16 +323,14 @@ function PostReplies({
   replies,
   locate,
   panel,
-  onReply,
   onReplyLike,
   onRequestDelete,
   menuDisabled
-}: Pick<PostInteractions, 'onReply' | 'onReplyLike' | 'onRequestDelete' | 'menuDisabled'> & {
+}: Pick<PostInteractions, 'onReplyLike' | 'onRequestDelete' | 'menuDisabled'> & {
   replies: readonly PreviewReply[];
   locate?: string;
   panel: ReplyPanel;
 }) {
-  const [announcement, setAnnouncement] = useState('');
   // Mount on first expansion. Keep editors alive when the thread collapses again.
   const [limit, setLimit] = useState(panel.open ? replyBatch : 0);
   if (!limit && !panel.open) return <section id={panel.id} hidden />;
@@ -494,12 +345,6 @@ function PostReplies({
     if (parentId) replyCounts.set(parentId, (replyCounts.get(parentId) ?? 0) + 1);
   }
 
-  function publishReply(submission: DailyPreviewSubmission, parentId?: string) {
-    onReply(submission, parentId);
-    setLimit(visible + 1);
-    setAnnouncement('回复已发布，共 ' + (replies.length + 1) + ' 条回复。');
-  }
-
   return (
     <section
       className={styles.replySection}
@@ -508,10 +353,7 @@ function PostReplies({
       tabIndex={-1}
       hidden={!panel.open}
     >
-      <DailyPreviewComposer variant="reply" active={panel.open} onPublish={publishReply} />
-      <span className={styles.visuallyHidden} role="status">
-        {announcement}
-      </span>
+      <DailyPreviewComposer variant="reply" active={panel.open} />
       {replies.length > 0 && (
         <ul className={styles.replyList} aria-label="回复列表">
           {replies.slice(0, visible).map((reply) => (
@@ -522,7 +364,6 @@ function PostReplies({
               depth={replyById.get(reply.id)?.depth ?? 0}
               replyCount={replyCounts.get(reply.id) ?? 0}
               active={panel.open}
-              onReply={(submission) => publishReply(submission, reply.id)}
               onLike={() => onReplyLike(reply.id)}
               onRequestDelete={() => onRequestDelete(reply.id)}
               menuDisabled={menuDisabled}
@@ -554,7 +395,6 @@ function DailyPreviewCard({
   searchPattern,
   onOpen,
   onLike,
-  onReply,
   onReplyLike,
   onRequestDelete,
   menuDisabled
@@ -587,7 +427,6 @@ function DailyPreviewCard({
       <PostReplies
         replies={post.replies}
         panel={panel}
-        onReply={onReply}
         onReplyLike={onReplyLike}
         onRequestDelete={onRequestDelete}
         menuDisabled={menuDisabled}
@@ -642,7 +481,6 @@ function DailyPreviewDetail({
   open,
   onClose,
   onLike,
-  onReply,
   onReplyLike,
   onRequestDelete,
   menuDisabled
@@ -722,7 +560,6 @@ function DailyPreviewDetail({
           locate={locate}
           replies={post.replies}
           panel={panel}
-          onReply={onReply}
           onReplyLike={onReplyLike}
           onRequestDelete={onRequestDelete}
           menuDisabled={menuDisabled}
@@ -732,43 +569,33 @@ function DailyPreviewDetail({
   );
 }
 
-function usePostSession() {
-  const [state, setState] = useState<DailyState>({ posts: samplePosts, receipts: [] });
-  const { access, community } = usePreviewAccount();
-  function dispatch(event: Interaction) {
-    const now = Date.now();
-    setState((current) => interact(current, community, access.accountId, event, now));
-  }
-  return { state, setState, dispatch, media: useLocalPhotos(), sequenceRef: useRef(0) };
-}
-const Session = createContext<ReturnType<typeof usePostSession> | null>(null);
-export function DailySession({ children }: { children: ReactNode }) {
-  const session = usePostSession();
-  const { access } = usePreviewAccount();
-  return (
-    <Session.Provider value={session}>
-      <Deliveries items={session.state.receipts} accountId={access.accountId}>
-        {children}
-      </Deliveries>
-    </Session.Provider>
-  );
+const Session = createContext<readonly PreviewPost[]>([]);
+export function DailySession({
+  children,
+  posts = []
+}: {
+  children: ReactNode;
+  posts?: readonly PreviewPost[];
+}) {
+  return <Session.Provider value={posts}>{children}</Session.Provider>;
 }
 
 type DailyNotice = { postId: string; replyId?: string; close(): void };
 
 export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyNotice; memberId?: string }) {
   const { notify, contextHolder } = useFeedbackMessage();
-  const { state, setState, sequenceRef, media, dispatch } = useContext(Session)!;
+  const records = useContext(Session);
+  const path = usePathname();
+  const params = useSearchParams();
+  const directId = !memberId && !notice && path.startsWith('/daily/') ? path.slice('/daily/'.length) : null;
   const { access, community } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
   const identity = access.accountId;
-  const posts = postsFor(state.posts, identity, community, memberId);
+  const posts = postsFor(records, identity, community, memberId);
   const [requestedPage, setPage] = useListState('requestedPage', 1, !memberId && !notice);
   const [query, setQuery] = useListState('query', '', !memberId && !notice);
   const [keyword, setKeyword] = useListState('keyword', '', !memberId && !notice);
-  const [publishedCount, setPublishedCount] = useState(0);
   const [detailPostId, setDetailPostId] = useState<string | null>(null);
-  const [detailOpen, setDetailOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
@@ -778,7 +605,6 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
   if (previous !== identity + access.admin) {
     remember(identity + access.admin);
     setDeleteOpen(false);
-    setPublishedCount(0);
   }
   const searchPattern = keyword
     ? new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
@@ -790,7 +616,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
   const page = Math.min(requestedPage, totalPages);
   const pageOffset = (page - 1) * POSTS_PER_PAGE;
   const visiblePosts = matchingPosts.slice(pageOffset, pageOffset + POSTS_PER_PAGE);
-  const detailPost = posts.find((post) => post.id === (notice?.postId ?? detailPostId));
+  const detailPost = posts.find((post) => post.id === (notice?.postId ?? directId ?? detailPostId));
 
   function search(value: string) {
     setKeyword(value.trim());
@@ -802,24 +628,6 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
     search('');
   }
 
-  function submit({ body, files, mentions }: DailyPreviewSubmission, postId?: string, parentId?: string) {
-    if (!access.signed) return;
-    dispatch({
-      kind: 'publish',
-      id: 'local-' + ++sequenceRef.current,
-      postId,
-      parentId,
-      content: { body, photos: files.map(media.create), mentions }
-    });
-  }
-
-  function publish(submission: DailyPreviewSubmission) {
-    if (!access.signed) return;
-    submit(submission);
-    clearSearch();
-    setPublishedCount((count) => count + 1);
-  }
-
   function requestDelete(postId: string, replyId?: string) {
     const focused = document.activeElement;
     deleteReturnFocus.current = focused instanceof HTMLElement ? focused : null;
@@ -827,55 +635,9 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
     setDeleteOpen(true);
   }
 
-  function removeReply(postId: string, replyId: string) {
-    const post = posts.find((current) => current.id === postId);
-    if (!post) return;
-
-    const removed = new Set([replyId]);
-    for (const reply of post.replies) {
-      if (reply.parentId && removed.has(reply.parentId)) removed.add(reply.id);
-    }
-
-    const row = deleteReturnFocus.current?.closest('[data-reply-id]');
-    let next = row?.nextElementSibling;
-    while (next instanceof HTMLElement && removed.has(next.dataset.replyId ?? '')) {
-      next = next.nextElementSibling;
-    }
-    const neighbor = next ?? row?.previousElementSibling;
-    deleteReturnFocus.current =
-      neighbor?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]') ??
-      row?.closest<HTMLElement>('[aria-label="回复区"]') ??
-      null;
-
-    remove(postId, removed);
-    notify('success', '已从预览移除回复');
-  }
-
-  function removePost(postId: string) {
-    const index = visiblePosts.findIndex((post) => post.id === postId);
-    const item = postsListRef.current?.children[index];
-    const neighbor = item?.nextElementSibling ?? item?.previousElementSibling;
-    deleteReturnFocus.current =
-      neighbor?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]') ?? null;
-    if (detailPostId === postId) {
-      setDetailOpen(false);
-      setDetailPostId(null);
-    }
-
-    remove(postId);
-    if (notice) notice.close();
-    else notify('success', '已从预览移除这条分享');
-  }
-
   function confirmDelete() {
-    if (!deleteOpen || !deleteTarget) return;
-
-    const { postId, replyId } = deleteTarget;
-    const post = posts.find((item) => item.id === postId);
-    const target = replyId ? post?.replies.find((item) => item.id === replyId) : post;
-    if (!target || !(target.mine || access.admin)) return;
-    if (replyId) removeReply(postId, replyId);
-    else removePost(postId);
+    if (!deleteTarget || !deleteOpen) return;
+    notify('error', '暂时无法删除，请稍后重试。');
     setDeleteOpen(false);
   }
 
@@ -886,34 +648,15 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
     else postsListRef.current?.closest<HTMLElement>('[role="dialog"], [data-preview-page]')?.focus();
   }
 
-  function remove(postId: string, ids?: Set<string>) {
-    const post = state.posts.find((p) => p.id === postId);
-    if (!post) return;
-    const entries = ids ? post.replies.filter((reply) => ids.has(reply.id)) : [post, ...post.replies];
-    media.release(entries.flatMap((entry) => entry.photos ?? []));
-    setState((current) => ({
-      posts: current.posts.flatMap((p) =>
-        p.id !== postId
-          ? [p]
-          : ids
-            ? [{ ...p, replies: p.replies.filter((reply) => !ids.has(reply.id)) }]
-            : []
-      ),
-      receipts: current.receipts.map((item) =>
-        item.subjectId === postId && (!ids || ('replyId' in item && item.replyId && ids.has(item.replyId)))
-          ? { ...item, summary: ids ? '这条回复已删除' : '这条日常已删除' }
-          : item
-      )
-    }));
+  function like() {
+    notify('error', '暂时无法点赞，请稍后重试。');
   }
 
-  function like(postId: string, replyId?: string) {
-    dispatch({ kind: 'like', postId, replyId });
-  }
+  if (directId && !detailPost) return <MissingState target="日常" back={() => closeDetail('/daily')} />;
 
   const heading = (
     <>
-      <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
+      <PreviewHeader announcement="暂无公告">
         <div className={homeStyles.hero + ' ' + styles.hero}>
           <h1 className={homeStyles.visuallyHidden}>公会日常</h1>
           <div
@@ -953,10 +696,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
           </search>
         </div>
       </PreviewHeader>
-      {access.signed && <DailyPreviewComposer key={identity} onPublish={publish} />}
-      <span className={styles.visuallyHidden} role="status">
-        {publishedCount > 0 ? `已发布到列表顶部，本次共发布 ${publishedCount} 条分享。` : ''}
-      </span>
+      {access.signed && <DailyPreviewComposer key={identity} />}
     </>
   );
   const feed = (
@@ -969,12 +709,11 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
               post={post}
               searchPattern={searchPattern}
               onOpen={() => {
-                setDetailPostId(post.id);
-                setDetailOpen(true);
+                if (memberId) setDetailPostId(post.id);
+                else openDetail('/daily/' + encodeURIComponent(post.id));
               }}
-              onLike={() => like(post.id)}
-              onReply={(submission, parentId) => submit(submission, post.id, parentId)}
-              onReplyLike={(replyId) => like(post.id, replyId)}
+              onLike={like}
+              onReplyLike={like}
               onRequestDelete={(replyId) => requestDelete(post.id, replyId)}
               menuDisabled={deleteOpen}
             />
@@ -1015,7 +754,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
         />
       </ConfigProvider>
       {notice && !detailPost && (
-        <PaperModal open title="分享已删除" footer={null} onCancel={notice.close}>
+        <PaperModal open title="分享暂时无法查看" footer={null} onCancel={notice.close}>
           这条日常已无法查看。
         </PaperModal>
       )}
@@ -1024,12 +763,11 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
           key={detailPost.id}
           post={detailPost}
           searchPattern={searchPattern}
-          open={!!notice || detailOpen}
-          locate={notice?.replyId}
-          onClose={notice?.close ?? (() => setDetailOpen(false))}
-          onLike={() => like(detailPost.id)}
-          onReply={(submission, parentId) => submit(submission, detailPost.id, parentId)}
-          onReplyLike={(replyId) => like(detailPost.id, replyId)}
+          open
+          locate={notice?.replyId ?? (directId ? (params.get('commentId') ?? undefined) : undefined)}
+          onClose={notice?.close ?? (directId ? () => closeDetail('/daily') : () => setDetailPostId(null))}
+          onLike={like}
+          onReplyLike={like}
           onRequestDelete={(replyId) => requestDelete(detailPost.id, replyId)}
           menuDisabled={deleteOpen || !!dialog}
         />

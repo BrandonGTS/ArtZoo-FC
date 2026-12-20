@@ -40,10 +40,10 @@ export default function AlbumPreviewDetail({
   back: Ref<HTMLButtonElement>;
   onBack: () => void;
   onEdit: () => void;
-  onUpload: (files: File[]) => void;
-  onSetCover: (id: string) => void;
-  onRemovePhotos: (ids: ReadonlySet<string>) => void;
-  onRemoveAlbum: () => void;
+  onUpload: (files: File[]) => boolean;
+  onSetCover: (id: string) => boolean;
+  onRemovePhotos: (ids: ReadonlySet<string>) => boolean;
+  onRemoveAlbum: () => boolean;
 }) {
   const { notify, contextHolder } = useFeedbackMessage();
   const titleId = useId();
@@ -89,13 +89,12 @@ export default function AlbumPreviewDetail({
     }
     if (removal.target === 'photo') {
       if (!photoToRemove || !(removal.moderate ? album.canModerate : photoToRemove.canDelete)) return;
+      if (!onRemovePhotos(new Set([photoToRemove.id]))) return;
       focusAfterRemoval.current = photoIndex;
-      onRemovePhotos(new Set([photoToRemove.id]));
       notify('success', '已删除照片');
       return;
     }
-    if (canDeleteSelection) {
-      onRemovePhotos(selection);
+    if (canDeleteSelection && onRemovePhotos(selection)) {
       setSelection(new Set());
       notify('success', `已删除 ${selectedPhotos.length} 张照片`);
     }
@@ -168,7 +167,7 @@ export default function AlbumPreviewDetail({
         selection={bulk ? { ids: selection, onToggle: togglePhoto } : undefined}
         onSetCover={(id) => {
           if (!album.canSetCover || id === album.coverPhotoId) return;
-          onSetCover(id);
+          if (!onSetCover(id)) return;
           notify('success', '相册封面已更新');
         }}
         onRemovePhoto={(id, moderate) => requestRemoval({ target: 'photo', id, moderate })}
@@ -189,7 +188,7 @@ export default function AlbumPreviewDetail({
             onCancel={() => setUploadOpen(false)}
             onUpload={(files) => {
               if (!album.canUpload || !files.length) return;
-              onUpload(files);
+              if (!onUpload(files)) return;
               setUploadOpen(false);
               notify('success', `已上传 ${files.length} 张照片`);
             }}

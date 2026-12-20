@@ -1,10 +1,10 @@
 'use client';
 
-import { closeLayer, openLayer, replaceListParam } from '../list-navigation';
+import { closeDetail, openDetail } from '../list-navigation';
 import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import PreviewImage from '../preview-image';
-import { useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
 import { artzooTheme } from '../../../components/providers';
@@ -17,22 +17,26 @@ import PreviewHeader from '../preview-header';
 import { usePreviewAccount } from '../profile/preview-account';
 import AlbumEditor from './album-editor';
 import { usePreviewAlbums } from './preview-albums';
-import { categories, albumActivity, albumForViewer, appendPhotos } from './album-preview-data';
+import { categories, albumActivity, albumForViewer } from './album-preview-data';
 import { EmptyList, MissingState } from '../page-state';
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
 
 export default function AlbumPreviewContent() {
-  const params = useSearchParams();
+  const path = usePathname();
   const [category, setCategory] = useListState('category', '全部');
   const [query, setQuery] = useListState('query', '');
   const [appliedQuery, setAppliedQuery] = useListState('appliedQuery', '');
-  const { albums, setAlbums, media } = usePreviewAlbums();
+  const { albums } = usePreviewAlbums();
   const { access, names } = usePreviewAccount();
   const { notify, contextHolder } = useFeedbackMessage();
+  function unavailable() {
+    notify('error', '暂时无法修改相册，请稍后再试。');
+    return false;
+  }
   const [editing, edit] = useState<string>();
   if (editing && editing !== access.accountId) edit(undefined);
-  const albumId = params.get('albumId') ?? albums.find((item) => item.name === params.get('album'))?.id;
+  const albumId = path.startsWith('/album/') ? path.slice('/album/'.length) : undefined;
   const root = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
@@ -58,8 +62,7 @@ export default function AlbumPreviewContent() {
     (albumId ? back.current : (trigger ?? catalogTitle.current))?.focus({ preventScroll: true });
   }, [albumId, origin]);
 
-  if ((params.has('albumId') || params.has('album')) && !album)
-    return <MissingState target="相册" back={() => closeLayer('albumId')} />;
+  if (albumId && !album) return <MissingState target="相册" back={() => closeDetail('/album')} />;
 
   return (
     <div ref={root} className={daily.daily}>
@@ -69,26 +72,11 @@ export default function AlbumPreviewContent() {
           album={selected}
           activities={activities.map(({ activity }) => activity)}
           close={() => edit(undefined)}
-          done={(next) => {
-            if (selected) {
-              setAlbums((current) => current.map((item) => (item.id === next.id ? next : item)));
-              if (params.has('album')) replaceListParam('album', next.name);
-            } else {
-              setAlbums((current) => [next, ...current]);
-              setCategory('全部');
-              setQuery('');
-              setAppliedQuery('');
-              remember({ top: 0 });
-              openLayer('albumId', next.id);
-            }
-            edit(undefined);
-            notify('success', selected ? '相册已更新' : '相册已创建');
-          }}
         />
       )}
       <div hidden={album !== undefined}>
         <ConfigProvider theme={artzooTheme}>
-          <PreviewHeader announcement="本周六 20:00 公会团本开荒，记得提前上线集合。">
+          <PreviewHeader announcement="暂无公告">
             <div
               className={
                 home.hero +
@@ -156,7 +144,7 @@ export default function AlbumPreviewContent() {
                         id: item.id,
                         top: root.current?.closest('[data-preview-page]')?.scrollTop ?? 0
                       });
-                      openLayer('albumId', item.id);
+                      openDetail('/album/' + encodeURIComponent(item.id));
                     }}
                   >
                     <span
@@ -203,7 +191,7 @@ export default function AlbumPreviewContent() {
             {albums.length
               ? '没有找到相册，试试其他分类或关键词。'
               : access.signed
-                ? '这里还没有相册。点击「创建相册」记录第一次合影吧。'
+                ? '这里还没有相册。'
                 : '暂时没有公开的相册。'}
           </EmptyList>
         )}
@@ -219,45 +207,11 @@ export default function AlbumPreviewContent() {
             }}
             onEdit={() => edit(access.accountId)}
             back={back}
-            onBack={() => closeLayer('albumId')}
-            onUpload={(files) => {
-              if (!album.canUpload) return;
-              const photos = files.map(media.create);
-              setAlbums((current) =>
-                current.map((item) =>
-                  item.id === album.id ? appendPhotos(item, photos, access, registered) : item
-                )
-              );
-            }}
-            onSetCover={(coverPhotoId) =>
-              album.canSetCover &&
-              setAlbums((current) =>
-                current.map((item) => (item.id === album.id ? { ...item, coverPhotoId } : item))
-              )
-            }
-            onRemovePhotos={(ids) => {
-              if (!album.canModerate && album.photos.some((photo) => ids.has(photo.id) && !photo.canDelete))
-                return;
-              media.release(album.photos.filter((photo) => ids.has(photo.id)));
-              setAlbums((current) =>
-                current.map((item) =>
-                  item.id === album.id
-                    ? {
-                        ...item,
-                        photos: item.photos.filter((photo) => !ids.has(photo.id)),
-                        coverPhotoId:
-                          item.coverPhotoId && ids.has(item.coverPhotoId) ? null : item.coverPhotoId
-                      }
-                    : item
-                )
-              );
-            }}
-            onRemoveAlbum={() => {
-              if (!album.canDelete && !album.canModerate) return;
-              media.release(album.photos);
-              setAlbums((current) => current.filter((item) => item.id !== album.id));
-              closeLayer('albumId');
-            }}
+            onBack={() => closeDetail('/album')}
+            onUpload={unavailable}
+            onSetCover={unavailable}
+            onRemovePhotos={unavailable}
+            onRemoveAlbum={unavailable}
           />
         </ConfigProvider>
       ) : null}

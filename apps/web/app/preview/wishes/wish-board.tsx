@@ -1,10 +1,16 @@
 'use client';
 
+import { usePathname, useSearchParams } from 'next/navigation';
+import { closeDetail, openDetail } from '../list-navigation';
+import { MissingState } from '../page-state';
+import { wishList } from './wish-session';
+import WishNotice from './wish-notice';
 import { usePreviewAccount } from '../profile/preview-account';
 import { AuthorProfiles } from '../members/author-avatar';
 import { ConfigProvider } from 'antd';
 import { createPortal, flushSync } from 'react-dom';
 import {
+  useEffect,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -34,6 +40,12 @@ function Planks() {
 type BoardPage = { announcement: string; title: string };
 
 export default function WishBoard(page: BoardPage) {
+  const path = usePathname();
+  const [, , id, action] = path.split('/');
+  if (id && id !== 'new' && (action || !wishList().some((item) => item.id === id))) {
+    const target = action === 'activity' ? '关联活动' : action === 'edit' ? '心愿编辑' : '心愿';
+    return <MissingState target={target} back={() => closeDetail('/wishes')} />;
+  }
   return <WishPapers page={page} />;
 }
 
@@ -50,41 +62,59 @@ export function WishPapers(props: PaperView) {
   );
 }
 function Papers({ page, cardTemplate, memberId }: PaperView) {
-  const { wishes, access, owner, guest, friend } = usePreviewAccount();
+  const { access } = usePreviewAccount();
+  const path = usePathname();
+  const params = useSearchParams();
+  const onBoard = !!page;
+  const deepLink = onBoard && path.startsWith('/wishes/') ? path.slice('/wishes/'.length) : undefined;
   const viewer = access.accountId;
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const controller = useRef<ReturnType<typeof mountWishBoard> | null>(null);
   const [selected, select] = useState<string>();
   const editorId = useId();
-  const list = () => wishes.list(memberId);
+  const list = () => wishList(memberId);
   const wish = selected ? list().find((item) => item.id === selected) : undefined;
-  const discussion = wish && wishes.discussion(wish.id);
+  const discussion = wish?.discussion;
   const cards = useEffectEvent(list);
-  const publish = useEffectEvent((item: Wish) => wishes.publish(item, access));
-  const remove = useEffectEvent(wishes.remove);
   useLayoutEffect(() => {
     if (!root) return;
     const board = mountWishBoard(root, {
       overlay: overlay.current,
       wishes: cards(),
-      onPublish: (item: Wish) => publish(item),
-      onRemove: (id: string) => remove(id),
-      showDetail: (next: Wish | null) => flushSync(() => select(next?.id))
+      onCancel: () => {
+        if (location.pathname === '/wishes/new') closeDetail('/wishes');
+      },
+      showDetail: (next: Wish | null) => {
+        if (next) {
+          flushSync(() => select(next.id));
+          if (onBoard && location.pathname === '/wishes')
+            openDetail('/wishes/' + encodeURIComponent(next.id));
+        } else {
+          if (onBoard && location.pathname.startsWith('/wishes/')) closeDetail('/wishes');
+          select(undefined);
+        }
+      }
     });
     controller.current = board;
     return () => {
       controller.current = null;
       board.dispose();
     };
-  }, [root]);
+  }, [root, onBoard]);
   // Keep the open paper and its scroll position when login changes who is reading it.
   useLayoutEffect(() => {
     controller.current?.changeViewer(cards());
-  }, [viewer, memberId, owner.name, guest.name, friend.name, access.canPublishWish]);
-  useLayoutEffect(() => {
-    controller.current?.syncCards(cards());
-  }, [wishes.revision]);
+  }, [viewer, memberId, access.canPublishWish]);
+  useEffect(() => {
+    if (!onBoard || !root) return;
+    if (path === '/wishes/new' && access.canPublishWish) controller.current?.openComposer();
+    if (path === '/wishes') {
+      void controller.current?.cancelComposer();
+      void controller.current?.closeDetail();
+    }
+  }, [path, onBoard, root, viewer, access.canPublishWish]);
+
   const ink = { '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties;
   const papers = <div className={page ? 'wb-papers' : styles.cards} data-papers />;
   const detail = (
@@ -106,11 +136,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                   backLabel={page ? '返回心愿板' : '返回个人主页'}
                   canModerate={access.superAdmin}
                   discussion={discussion}
-                  onChange={(discussion) => wishes.update(wish.id, discussion)}
                   onClose={() => void controller.current?.closeDetail()}
-                  onDelete={() => {
-                    void controller.current?.closeDetail({ removeWish: true });
-                  }}
                 />
               )}
             </div>
@@ -159,7 +185,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                     aria-haspopup="dialog"
                     aria-controls={editorId}
                     aria-expanded="false"
-                    onClick={() => controller.current?.openComposer()}
+                    onClick={() => openDetail('/wishes/new')}
                   >
                     <span className={styles.quillIcon} aria-hidden="true" />
                     添加心愿单
@@ -173,15 +199,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                   data-pause-page-wheel
                   hidden
                 >
-                  <WishComposer
-                    key={viewer}
-                    onCancel={() => void controller.current?.cancelComposer()}
-                    onPublish={(draft) =>
-                      access.canPublishWish
-                        ? (controller.current?.publishWish(draft) ?? Promise.resolve(false))
-                        : Promise.resolve(false)
-                    }
-                  />
+                  <WishComposer key={viewer} onCancel={() => void controller.current?.cancelComposer()} />
                 </div>
               </div>
               <div className="wb-frame-ornaments" aria-hidden="true">
@@ -209,6 +227,13 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                 root.closest('.ant-modal-wrap') ?? root.ownerDocument.body
               )}
           </div>
+        )}
+        {deepLink && deepLink !== 'new' && !selected && (
+          <WishNotice
+            id={deepLink}
+            replyId={params.get('commentId') ?? undefined}
+            close={() => closeDetail('/wishes')}
+          />
         )}
         <span className="wb-status" data-status role="status" />
         <div hidden data-models>

@@ -1,32 +1,24 @@
 import { useOffline, offlineDraft } from '../use-offline';
-import { Button, Input, Switch, type InputRef } from 'antd';
-import { useRef, useState } from 'react';
+import { Button, Input, Switch } from 'antd';
+import { useState } from 'react';
 import { Choices, Dialog } from '../management/controls';
 import { formatPreviewDateTime } from '../preview-format';
 import { usePreviewAccount } from '../profile/preview-account';
 import type { PreviewActivity } from '../activities/activities-preview-data';
-import {
-  albumCategories,
-  linkableActivities,
-  saveAlbum,
-  type Album,
-  type AlbumDraft
-} from './album-preview-data';
+import { albumCategories, linkableActivities, type Album, type AlbumDraft } from './album-preview-data';
 import { usePreviewAlbums } from './preview-albums';
 import s from './album-preview.module.css';
 
 export default function AlbumEditor({
   album,
   activities,
-  close,
-  done
+  close
 }: {
   album?: Album;
   activities: PreviewActivity[];
   close(): void;
-  done(next: Album): void;
 }) {
-  const { access, viewer } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   const { albums } = usePreviewAlbums();
   const [draft, change] = useState<AlbumDraft>(
     album ?? {
@@ -39,23 +31,8 @@ export default function AlbumEditor({
     }
   );
   const offline = useOffline();
-  const saved = useRef(false);
-  const [error, fail] = useState('');
-  const nameInput = useRef<InputRef>(null);
   function patch(fields: Partial<AlbumDraft>) {
     change({ ...draft, ...fields });
-    fail('');
-  }
-  function save() {
-    if (offline || saved.current) return;
-    const result = saveAlbum(albums, access, viewer.name, draft, activities, Date.now(), album?.id);
-    if (typeof result === 'string') {
-      fail(result);
-      nameInput.current?.focus();
-    } else {
-      saved.current = true;
-      done(result);
-    }
   }
   const options = linkableActivities(activities, albums, access);
   const linked = activities.find((a) => a.id === draft.activityId);
@@ -66,7 +43,7 @@ export default function AlbumEditor({
       actions={
         <>
           <Button onClick={close}>取消</Button>
-          <Button type="primary" disabled={offline || !draft.name.trim()} onClick={save}>
+          <Button type="primary" disabled>
             {album ? '保存' : '创建相册'}
           </Button>
         </>
@@ -77,17 +54,14 @@ export default function AlbumEditor({
           <strong>相册名称</strong>
         </label>
         <Input
-          ref={nameInput}
           id="album-name"
-          aria-invalid={!!error}
           autoComplete="off"
           value={draft.name}
           maxLength={100}
           onChange={(e) => patch({ name: e.target.value })}
           placeholder="给相册起个名字"
         />
-        {offline && <p role="status">{offlineDraft}</p>}
-        {error && <p role="alert">{error}</p>}
+        <p role="status">{offline ? offlineDraft : '相册暂时无法保存，请稍后再试。'}</p>
       </section>
       <section>
         <strong>相册分类</strong>

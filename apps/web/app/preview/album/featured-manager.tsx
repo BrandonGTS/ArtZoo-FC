@@ -26,7 +26,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
   const album = options.find((a) => a.id === id) ?? options[0];
 
   function apply(photo: PhotoRef, action: FeatureAction) {
-    feature(photo, action);
+    if (!feature?.(photo, action)) return notify('error', '暂时无法更新精选照片，请稍后再试。');
     notify(
       'success',
       action === 'add' ? '已加入首页精选' : action === 'remove' ? '已取消首页精选' : '已更新展示顺序'
@@ -59,7 +59,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
                     </div>
                     <Button
                       type="text"
-                      disabled={!i}
+                      disabled={!feature || !i}
                       aria-label={'上移第 ' + (i + 1) + ' 张'}
                       onClick={() => apply(item, 'up')}
                     >
@@ -67,13 +67,13 @@ export default function FeaturedManager({ close }: { close(): void }) {
                     </Button>
                     <Button
                       type="text"
-                      disabled={i === slides.length - 1}
+                      disabled={!feature || i === slides.length - 1}
                       aria-label={'下移第 ' + (i + 1) + ' 张'}
                       onClick={() => apply(item, 'down')}
                     >
                       <MenuIcon name="down" />
                     </Button>
-                    <Button type="text" onClick={() => apply(item, 'remove')}>
+                    <Button type="text" disabled={!feature} onClick={() => apply(item, 'remove')}>
                       取消精选
                     </Button>
                   </li>
@@ -95,7 +95,11 @@ export default function FeaturedManager({ close }: { close(): void }) {
                 onChange={choose}
                 options={options.map((a) => ({ value: a.id, label: a.name }))}
               />
-              <p>只展示公开相册中的照片，点选后立即更新首页。</p>
+              <p>
+                {feature
+                  ? '只展示公开相册中的照片，点选后立即更新首页。'
+                  : '精选照片暂时无法修改，请稍后再试。'}
+              </p>
               <ul aria-label="选择首页精选" className={s.photos}>
                 {album.photos.map((photo) => {
                   if (!('url' in photo)) return null;
@@ -108,6 +112,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
                         className={s.photoTile}
                         aria-label={photo.name}
                         aria-pressed={index >= 0}
+                        disabled={!feature}
                         onClick={() => apply(ref, index >= 0 ? 'remove' : 'add')}
                       >
                         <Image unoptimized fill src={photo.url} alt="" />

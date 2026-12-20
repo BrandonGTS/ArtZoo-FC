@@ -11,9 +11,10 @@ import MenuIcon from '../profile/menu-icon';
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import StickerText from '../../../components/stickers/sticker-text';
 import DailyPreviewComposer from '../daily/daily-preview-composer';
-import DailyPreviewEditor, { type DailyPreviewSubmission } from '../daily/daily-preview-editor';
+import DailyPreviewEditor from '../daily/daily-preview-editor';
 import { PreviewDeleteDialog, PreviewManagementMenu } from '../preview-management';
-import { formatPreviewDateTime } from '../preview-format';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { wishList } from './wish-session';
 import control from '../preview-icon-controls.module.css';
 import daily from '../daily/daily-preview.module.css';
 import styles from './wish-board.module.css';
@@ -47,16 +48,18 @@ export type Wish = {
 export type WishDiscussion = { interested: boolean; replies: Reply[] };
 
 function InterestList({ wishId }: { wishId: string }) {
-  const { wishes, community } = usePreviewAccount();
-  const ids = wishes.interestIds(wishId);
+  const { community } = usePreviewAccount();
+  const ids = wishList().find((wish) => wish.id === wishId)?.interestedIds ?? [];
   const [page, change] = useState(1);
   const pages = Math.ceil(ids.length / 10);
   const current = Math.min(page, pages);
+  if (!ids.length) return <p role="status">暂时无法查看名单，请稍后再试。</p>;
   return (
     <>
       <div role="group" aria-label="感兴趣的成员" className={styles.interests}>
         {ids.slice((current - 1) * 10, current * 10).map((id) => {
-          const person = community.find((m) => m.id === id)!;
+          const person = community.find((m) => m.id === id && m.active);
+          if (!person) return null;
           return (
             <MemberProfileButton key={id} member={person}>
               <PreviewImage avatarSize={36} alt="" src={person.avatar} />
@@ -97,19 +100,15 @@ export default function WishDetail({
   wish,
   replyId,
   discussion,
-  onChange,
   backLabel,
   onClose,
-  onDelete,
   canModerate
 }: {
   wish: Wish;
   replyId?: string;
   discussion: WishDiscussion;
-  onChange(value: WishDiscussion): void;
   backLabel: string;
   onClose(): void;
-  onDelete(): void;
   canModerate: boolean;
 }) {
   const { logged, loginFor } = usePreviewIdentity();
@@ -121,7 +120,7 @@ export default function WishDetail({
   const { interested, replies } = discussion;
   const [expanded, toggle] = useState(false);
   const count = wish.count + Number(interested);
-  const [stampTouched, setStampTouched] = useState(false);
+  const { notify, contextHolder } = useFeedbackMessage();
   function requestDelete(reply?: string) {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDeleting({ reply });
@@ -129,21 +128,6 @@ export default function WishDetail({
   function finishReply() {
     replyButton.current?.focus({ preventScroll: true });
     setReplyTo(null);
-  }
-  function publish({ body, files }: DailyPreviewSubmission, parentId?: string) {
-    const entry: Reply = {
-      id: crypto.randomUUID(),
-      author: '我',
-      mine: true,
-      text: body,
-      files,
-      parentId,
-      time: formatPreviewDateTime(new Date().toISOString()).label
-    };
-    const index = parentId ? replies.findIndex((reply) => reply.id === parentId) + 1 : 0;
-    onChange({ ...discussion, replies: [...replies.slice(0, index), entry, ...replies.slice(index)] });
-    if (parentId) finishReply();
-    else setReplyTo(null);
   }
   const menu = (label: string, mine: boolean, reply?: string) => (
     <PreviewManagementMenu
@@ -156,6 +140,7 @@ export default function WishDetail({
   );
   return (
     <>
+      {contextHolder}
       <div className="wb-detail-toolbar">
         <button type="button" className="wb-back" data-back onClick={onClose}>
           ← {backLabel}
@@ -170,7 +155,6 @@ export default function WishDetail({
           className={styles.detailStamp}
           aria-hidden="true"
           data-inked={interested}
-          data-touched={stampTouched}
           viewBox="0 0 100 100"
           fill="currentColor"
         >
@@ -212,8 +196,7 @@ export default function WishDetail({
           aria-pressed={interested}
           onClick={() => {
             if (!logged) return loginFor('这张心愿单');
-            setStampTouched(true);
-            onChange({ ...discussion, interested: !interested });
+            notify('error', '暂时无法更新兴趣，请稍后再试。');
           }}
         >
           {!logged ? '登录后参与' : wish.mine ? '我的心愿' : interested ? '取消兴趣' : '感兴趣'}
@@ -245,7 +228,7 @@ export default function WishDetail({
             这条回复已删除。
           </p>
         )}
-        {logged && <DailyPreviewComposer variant="reply" onPublish={(submission) => publish(submission)} />}
+        {logged && <DailyPreviewComposer variant="reply" />}
         <ul className="wb-reply-list" aria-label="回复列表">
           {replies.map((reply) => {
             const parent = replies.find((other) => other.id === reply.parentId);
@@ -285,12 +268,7 @@ export default function WishDetail({
                     <DailyActionIcon kind="reply" active={replyTo === reply.id} />
                   </button>
                   {logged && replyTo === reply.id && (
-                    <DailyPreviewEditor
-                      active
-                      variant="reply"
-                      onCancel={finishReply}
-                      onPublish={(submission) => publish(submission, reply.id)}
-                    />
+                    <DailyPreviewEditor active variant="reply" onCancel={finishReply} />
                   )}
                 </div>
               </li>
@@ -304,18 +282,8 @@ export default function WishDetail({
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (!deleting) return;
-          if (deleting.reply) {
-            const removed = new Set([deleting.reply]);
-            const retained = replies.filter((reply) => {
-              if (reply.parentId && removed.has(reply.parentId)) removed.add(reply.id);
-              return !removed.has(reply.id);
-            });
-            onChange({ ...discussion, replies: retained });
-            setDeleting(null);
-          } else {
-            setDeleting(null);
-            onDelete();
-          }
+          notify('error', '暂时无法删除，请稍后重试。');
+          setDeleting(null);
         }}
         afterClose={() => {
           if (returnFocus.current?.isConnected) returnFocus.current.focus({ preventScroll: true });

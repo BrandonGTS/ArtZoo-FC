@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
-import { PHOTO_RULES } from '../../../server/media/photo-contract';
+import { PHOTO_RULES } from '@artzoo/media/photo-contract';
 import { CollectionSearch } from '../../../components/collection-controls';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useLocalPhotos, type LocalPhoto } from '../preview-photos';
@@ -70,7 +70,7 @@ export default function DailyPreviewEditor({
   active: boolean;
   variant?: 'share' | 'reply';
   onCancel(): void;
-  onPublish(submission: DailyPreviewSubmission): void;
+  onPublish?(submission: DailyPreviewSubmission): void;
 }) {
   const [body, setBody] = useState('');
   const offline = useOffline();
@@ -86,14 +86,14 @@ export default function DailyPreviewEditor({
 
   const isReply = variant === 'reply';
   const ready = attachments.every((photo) => photo.ready);
-  const canPublish = ready && Boolean(body.trim() || attachments.length);
+  const canPublish = !!onPublish && ready && Boolean(body.trim() || attachments.length);
 
   useEffect(() => {
     if (active) editorRef.current?.focus();
   }, [active]);
 
   function publish() {
-    if (!active || !ready || offline || published.current) return;
+    if (!onPublish || !active || !ready || offline || published.current) return;
     const content = editorRef.current ? editorRef.current.read() : body;
     if (content === null) return;
     const hasText = Boolean(content.trim());
@@ -167,7 +167,7 @@ export default function DailyPreviewEditor({
           minRows={isReply ? 3 : 5}
         />
         <p id={attachmentFeedbackId} className={styles.attachmentFeedback} role="status">
-          {offline ? offlineDraft : error}
+          {offline ? offlineDraft : error || (!onPublish && '暂时无法发布，草稿仅保留在当前页面。')}
         </p>
       </div>
 
