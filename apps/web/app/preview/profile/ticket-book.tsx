@@ -1,10 +1,12 @@
-import type { LotteryView } from '@artzoo/domain';
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import PaperModal from '../../../components/ui/paper-modal';
 import { art, Icon, usePreviewAccount } from './preview-account';
-import { usePreviewTickets } from '../lotteries/preview-tickets';
+import { useAstra } from '../client';
+import { useLotteryRefresh } from '../lotteries/lottery-signals';
+import { useOffline } from '../use-offline';
+import { displayPath, readDisplay } from './keepsake-client';
 import { Print, type Keepsake } from './keepsake';
 import TicketDisplay, { slots } from './ticket-display';
 import { formatPreviewDateTime } from '../preview-format';
@@ -16,27 +18,10 @@ import book from './ticket-book.module.css';
 
 const theme = home.previewDialog + ' ' + ticket.palette;
 
-export function winningKeepsake(row: LotteryView, seen: ReadonlyMap<string, number>): Keepsake | undefined {
-  if (row.state !== 'DRAWN' || !row.result || !row.mine.prize || !seen.has(row.id)) return;
-  return {
-    id: row.id,
-    title: row.title,
-    prize: row.mine.prize,
-    creator: row.creator.displayName || '成员',
-    drawnAt: row.result.drawnAt,
-    stamps: row.minDays ?? undefined,
-    imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
-  };
-}
-
-export function PrizeNotice({ item, close }: { item: Keepsake; close(): void }) {
-  return <Gallery items={[item]} close={close} />;
-}
-
-function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void; close?(): void }) {
+function Gallery({ items, manage }: { items: Keepsake[]; manage?(): void }) {
   const [hovered, hover] = useState<number>();
   const [index, setIndex] = useState(0);
-  const [view, setView] = useState(!!close);
+  const [view, setView] = useState(false);
   const [detailShine, setDetailShine] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const current = items[index]!;
@@ -70,9 +55,8 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
       if (Math.abs(dx) > Math.max(40, Math.abs(origin.y - point.clientY))) flip(Math.sign(dx));
     }
   };
-  let gallery;
-  if (!close) {
-    gallery = (
+  return (
+    <>
       <div className={book.gallery} role="group" aria-label="中奖纪念券">
         {slots.map((label, position) => {
           const item = items[position];
@@ -125,18 +109,13 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
           );
         })}
       </div>
-    );
-  }
-  return (
-    <>
-      {gallery}
       <PaperModal
         open={view}
         destroyOnHidden
         title="纪念券详情"
         width={680}
         footer={null}
-        onCancel={close ?? (() => setView(false))}
+        onCancel={() => setView(false)}
         className={theme}
         wrapProps={{ onKeyDown }}
       >
@@ -162,39 +141,49 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
   );
 }
 
-export default function TicketBook({
-  visitor,
-  memberId,
-  displayed = []
-}: {
-  visitor: boolean;
-  empty?: string;
-  memberId: string;
-  displayed?: Keepsake[];
-}) {
+export default function TicketBook({ visitor, memberId }: { visitor: boolean; memberId: string }) {
   const { access } = usePreviewAccount();
-  const { rows, seen, contextHolder, unavailable } = usePreviewTickets();
-  const [editing, edit] = useState(false);
-  const mine = !visitor && access.signed && memberId === access.accountId;
-  const collection: Keepsake[] = mine ? rows.flatMap((row) => winningKeepsake(row, seen) ?? []) : [];
-  const visible = displayed.slice(0, slots.length);
-  const close = () => edit(false);
+  const viewer = access.accountId;
+  const path = access.signed ? displayPath(viewer, memberId) : null;
+  const offline = useOffline();
+  const { data, error, loading, refresh, code } = useAstra(path, viewer, 30000, readDisplay);
+  useLotteryRefresh(!!path, refresh);
+  const [editing, edit] = useState<string>();
+  const mine = !visitor && viewer === memberId;
+  const visible = data?.items ?? [];
+  const denied =
+    code &&
+    ['FORBIDDEN', 'UNAUTHENTICATED', 'ACCOUNT_DISABLED', 'SESSION_CHANGED', 'NOT_FOUND'].includes(code);
+  const manage = () => edit(viewer);
+  if (!path) return null;
   return (
     <section className={ticket.palette + ' ' + s.book}>
-      {contextHolder}
       <div className={s.heading}>
         <h2>纪念票册</h2>
         {mine && visible.length > 0 && (
-          <button onClick={() => edit(true)}>
+          <button type="button" aria-haspopup="dialog" onClick={manage}>
             <Icon name="manage" />
             管理展示
           </button>
         )}
       </div>
-      {visible.length ? (
+      {!data ? (
+        <div className={s.empty}>
+          {loading ? (
+            <p role="status">正在读取纪念券…</p>
+          ) : (
+            <p role="alert">
+              {error || '暂时无法查看纪念券。'}{' '}
+              <button type="button" disabled={offline} onClick={refresh}>
+                重试
+              </button>
+            </p>
+          )}
+        </div>
+      ) : visible.length ? (
         <Gallery
           items={visible}
-          manage={mine ? () => edit(true) : undefined}
+          manage={mine ? manage : undefined}
           key={visible.map((row) => row.id).join(',')}
         />
       ) : (
@@ -203,31 +192,27 @@ export default function TicketBook({
           <h3>
             {!mine
               ? '这里还没有展示的纪念券'
-              : !collection.length
-                ? '等待你的第一份幸运'
-                : '还没有展示中奖券'}
+              : data.available
+                ? '还没有展示中奖券'
+                : data.archived
+                  ? '收藏中有已下架的纪念券'
+                  : '等待你的第一份幸运'}
           </h3>
           {mine &&
-            (!collection.length ? (
-              <Link href="/lotteries">去看看抽奖</Link>
-            ) : (
+            (data.available || data.archived ? (
               <>
-                <p>只有你选中的券会出现在主页上</p>
-                <button onClick={() => edit(true)}>选择展示</button>
+                <p>{data.available ? '只有你选中的券会出现在主页上' : '仅保留开奖日期，存档仅自己可见'}</p>
+                <button type="button" aria-haspopup="dialog" onClick={manage}>
+                  {data.available ? '选择展示' : '查看存档'}
+                </button>
               </>
+            ) : (
+              <Link href="/lotteries">去看看抽奖</Link>
             ))}
         </div>
       )}
-      {mine && editing && (
-        <TicketDisplay
-          collection={collection}
-          selected={visible.map((row) => row.id)}
-          save={() => {
-            unavailable();
-            return false;
-          }}
-          close={close}
-        />
+      {mine && editing === viewer && !denied && (
+        <TicketDisplay key={viewer} viewer={viewer} close={() => edit(undefined)} />
       )}
     </section>
   );
