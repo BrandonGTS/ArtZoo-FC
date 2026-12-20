@@ -12,7 +12,8 @@ let active = false;
 // The child process has no live database or network. Only its own sleep is accelerated.
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === '@artzoo/db/astra') return { url: import.meta.url, shortCircuit: true };
+    if (specifier === '@artzoo/db/astra' || specifier === '@artzoo/media/astra/reclaim')
+      return { url: import.meta.url, shortCircuit: true };
     if (specifier.startsWith('@artzoo/')) throw new Error('Unexpected legacy dependency');
     if (
       specifier === 'node:timers/promises' &&
@@ -77,4 +78,11 @@ export async function disconnectDatabase() {
   if (active || scenario === 'disconnect') throw fault();
   await delay(10);
   note('disconnected');
+}
+
+export async function reclaimable() {
+  return table('media', '00000000-0000-4000-8000-000000000005').findMany();
+}
+export async function reclaim() {
+  return table('media').deleteMany();
 }

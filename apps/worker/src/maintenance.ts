@@ -43,6 +43,10 @@ export const requestCleanup: Tasks = {
 const beforeRetention = (now: Date) => ({ lt: new Date(now.getTime() - 7 * day) });
 export const maintenance: Tasks = {
   ...requestCleanup,
+  async media({ each, now }) {
+    const { reclaimable, reclaim } = await import('@artzoo/media/astra/reclaim');
+    await each(await reclaimable(now), ({ id }) => reclaim(id, now));
+  },
   async sessions({ db, now, each }) {
     const cutoff = beforeRetention(now);
     const where = { OR: [{ expiresAt: cutoff }, { revokedAt: cutoff }] };

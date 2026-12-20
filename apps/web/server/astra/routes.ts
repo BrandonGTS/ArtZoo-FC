@@ -1,3 +1,4 @@
+import { mediaCommands } from './media/commands';
 import { managementMembers } from './management/members';
 import { invitations } from './auth/invitations';
 import { codes } from './auth/sms';
@@ -6,6 +7,7 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...mediaCommands,
   ...managementMembers,
   ...authentication,
   ...invitations,

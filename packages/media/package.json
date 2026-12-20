@@ -47,6 +47,26 @@
     "./album-comment-orphan-maintenance": {
       "types": "./dist/album-comment-orphan-maintenance.d.ts",
       "import": "./dist/album-comment-orphan-maintenance.js"
+    },
+    "./astra/files": {
+      "types": "./dist/astra/files.d.ts",
+      "import": "./dist/astra/files.js"
+    },
+    "./astra/processor": {
+      "types": "./dist/astra/processor.d.ts",
+      "import": "./dist/astra/processor.js"
+    },
+    "./astra/ledger": {
+      "types": "./dist/astra/ledger.d.ts",
+      "import": "./dist/astra/ledger.js"
+    },
+    "./astra/reclaim": {
+      "types": "./dist/astra/reclaim.d.ts",
+      "import": "./dist/astra/reclaim.js"
+    },
+    "./astra/registration": {
+      "types": "./dist/astra/registration.d.ts",
+      "import": "./dist/astra/registration.js"
     }
   },
   "scripts": {

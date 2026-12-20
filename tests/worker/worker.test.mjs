@@ -54,7 +54,9 @@ const fullRound = [
   'sessions',
   'sessions-delete',
   'codes',
-  'codes-delete'
+  'codes-delete',
+  'media',
+  'media-delete'
 ];
 test('one healthy tick runs only the configured Astra jobs and disconnects exactly once', () => {
   const result = run('normal');
@@ -64,7 +66,7 @@ test('one healthy tick runs only the configured Astra jobs and disconnects exact
   assert.deepEqual(result.errors, []);
 });
 
-for (const step of ['receipts', 'rateSamples', 'sessions', 'codes']) {
+for (const step of ['receipts', 'rateSamples', 'sessions', 'codes', 'media']) {
   test('failure in ' + step + ' preserves DB health and all independent work', () => {
     const result = run(step);
     assert.equal(result.status, 1);
@@ -88,7 +90,11 @@ for (const step of ['receipts', 'rateSamples', 'sessions', 'codes']) {
         step,
         ...(step === 'sessions'
           ? {}
-          : { id: '00000000-0000-4000-8000-00000000000' + { receipts: 1, rateSamples: 2, codes: 4 }[step] }),
+          : {
+              id:
+                '00000000-0000-4000-8000-00000000000' +
+                { receipts: 1, rateSamples: 2, codes: 4, media: 5 }[step]
+            }),
         name: 'Error',
         code: 'P2024'
       }
