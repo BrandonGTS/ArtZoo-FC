@@ -5,7 +5,7 @@ import { apiWrite, errorDetail, useAstra } from '../client';
 import type { PreviewAccess } from '../profile/preview-access';
 import { managementPath } from '../preview-pages';
 import type { Announcement, Invitation, InviteDraft } from './desk';
-import type { ManagedMember, MemberSettings } from './members';
+import type { ManagedMember, MemberAudit } from './members';
 
 export function useManagement(access: PreviewAccess) {
   const active = usePathname() === managementPath;
@@ -16,9 +16,8 @@ export function useManagement(access: PreviewAccess) {
     staff ? 'management/announcements' : 'announcement',
     scope
   );
-  const accounts = useAstra<ManagedMember[]>(owner ? 'management/members' : null, scope);
   const groups = useAstra<{ name: string; enabled: boolean }[]>(owner ? 'management/groups' : null, scope);
-  const errors = [staff && board.error, accounts.error, groups.error].filter(Boolean);
+  const errors = [staff && board.error, groups.error].filter(Boolean);
   async function submit(path: string, body: object, refresh: () => void) {
     try {
       await apiWrite('management/' + path, body);
@@ -34,15 +33,12 @@ export function useManagement(access: PreviewAccess) {
       submit('announcements/publish', { text, version: board.data?.version }, board.refresh),
     display: (id: string | null) =>
       submit('announcements/display', { id, version: board.data?.version }, board.refresh),
-    roster: () => accounts.data ?? [],
-    adjust: (id: string, next: MemberSettings) => submit('members/update', { id, ...next }, accounts.refresh),
     groups: groups.data ?? [],
     notifyGroup: (name: string, enabled: boolean) =>
       submit('groups/notify', { name, enabled }, groups.refresh),
     errors,
     retry() {
       board.refresh();
-      accounts.refresh();
       groups.refresh();
     }
   };
@@ -128,4 +124,42 @@ export function useInvitations(access: PreviewAccess) {
       );
     }
   };
+}
+
+type Rows<T> = { key: string; revision: number; items?: T[]; error?: string };
+
+// Lists and audit entries are scoped to the signed-in owner and the selected member.
+function useMemberRows<T extends { id: string }>(access: PreviewAccess, path: string) {
+  const owner = usePathname() === managementPath && access.superAdmin;
+  const key = access.accountId + ':' + path;
+  const [rows, setRows] = useState<Rows<T>>();
+  const [revision, change] = useState(0);
+  useEffect(() => {
+    if (!owner) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readPages<T>(path, signal).then(
+      (items) => {
+        if (!signal.aborted) setRows({ key, revision, items });
+      },
+      (reason: unknown) => {
+        if (!signal.aborted) setRows({ key, revision, error: errorDetail(reason).message });
+      }
+    );
+    return () => controller.abort();
+  }, [owner, key, path, revision]);
+  const current = owner && rows?.key === key ? rows : undefined;
+  return {
+    items: current?.items ?? [],
+    error: current?.error,
+    loading: owner && current?.revision !== revision,
+    refresh: () => change((value) => value + 1)
+  };
+}
+
+export function useManagedMembers(access: PreviewAccess) {
+  return useMemberRows<ManagedMember>(access, 'management/members');
+}
+export function useMemberHistory(access: PreviewAccess, memberId: string) {
+  return useMemberRows<MemberAudit>(access, 'management/members/history?id=' + encodeURIComponent(memberId));
 }

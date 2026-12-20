@@ -95,8 +95,6 @@ function useAccount() {
     })),
     viewerId: accountId,
     accountId,
-    roster: management.roster,
-    adjust: management.adjust,
     contacts,
     access,
     role,
