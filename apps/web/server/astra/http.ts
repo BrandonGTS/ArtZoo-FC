@@ -46,19 +46,20 @@ export function jsonObject(bytes: Uint8Array): Input {
 }
 
 export function failure(error: unknown) {
-  let known: AccountError;
-  if (error instanceof AccountError) known = error;
-  else if (
-    error &&
-    typeof error === 'object' &&
-    'code' in error &&
-    ['P2002', 'P2003', 'P2025', 'P2034'].includes(String(error.code))
-  ) {
-    known = new AccountError('CONFLICT', '记录已变化，请刷新后重试。', 409);
-  } else {
-    logUnexpectedHttpError(error, 'astra/http');
-    known = new AccountError('SERVICE_UNAVAILABLE', '服务暂时不可用，请稍后重试。', 503);
+  try {
+    if (error instanceof AccountError) return errorResponse(error);
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    if (typeof code === 'string' && ['P2002', 'P2003', 'P2025', 'P2034'].includes(code)) {
+      return errorResponse(new AccountError('CONFLICT', '记录已变化，请刷新后重试。', 409));
+    }
+  } catch {
+    // A failing getter or an unexpected thrown value must not bypass the safe response.
   }
+  logUnexpectedHttpError(error, 'astra/http');
+  return errorResponse(new AccountError('SERVICE_UNAVAILABLE', '服务暂时不可用，请稍后重试。', 503));
+}
+
+function errorResponse(known: AccountError) {
   const { code, message, fieldErrors, retryAfterSeconds, status } = known;
   const headers = new Headers(responseHeaders);
   if (retryAfterSeconds) headers.set('Retry-After', String(retryAfterSeconds));
