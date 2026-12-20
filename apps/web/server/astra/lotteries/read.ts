@@ -1,5 +1,6 @@
 import type { Prisma, Tx } from '@artzoo/db/astra';
 import { choice, id, integer, missing, signed, text, type Registry } from '../contract';
+import { pendingFor } from './reveal';
 import { gate, identifiers } from './gate';
 
 const fields = {
@@ -105,10 +106,9 @@ export const lotteryReads: Registry = {
       const home = category === 'home',
         pending = category === 'pending',
         past = category === 'completed' || pending;
-      if (pending) {
-        signed(ctx);
-        identifiers(query.get('pinned'), 200);
-      }
+      const pendingRows = pending
+        ? pendingFor(signed(ctx).id, identifiers(query.get('pinned'), 200), now)
+        : null;
       const pageSize = home ? 50 : 5;
       const requested = integer(Number(query.get('page') ?? 1), 'page', 1, 1_000_000);
       const target = query.has('target') ? id(query.get('target'), 'target') : null;
@@ -116,11 +116,7 @@ export const lotteryReads: Registry = {
       const where: Where = {
         removedAt: null,
         ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),
-        ...(pending
-          ? { state: 'DRAWN', draw: { tickets: { some: { accountId: signed(ctx).id } } } }
-          : past
-            ? { state: { in: ['DRAWN', 'CANCELLED'] } }
-            : { state: 'OPEN' })
+        ...(pendingRows ? pendingRows : past ? { state: { in: ['DRAWN', 'CANCELLED'] } } : { state: 'OPEN' })
       };
       const total = await tx.lottery.count({ where });
       const totalPages = Math.max(1, Math.ceil(total / pageSize));

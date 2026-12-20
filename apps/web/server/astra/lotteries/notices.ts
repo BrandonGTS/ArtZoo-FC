@@ -17,7 +17,11 @@ export async function lotteryPreview(
   if (row.state !== 'DRAWN' || notice.source !== 'lottery-drawn') return null;
   const ticket = await tx.lotteryTicket.findUnique({
     where: { lotteryId_accountId: { lotteryId: row.id, accountId: actor.id } },
-    select: { id: true }
+    select: { reveal: { select: { ticketId: true } } }
   });
-  return ticket ? { ...base, text: '「' + row.title + '」已开奖，你的奖券待揭晓。' } : null;
+  if (!ticket) return null;
+  return {
+    ...base,
+    text: '「' + row.title + '」已开奖，' + (ticket.reveal ? '你已揭晓本场奖券。' : '你的奖券待揭晓。')
+  };
 }

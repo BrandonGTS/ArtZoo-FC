@@ -2,7 +2,7 @@ import { eligibilityKey, lock, lockShared, lotteryCatalog, type Tx } from '@artz
 import { assertVersion, conflict, id, missing, reject, type Context } from '../contract';
 import { readIdentity } from '../session';
 
-export async function gate(tx: Tx, ctx: Context, mode: 'read' | 'write' | 'sign' = 'read') {
+export async function gate(tx: Tx, ctx: Context, mode: 'read' | 'write' | 'sign' | 'display' = 'read') {
   await (mode === 'sign' ? lock : lockShared)(tx, eligibilityKey);
   await (mode === 'write' ? lock : lockShared)(tx, lotteryCatalog);
   const account = ctx.actor?.id;
@@ -16,7 +16,8 @@ export async function gate(tx: Tx, ctx: Context, mode: 'read' | 'write' | 'sign'
   )
     reject('SESSION_CHANGED', '账号已切换，请重新打开页面。', 409);
   for (const name of ['accountId', 'creatorId', 'actorId', 'memberId', 'viewerId', 'userId']) {
-    if (name in ctx.body || ctx.query.has(name)) reject('VALIDATION_ERROR', '请使用本人账号。');
+    if (name in ctx.body || (ctx.query.has(name) && !(mode === 'display' && name === 'memberId')))
+      reject('VALIDATION_ERROR', '请使用本人账号。');
   }
   ctx.now = ctx.clock?.() ?? new Date();
   return ctx.now;

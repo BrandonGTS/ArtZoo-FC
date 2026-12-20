@@ -1,5 +1,6 @@
 import { deliverNotices, type Tx, type Lottery, type Prisma } from '@artzoo/db/astra';
 import { forbidden, reject, signed, type Context, type Registry } from '../contract';
+import { removeDisplays } from './gallery';
 import { managementReason } from '../management/members';
 import { detachImages } from '../media/references';
 import { monthDays, writable } from './gate';
@@ -80,6 +81,7 @@ export const lotteryControls: Registry = {
           where: { lotteryId: row.id, sentAt: null, skippedAt: null },
           data: { skippedAt: ctx.now }
         });
+      await removeDisplays(tx, row.id);
       await detachImages(
         tx,
         'lottery-prize',

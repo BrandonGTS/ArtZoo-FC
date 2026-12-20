@@ -68,7 +68,7 @@ export const lotteryPersonal: Registry = {
       const actor = signed(ctx);
       const accountId = actor.id;
       const pending = await tx.lotteryTicket.count({
-        where: { accountId, draw: { lottery: { removedAt: null, state: 'DRAWN' } } }
+        where: { accountId, reveal: null, draw: { lottery: { removedAt: null, state: 'DRAWN' } } }
       });
       const drawn = rows.filter((row) => row.state === 'DRAWN').map((row) => row.id);
       // An open entry is not a ticket. Only the sealed snapshot proves participation.
@@ -79,6 +79,8 @@ export const lotteryPersonal: Registry = {
               lotteryId: true,
               membership: true,
               count: true,
+              reveal: { select: { seenAt: true } },
+              prize: { select: { id: true, name: true } },
               joinedAt: true
             }
           })
@@ -108,9 +110,18 @@ export const lotteryPersonal: Registry = {
               source: null,
               joinedAt: null
             };
-        return { ...item, mine };
+        if (!ticket?.reveal) return { ...item, mine };
+        const seen = ticket.reveal.seenAt.getTime();
+        if (!ticket.prize) return { ...item, mine, seen };
+        return {
+          ...item,
+          mine: { ...mine, prize: ticket.prize.name },
+          seen,
+          prizeId: ticket.prize.id,
+          claim: row.claim
+        };
       });
-      return { pending, items };
+      return { pending, items, ...(ids.length ? { now: now.getTime() } : {}) };
     }
   }
 };
