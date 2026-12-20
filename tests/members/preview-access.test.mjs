@@ -51,11 +51,18 @@ test('formal members only manage their own activities, even after changing viewe
   assert.equal(ownsActivity(invited, member.viewer), false);
   assert.ok(ownsActivity(invited, 'invited-member'));
   const activity = { ...created, owned: ownsActivity(created, member.viewer) };
-  const list = (category, registration) =>
-    personalActivityPage([{ activity, registration, status: 'OPEN' }], category, false, 1).total;
-  assert.equal(list('全部'), 0);
-  assert.equal(list('我发起的', { seatNumber: 1 }), 0);
-  assert.equal(list('我报名的', { seatNumber: 1 }), 1);
+  // The endpoint filters by viewer. A row visible through a registration must
+  // never give its reader organizer controls (also exercised on PostgreSQL).
+  const page = personalActivityPage({
+    items: [{ ...activity, registration: { scene: 'GAME', seatNumber: 1 } }],
+    now: Date.now(),
+    page: 1,
+    total: 1,
+    totalPages: 1
+  });
+  assert.equal(page.rows.length, 1);
+  assert.equal(page.rows[0].activity.owned, false);
+  assert.equal(page.rows[0].registration.seatNumber, 1);
 });
 
 test('public albums are explicitly visible and have no guest upload or photo controls', () => {

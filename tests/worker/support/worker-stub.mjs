@@ -70,7 +70,10 @@ export function getDatabase() {
     requestReceipt: table('receipts', '00000000-0000-4000-8000-000000000001'),
     rateSample: table('rateSamples', '00000000-0000-4000-8000-000000000002'),
     session: table('sessions', '00000000-0000-4000-8000-000000000003'),
-    smsCode: table('codes', '00000000-0000-4000-8000-000000000004')
+    smsCode: table('codes', '00000000-0000-4000-8000-000000000004'),
+    contact: table('contacts', '00000000-0000-4000-8000-000000000006'),
+    activity: table('activity', '00000000-0000-4000-8000-000000000007'),
+    $transaction: (work) => work({ stub: true })
   };
 }
 
@@ -85,4 +88,16 @@ export async function reclaimable() {
 }
 export async function reclaim() {
   return table('media').deleteMany();
+}
+
+export function dueActivities(now) {
+  if (!(now instanceof Date)) throw new Error('Missing business clock');
+  return { canceledAt: null };
+}
+
+export async function checkStart(tx, id, now) {
+  if (!tx.stub || !(now instanceof Date) || id !== '00000000-0000-4000-8000-000000000007')
+    throw new Error('Invalid activity check');
+  note('activity-check');
+  if (scenario === 'activity-item') throw fault();
 }

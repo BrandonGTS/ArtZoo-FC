@@ -70,3 +70,30 @@ test('近期招募跳过已满和已取消场次，游客及两名用户都按�
     assert.equal(detail.registration?.seatNumber, viewer === actor ? 1 : undefined);
   }
 });
+
+test('换到别的成员时，未参与活动不出现，报名后只有报名关系，管理员不能代管', async (t) => {
+  const isolated = await createAstraDatabase();
+  t.after(() => isolated.close());
+  const { db } = isolated;
+  const creator = await member(db),
+    reader = await member(db, { role: 'ADMIN' });
+  const event = await publishActivity(creator);
+  const list = async (category) =>
+    dataOf(
+      await request('activities/mine', { cookie: reader.cookie, query: { category, period: 'current' } })
+    );
+  assert.equal((await list('全部')).total, 0);
+  await registerActivity(reader, event, 1);
+  assert.equal((await list('我发起的')).total, 0);
+  const joined = await list('我报名的');
+  assert.equal(joined.total, 1);
+  assert.equal(joined.items[0].owned, false);
+  assert.equal(joined.items[0].creatorId, creator.account.id);
+  assert.equal(joined.items[0].registration.seatNumber, 1);
+  await activityWrite(
+    reader,
+    'cancel',
+    { ...scheduleOf(event), rosterVersion: 1, expectedPoints: null },
+    { status: 403 }
+  );
+});
