@@ -1,14 +1,18 @@
 'use client';
 
-import PreviewImage from '../preview-image';
+import Image from 'next/image';
+import dynamic from 'next/dynamic';
+import { Button } from 'antd';
+import { featuredPath, slideKey, visibleSlides } from '../album/featured';
+import extra from '../album/featured-manager.module.css';
 import state from '../page-state.module.css';
 import Link from 'next/link';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
-import FeaturedManager from '../album/featured-manager';
 import { usePreviewAlbums } from '../album/preview-albums';
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import styles from './home-preview.module.css';
 
+const FeaturedManager = dynamic(() => import('../album/featured-manager'), { ssr: false });
 const rotationInterval = 4500;
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)';
 
@@ -24,7 +28,7 @@ function revealChoice(button: HTMLButtonElement | null) {
 }
 
 export default function AlbumPreview({ empty }: { empty?: boolean }) {
-  const { slides: featured } = usePreviewAlbums();
+  const { slides: featured, loading, error, refresh, revalidate } = usePreviewAlbums();
   const slides = empty ? [] : featured;
   const { access } = usePreviewAccount();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -41,6 +45,9 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
     remember(order);
     setSlides({ activeSlide: 0, previousSlide: null });
   }
+  const [failed, fail] = useState<string>();
+  const currentAlbum = slides[activeSlide];
+  const missing = !!currentAlbum && failed === currentAlbum.key;
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [pointerPaused, setPointerPaused] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
@@ -50,7 +57,13 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
     () => true
   );
   const canRotate =
-    !managing && slides.length > 1 && !reduceMotion && !manuallyPaused && !pointerPaused && !focusPaused;
+    !missing &&
+    !managing &&
+    slides.length > 1 &&
+    !reduceMotion &&
+    !manuallyPaused &&
+    !pointerPaused &&
+    !focusPaused;
 
   useEffect(() => {
     if (!canRotate) return;
@@ -72,10 +85,16 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
     };
   }, [activeSlide, canRotate, slides.length]);
 
-  const currentAlbum = slides[activeSlide];
+  function showSlide(slide: number) {
+    setSlides((current) =>
+      current.activeSlide === slide
+        ? current
+        : { activeSlide: slide, previousSlide: reduceMotion ? null : current.activeSlide }
+    );
+  }
 
   return (
-    <article
+    <section
       className={styles.album}
       aria-label="相册图片"
       aria-roledescription="轮播"
@@ -107,53 +126,97 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
           }}
         />
       )}
-      {!currentAlbum ? (
-        <Link className={styles.noFeatures} href="/album">
+      {!currentAlbum && !empty && (error || loading) ? (
+        <div className={styles.noFeatures} role="status">
+          {error ? (
+            <>
+              <span>精选照片暂时无法显示</span>
+              <Button onClick={refresh}>重试</Button>
+            </>
+          ) : (
+            '正在读取精选照片…'
+          )}
+        </div>
+      ) : !currentAlbum ? (
+        <Link className={styles.noFeatures} href="/album" prefetch={false}>
           <i className={state.mark} aria-hidden="true" />
           <span>暂无精选照片</span>
           查看公会相册 →
         </Link>
       ) : (
         <>
-          <div className={styles.albumViewport}>
-            <Fragment key={activeSlide}>
-              {previousSlide !== null && (
-                <div
-                  className={styles.albumSlide}
-                  style={{ backgroundImage: `url("${slides[previousSlide]?.artwork}")` }}
-                  data-motion="out"
-                  aria-hidden="true"
-                />
-              )}
-              <div
-                className={styles.albumSlide}
-                data-motion={previousSlide === null ? undefined : 'in'}
-                role="group"
-                aria-roledescription="幻灯片"
-                aria-label={`第 ${activeSlide + 1} 张，共 ${slides.length} 张`}
-                onAnimationEnd={() =>
-                  setSlides((current) =>
-                    current.activeSlide === activeSlide ? { activeSlide, previousSlide: null } : current
-                  )
-                }
+          {missing ? (
+            <div className={styles.noFeatures + ' ' + extra.missing} role="status">
+              <span>精选照片暂时无法显示</span>
+              <Button
+                onClick={() => {
+                  fail(undefined);
+                }}
               >
-                <PreviewImage
-                  src={currentAlbum.artwork}
-                  alt=""
-                  fill
-                  loading="eager"
-                  fetchPriority={activeSlide === 0 ? 'high' : undefined}
-                />
-              </div>
-            </Fragment>
+                重试
+              </Button>
+            </div>
+          ) : (
+            <Link
+              className={styles.albumViewport + ' ' + extra.photo}
+              prefetch={false}
+              href={featuredPath(currentAlbum, true)}
+              aria-label={'查看精选照片 ' + currentAlbum.caption}
+            >
+              {visibleSlides(activeSlide, previousSlide, reduceMotion).map((index) => {
+                const slide = slides[index];
+                if (!slide) return null;
+                const active = index === activeSlide;
+                return (
+                  <div
+                    key={slide.key}
+                    className={styles.albumSlide}
+                    data-motion={!active ? 'out' : previousSlide === null ? undefined : 'in'}
+                    role="group"
+                    aria-hidden={!active}
+                    aria-roledescription="幻灯片"
+                    aria-label={'第 ' + (index + 1) + ' 张，共 ' + slides.length + ' 张'}
+                    onAnimationEnd={
+                      active
+                        ? () =>
+                            setSlides((current) =>
+                              current.activeSlide === activeSlide
+                                ? { activeSlide, previousSlide: null }
+                                : current
+                            )
+                        : undefined
+                    }
+                  >
+                    <Image
+                      unoptimized
+                      src={slide.artwork}
+                      alt=""
+                      fill
+                      loading="eager"
+                      fetchPriority={!active ? 'low' : activeSlide === 0 ? 'high' : undefined}
+                      onError={
+                        active
+                          ? () => {
+                              fail(slide.key);
+                              revalidate();
+                            }
+                          : undefined
+                      }
+                    />
+                  </div>
+                );
+              })}
+            </Link>
+          )}
+          <div className={styles.albumCaption + ' ' + extra.caption}>
+            <Link href={featuredPath(currentAlbum)} prefetch={false}>
+              精选相册 · {currentAlbum.count} 张照片
+              <h2>
+                <span>{currentAlbum.name}</span>
+                <span aria-hidden="true" className={styles.arrow} />
+              </h2>
+            </Link>
           </div>
-          <Link className={styles.albumCaption} href={`/album/${encodeURIComponent(currentAlbum.albumId)}`}>
-            精选相册 · {currentAlbum.count} 张照片
-            <h2>
-              <span>{currentAlbum.name}</span>
-              <span aria-hidden="true" className={styles.arrow} />
-            </h2>
-          </Link>
           {slides.length > 1 && (
             <div className={styles.albumDots} role="group" aria-label="选择图片">
               {!reduceMotion && (
@@ -180,23 +243,29 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
                     type="button"
                     aria-label={`显示第 ${slide + 1} 张`}
                     aria-current={slide === activeSlide ? 'true' : undefined}
-                    onClick={() => {
-                      setSlides((current) =>
-                        current.activeSlide === slide
-                          ? current
-                          : { activeSlide: slide, previousSlide: reduceMotion ? null : current.activeSlide }
-                      );
+                    tabIndex={slide === activeSlide ? 0 : -1}
+                    onClick={() => showSlide(slide)}
+                    onKeyDown={(event) => {
+                      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                      const next = slideKey(event.key, slide, slides.length);
+                      if (next === undefined) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      showSlide(next);
+                      event.currentTarget.parentElement
+                        ?.querySelectorAll('button')
+                        [next]?.focus({ preventScroll: true });
                     }}
                   />
                 ))}
               </span>
             </div>
           )}
-          <span className={styles.albumStatus} aria-atomic="true" aria-live={reduceMotion ? 'polite' : 'off'}>
+          <span className={styles.albumStatus} aria-atomic="true" aria-live={canRotate ? 'off' : 'polite'}>
             第 {activeSlide + 1} 张，共 {slides.length} 张
           </span>
         </>
       )}
-    </article>
+    </section>
   );
 }

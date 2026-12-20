@@ -17,7 +17,7 @@ import {
   featuredSlides,
   initialFeatures,
   retainFeatures
-} from '../../apps/web/app/preview/album/featured.ts';
+} from '../fixtures/album/featured.ts';
 
 const now = Date.parse('2026-12-31T16:05:00Z');
 const actor = previewAccess('owner', '正式成员', 'NONE', 'registered');
