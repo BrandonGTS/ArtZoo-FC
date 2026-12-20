@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { constants, fstatSync, lstatSync, unlinkSync, type BigIntStats } from 'node:fs';
 import { link, lstat, open, stat, type FileHandle } from 'node:fs/promises';
 import { PHOTO_RULES } from '../photo-contract.js';
-import { boundHash, trustedMediaDirectoryIdentity } from '../stock-bound-io.js';
+import { boundHash, trustedMediaDirectoryIdentity } from '../directory-identity.js';
 
 export type FileProof = {
   id: string;
