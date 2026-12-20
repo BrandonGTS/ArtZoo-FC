@@ -1,4 +1,4 @@
-import { lock, lockShared, type Account, type Tx } from '@artzoo/db/astra';
+import { eligibilityKey, recordEligibility, lock, lockShared, type Account, type Tx } from '@artzoo/db/astra';
 import {
   assertVersion,
   choice,
@@ -32,7 +32,18 @@ export function accountStatus(person: State) {
     version: person.version
   };
 }
+export function expectOwner(ctx: Context) {
+  const actor = signed(ctx);
+  const expected = ctx.query.get('expectedViewer');
+  if (
+    (expected !== null && expected !== actor.id) ||
+    (ctx.body.expectedViewer !== undefined && ctx.body.expectedViewer !== actor.id)
+  )
+    reject('SESSION_CHANGED', '账号已切换，请重新打开管理中心。', 409);
+  return actor;
+}
 async function list(tx: Tx, ctx: Context) {
+  expectOwner(ctx);
   const window = page(ctx.query);
   const rows = await tx.account.findMany({
     ...window,
@@ -45,13 +56,14 @@ async function list(tx: Tx, ctx: Context) {
 }
 
 async function history(tx: Tx, ctx: Context) {
+  expectOwner(ctx);
   const targetId = id(ctx.query.get('id'));
   await lockShared(tx, 'account:' + targetId);
   if (!(await tx.account.findUnique({ where: { id: targetId }, select: { id: true } }))) missing();
   const window = page(ctx.query);
   const rows = await tx.audit.findMany({
     ...window,
-    where: { targetId, action: 'MEMBER_CHANGED' },
+    where: { targetId, action: { in: ['MEMBER_CHANGED', 'MEMBER_DISABLED', 'MEMBER_RESTORED'] } },
     select: {
       id: true,
       actor: { select: identity },
@@ -68,7 +80,6 @@ async function history(tx: Tx, ctx: Context) {
   return items.map((row) => ({ ...row, actor: label(row.actor), createdAt: row.createdAt.getTime() }));
 }
 
-// The lifecycle command will have its own impact preview and transaction.
 // A normal role update never implicitly enables or disables a member.
 export async function managedTarget(tx: Tx, ctx: Context, targetId: string) {
   if (signed(ctx).id === targetId) forbidden();
@@ -78,7 +89,7 @@ export async function managedTarget(tx: Tx, ctx: Context, targetId: string) {
   if (!first) missing();
   if (first.role === 'SUPER_ADMIN') forbidden();
   await lock(tx, 'account:' + targetId);
-  const current = await tx.account.findUnique({ where, select: memberFields });
+  const current = await tx.account.findUnique({ where, select: { ...memberFields, authVersion: true } });
   if (!current) missing();
   if (current.role === 'SUPER_ADMIN') forbidden();
   assertVersion(ctx.body.version, current.version);
@@ -93,7 +104,7 @@ export function managementReason(value: unknown) {
 }
 
 async function change(tx: Tx, ctx: Context) {
-  const actorId = signed(ctx).id;
+  const actorId = expectOwner(ctx).id;
   const targetId = id(ctx.body.id);
   if (ctx.body.role === 'SUPER_ADMIN') forbidden();
   const current = await managedTarget(tx, ctx, targetId);
@@ -107,13 +118,17 @@ async function change(tx: Tx, ctx: Context) {
   const reason = managementReason(ctx.body.reason);
   if (membership === current.membership && role === current.role)
     reject('VALIDATION_ERROR', '请选择需要变更的身份或职责。');
+  await lock(tx, eligibilityKey);
+  const now = ctx.clock?.() ?? new Date();
   const updated = await tx.account.update({
     where: { id: targetId, version: current.version, disabledAt: null },
     data: { membership, role, version: { increment: 1 } },
     select: status
   });
+  await recordEligibility(tx, targetId, current, updated, now);
   await tx.audit.create({
     data: {
+      createdAt: now,
       actorId,
       targetId,
       action: 'MEMBER_CHANGED',

@@ -1,3 +1,4 @@
+import { lifecycle } from './management/lifecycle';
 import { appealWrites } from './scores/appeals';
 import { reviewReads } from './scores/reviews';
 import { scoreReads } from './scores/read';
@@ -28,6 +29,7 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...lifecycle,
   ...appealWrites,
   ...reviewReads,
   ...scoreReads,

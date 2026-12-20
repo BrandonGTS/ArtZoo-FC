@@ -160,6 +160,9 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
           重新读取记点
         </button>
       )}
+      {confirmed && !canceled && activity.capacity !== null && registeredCount < activity.capacity && (
+        <p className={styles.withdrawalNotice}>本期有空位，请联系发起者协调。已锁定的名单不开放报名。</p>
+      )}
       {confirmed && registration && !canceled && (
         <p className={styles.withdrawalNotice}>已成团，不能再退出或换位。</p>
       )}
