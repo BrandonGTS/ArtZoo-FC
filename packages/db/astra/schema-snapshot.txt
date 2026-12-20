@@ -54,6 +54,52 @@
   索引 CREATE UNIQUE INDEX "Account_phoneHash_key" ON public."Account" USING btree ("phoneHash")
   索引 CREATE UNIQUE INDEX "Account_world_name_key" ON public."Account" USING btree (world, name)
 
+### "Activity"
+  列 "id" uuid NOT NULL
+  列 "creatorId" uuid NOT NULL
+  列 "title" character varying(100) NOT NULL
+  列 "kind" character varying(10) NOT NULL
+  列 "startsAt" timestamp(3) with time zone NOT NULL
+  列 "endsAt" timestamp(3) with time zone NOT NULL
+  列 "registrationClosesAt" timestamp(3) with time zone NOT NULL
+  列 "capacity" integer
+  列 "dutyId" text
+  列 "dutyType" text
+  列 "dutyName" character varying(160)
+  列 "composition" text
+  列 "dutyRevision" integer
+  列 "catalogVersion" text
+  列 "address" character varying(500)
+  列 "meeting" character varying(2000)
+  列 "agenda" jsonb NOT NULL
+  列 "requirements" character varying(2000) NOT NULL
+  列 "coverUrl" text
+  列 "scheduleVersion" integer NOT NULL DEFAULT 1
+  列 "rosterVersion" integer NOT NULL DEFAULT 0
+  列 "canceledAt" timestamp(3) with time zone
+  列 "cancelCause" text
+  列 "continuedAt" timestamp(3) with time zone
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "updatedAt" timestamp(3) with time zone NOT NULL
+  约束 "Activity_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR (kind::text = ANY (ARRAY['duty'::character varying, 'social'::character varying]::text[])) AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
+  约束 "Activity_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "Activity_canceledAt_registrationClosesAt_idx" ON public."Activity" USING btree ("canceledAt", "registrationClosesAt")
+  索引 CREATE INDEX "Activity_creatorId_endsAt_idx" ON public."Activity" USING btree ("creatorId", "endsAt")
+  索引 CREATE INDEX "Activity_endsAt_id_idx" ON public."Activity" USING btree ("endsAt", id)
+  索引 CREATE INDEX "Activity_startsAt_id_idx" ON public."Activity" USING btree ("startsAt", id)
+
+### "ActivityTemplate"
+  列 "id" uuid NOT NULL
+  列 "ownerId" uuid NOT NULL
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "template" jsonb NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "updatedAt" timestamp(3) with time zone NOT NULL
+  约束 "ActivityTemplate_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "ActivityTemplate_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "ActivityTemplate_ownerId_updatedAt_id_idx" ON public."ActivityTemplate" USING btree ("ownerId", "updatedAt", id)
+
 ### "Album"
   列 "id" uuid NOT NULL
   列 "seq" bigint NOT NULL DEFAULT nextval('"Album_seq_seq"'::regclass)
@@ -388,6 +434,19 @@
   约束 "RequestReceipt_pkey" PRIMARY KEY (id)
   索引 CREATE INDEX "RequestReceipt_expiresAt_id_idx" ON public."RequestReceipt" USING btree ("expiresAt", id)
   索引 CREATE UNIQUE INDEX "RequestReceipt_scope_requestId_key" ON public."RequestReceipt" USING btree (scope, "requestId")
+
+### "Seat"
+  列 "id" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "number" integer NOT NULL
+  列 "active" boolean NOT NULL DEFAULT true
+  列 "groupKey" character varying(1)
+  列 "requirement" jsonb NOT NULL
+  约束 "Seat_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Seat_pkey" PRIMARY KEY (id)
+  约束 "Seat_position" CHECK (number >= 1 AND number <= 200 AND ("groupKey" IS NULL OR ("groupKey"::text = ANY (ARRAY['A'::character varying, 'B'::character varying, 'C'::character varying]::text[]))))
+  索引 CREATE UNIQUE INDEX "Seat_activityId_number_key" ON public."Seat" USING btree ("activityId", number)
+  索引 CREATE UNIQUE INDEX "Seat_id_activityId_key" ON public."Seat" USING btree (id, "activityId")
 
 ### "Session"
   列 "tokenHash" character(64) NOT NULL

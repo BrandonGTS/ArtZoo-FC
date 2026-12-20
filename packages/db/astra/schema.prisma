@@ -53,27 +53,27 @@ enum AdminRole {
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
-  coverX            Int              @default(50)
-  coverY            Int              @default(50)
-  id                String           @id @default(uuid()) @db.Uuid
-  phoneHash         String           @unique @db.Char(64)
+  coverX            Int                @default(50)
+  coverY            Int                @default(50)
+  id                String             @id @default(uuid()) @db.Uuid
+  phoneHash         String             @unique @db.Char(64)
   phoneCipher       String
-  phoneTail         String           @db.Char(4)
+  phoneTail         String             @db.Char(4)
   passwordHash      String
-  authVersion       Int              @default(1)
-  role              AdminRole        @default(NONE)
+  authVersion       Int                @default(1)
+  role              AdminRole          @default(NONE)
   membership        Membership
-  name              String           @db.VarChar(30)
+  name              String             @db.VarChar(30)
   region            String
   world             String
-  avatar            String           @default("/artzoo/icons/user-round.svg")
-  cover             String           @default("/artzoo/preview/profile/bay.webp")
-  bio               String           @default("")
-  jobs              String[]         @default([])
-  version           Int              @default(1)
-  disabledAt        DateTime?        @db.Timestamptz(3)
-  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+  avatar            String             @default("/artzoo/icons/user-round.svg")
+  cover             String             @default("/artzoo/preview/profile/bay.webp")
+  bio               String             @default("")
+  jobs              String[]           @default([])
+  version           Int                @default(1)
+  disabledAt        DateTime?          @db.Timestamptz(3)
+  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
   sessions          Session[]
   audits            Audit[]
   invitations       Invitation[]
@@ -81,8 +81,8 @@ model Account {
   images            MediaAsset[]
   inbox             Notification[]
   readBatches       ReadBatch[]
-  greetingsSent     Greeting[]       @relation("greetingSender")
-  greetingsReceived Greeting[]       @relation("greetingRecipient")
+  greetingsSent     Greeting[]         @relation("greetingSender")
+  greetingsReceived Greeting[]         @relation("greetingRecipient")
   announcements     Announcement[]
   handledContacts   Contact[]
   dailyPosts        DailyPost[]
@@ -94,6 +94,8 @@ model Account {
   interests         WishInterest[]
   albums            Album[]
   albumPhotos       AlbumPhoto[]
+  activities        Activity[]
+  activityTemplates ActivityTemplate[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -532,4 +534,67 @@ model FeaturedPhoto {
 model FeaturedBoard {
   key     String @id @default("site")
   version Int    @default(0)
+}
+
+/// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
+model Activity {
+  id                   String    @id @default(uuid()) @db.Uuid
+  creatorId            String    @db.Uuid
+  creator              Account   @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title                String    @db.VarChar(100)
+  kind                 String    @db.VarChar(10)
+  startsAt             DateTime  @db.Timestamptz(3)
+  endsAt               DateTime  @db.Timestamptz(3)
+  registrationClosesAt DateTime  @db.Timestamptz(3)
+  capacity             Int?
+  dutyId               String?
+  dutyType             String?
+  dutyName             String?   @db.VarChar(160)
+  composition          String?
+  dutyRevision         Int?
+  catalogVersion       String?
+  address              String?   @db.VarChar(500)
+  meeting              String?   @db.VarChar(2000)
+  agenda               Json
+  requirements         String    @db.VarChar(2000)
+  coverUrl             String?
+  scheduleVersion      Int       @default(1)
+  rosterVersion        Int       @default(0)
+  canceledAt           DateTime? @db.Timestamptz(3)
+  cancelCause          String?
+  continuedAt          DateTime? @db.Timestamptz(3)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  seats                Seat[]
+
+  @@index([startsAt, id])
+  @@index([creatorId, endsAt])
+  @@index([canceledAt, registrationClosesAt])
+  @@index([endsAt, id])
+}
+
+/// Seat_position keeps permanent slots within 1..200. Retired slots can still identify historical signups.
+model Seat {
+  id          String   @id @default(uuid()) @db.Uuid
+  activityId  String   @db.Uuid
+  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  number      Int
+  active      Boolean  @default(true)
+  groupKey    String?  @db.VarChar(1)
+  requirement Json
+
+  @@unique([id, activityId])
+  @@unique([activityId, number])
+}
+
+model ActivityTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @db.Uuid
+  owner     Account  @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  version   Int      @default(1)
+  template  Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([ownerId, updatedAt, id])
 }
