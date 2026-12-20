@@ -1,3 +1,4 @@
+import { wishPreview } from '../wishes/preview';
 import { dailyPreview } from '../daily/preview';
 import { contactPreview } from '../management/contacts';
 import { greetingPreview } from '../greetings';
@@ -40,6 +41,9 @@ type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content |
 // Each resolver must re-read its source and check current access before returning
 // any names, image URLs or navigation ids. Null also covers a missing source.
 const sources = new Map<string, Resolver>([
+  ['wish-interest', wishPreview],
+  ['wish-comment', wishPreview],
+  ['wish-mention', wishPreview],
   ['daily-comment', dailyPreview],
   ['daily-mention', dailyPreview],
   ['daily-like', dailyPreview],

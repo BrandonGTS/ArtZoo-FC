@@ -69,3 +69,12 @@ export function removal(
     reject('VALIDATION_ERROR', '请移除特殊控制字符。', 400, 'reason');
   return { intent, reason };
 }
+
+// Parents necessarily predate descendants. A forward scan avoids unbounded
+// recursion and never follows ids into another thread.
+export function replyBranch(live: { id: string; parentId: string | null }[], replyId?: string) {
+  const removed = new Set<string>();
+  for (const r of live)
+    if (!replyId || r.id === replyId || (r.parentId && removed.has(r.parentId))) removed.add(r.id);
+  return [...removed];
+}

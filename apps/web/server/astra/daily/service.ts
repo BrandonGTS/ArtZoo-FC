@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lock, type Tx } from '@artzoo/db/astra';
 import { stickerLabelText } from '../../../components/stickers/sticker-codec';
 import { id, signed, reject, missing, assertVersion, type Context, type Registry } from '../contract';
-import { contribution, mentioned, removal } from '../content';
+import { contribution, mentioned, removal, replyBranch } from '../content';
 import { setImages, detachImages } from '../media/references';
 import { notify, notifyAll } from '../messages/deliver';
 
@@ -119,17 +119,12 @@ async function remove(tx: Tx, ctx: Context) {
     await tx.dailyPost.update({ where: { id: postId }, data: marker });
     await detachImages(tx, 'daily', [postId]);
   }
-  // Parents necessarily predate descendants. A forward scan avoids unbounded
-  // recursion and never follows ids into another thread.
   const live = await tx.dailyReply.findMany({
     where: { postId, deletedAt: null },
     select: { id: true, parentId: true },
     orderBy: { seq: 'asc' }
   });
-  const removed = new Set<string>();
-  for (const r of live)
-    if (!replyId || r.id === replyId || (r.parentId && removed.has(r.parentId))) removed.add(r.id);
-  const children = [...removed];
+  const children = replyBranch(live, replyId);
   for (let i = 0; i < children.length; i += 1000) {
     await tx.dailyReply.updateMany({
       where: { postId, id: { in: children.slice(i, i + 1000) } },
