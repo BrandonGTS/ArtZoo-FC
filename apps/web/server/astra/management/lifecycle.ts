@@ -3,6 +3,7 @@ import {
   cancelActivity,
   deliverNotices,
   eligibilityKey,
+  qqKey,
   lock,
   lockShared,
   proceeding,
@@ -28,7 +29,9 @@ async function preview(tx: Tx, ctx: Context) {
   });
   if (!target) missing();
   if (target.role === 'SUPER_ADMIN') forbidden();
-  const now = await calendar(tx, ctx);
+  await calendar(tx, ctx);
+  await lockShared(tx, qqKey);
+  const now = ctx.clock?.() ?? new Date();
   const { data, signature } = await impact(tx, target, actorId, now);
   return { ...data, fingerprint: signature };
 }
@@ -89,6 +92,7 @@ async function changeStatus(tx: Tx, ctx: Context) {
   const reason = managementReason(ctx.body.reason);
   await calendar(tx, ctx, true);
   await lock(tx, eligibilityKey);
+  await lock(tx, qqKey);
   const now = ctx.clock?.() ?? new Date();
   const plan = await impact(tx, target, actorId, now);
   if (fingerprint !== plan.signature) conflict('影响范围已变化，请重新查看并确认。');
@@ -104,6 +108,14 @@ async function changeStatus(tx: Tx, ctx: Context) {
   await recordEligibility(tx, targetId, target, updated, now);
   const pending: Delivery[] = [];
   if (disabled) {
+    await tx.qqCode.updateMany({
+      where: { accountId: targetId, usedAt: null, canceledAt: null },
+      data: { canceledAt: now }
+    });
+    await tx.qqBinding.updateMany({
+      where: { accountId: targetId, revokedAt: null },
+      data: { revokedAt: now, version: { increment: 1 } }
+    });
     await tx.session.updateMany({
       where: { accountId: targetId, revokedAt: null },
       data: { revokedAt: now }

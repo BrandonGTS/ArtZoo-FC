@@ -82,7 +82,29 @@ export async function impact(tx: Tx, target: Target, actorId: string, now: Date)
     (row.creatorId === id ? hosted : joined).push(detail);
     for (const person of detail.people) recipients.add(person.id);
   }
+  const bindings = disabled
+    ? []
+    : await tx.qqBinding.findMany({
+        where: { accountId: id, revokedAt: null },
+        select: { id: true, version: true },
+        orderBy: { id: 'asc' }
+      });
+  const codes = disabled
+    ? []
+    : await tx.qqCode.findMany({
+        where: {
+          accountId: id,
+          usedAt: null,
+          canceledAt: null,
+          expiresAt: { gt: now },
+          sessionHash: { in: sessions.map((s) => s.tokenHash) }
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' }
+      });
   const data = {
+    ...(bindings.length ? { qqBindings: bindings.length } : {}),
+    ...(codes.length ? { qqCodes: codes.length } : {}),
     id,
     version,
     disabled,
@@ -98,7 +120,9 @@ export async function impact(tx: Tx, target: Target, actorId: string, now: Date)
     row.registrationClosesAt <= now,
     row.registrations.map((r) => [r.id, r.version, r.accountId, r.seatNumber, r.attendance?.version])
   ]);
-  const signature = fingerprint('lifecycle:' + JSON.stringify([actorId, data, facts, sessions, authVersion]));
+  const signature = fingerprint(
+    'lifecycle:' + JSON.stringify([actorId, data, facts, sessions, authVersion, bindings, codes])
+  );
   return { rows, data, signature };
 }
 export type Impact = Awaited<ReturnType<typeof impact>>;

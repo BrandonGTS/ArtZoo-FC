@@ -1,3 +1,5 @@
+import { robotSettings } from './qq/groups';
+import { qqAccount } from './qq/account';
 import { lotteries } from './lotteries/endpoints';
 import { lifecycle } from './management/lifecycle';
 import { appealWrites } from './scores/appeals';
@@ -30,6 +32,8 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...robotSettings,
+  ...qqAccount,
   ...lotteries,
   ...lifecycle,
   ...appealWrites,
