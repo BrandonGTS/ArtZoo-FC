@@ -27,9 +27,10 @@ export function announcementError(text: string) {
 }
 
 export function invitationStatus(item: Invite, now: number) {
-  if (item.revokedAt != null || item.status==='已撤回') return '已撤回';
-  if (item.usedAt != null || item.status==='已使用' || (item.mode === '单次使用' && item.uses > 0)) return '已使用';
-  return item.status!=='已过期' && now < item.expiresAt ? '可使用' : '已过期';
+  if (item.revokedAt != null || item.status === '已撤回') return '已撤回';
+  if (item.usedAt != null || item.status === '已使用' || (item.mode === '单次使用' && item.uses > 0))
+    return '已使用';
+  return item.status !== '已过期' && now < item.expiresAt ? '可使用' : '已过期';
 }
 
 export function inviteExpiry(value: string, now: number) {

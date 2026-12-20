@@ -9,7 +9,7 @@ import { lotteryTheme } from '../lotteries/preview-tickets';
 import InkTitle from '../ink-title';
 import { usePreviewIdentity, type AccountEntry } from '../profile/preview-identity';
 import home from '../home/home-preview.module.css';
-import AccountForm, { type FormMode } from './account-form';
+import AccountForm, { type FormMode, useCodeRequests } from './account-form';
 import { apiWrite, errorDetail } from '../client';
 import type { InviteResult } from '../management/desk';
 import s from './account-dialog.module.css';
@@ -64,7 +64,16 @@ function IssuedInvitation({ token }: { token: string }) {
     let active = true;
     void apiWrite<InviteResult>('auth/invitation', { token }).then(
       (value) => {
-        if (active) setResult(value);
+        if (!active) return;
+        if (
+          !value ||
+          !['可使用', '已使用', '已过期', '已撤回', '无效'].includes(value.status) ||
+          (value.status === '可使用' && !['正式成员', '其他亲友'].includes(value.membership))
+        ) {
+          fail('暂时无法确认邀请信息，请稍后重试。');
+          return;
+        }
+        setResult(value);
       },
       (reason: unknown) => {
         if (!active) return;
@@ -108,6 +117,7 @@ function AccountDialog({
   action?(): Promise<unknown> | void;
 }) {
   const { closeAccount, origin } = usePreviewIdentity();
+  const requests = useCodeRequests();
   // A native activity dialog makes body portals inert. Keep the same login sheet above it.
   const [native] = useState(() => !!document.querySelector('dialog:modal'));
   const host = useRef<HTMLDialogElement>(null);
@@ -193,6 +203,7 @@ function AccountDialog({
               <AccountForm
                 key={screen}
                 mode={screen}
+                requests={requests}
                 setPending={setPending}
                 phone={phone}
                 setPhone={setPhone}
@@ -242,11 +253,13 @@ function AccountDialog({
                   {screen === 'expired'
                     ? invalid === '已使用'
                       ? '这条邀请链接已使用，请向部队管理员获取新的链接。'
-                      : invalid === '已过期'
-                        ? '这条邀请链接已过期，请向部队管理员获取新的链接。'
-                        : token
-                          ? '无法使用这条邀请链接，请向管理员确认或稍后重试。'
-                          : '请向部队管理员获取新的邀请链接。'
+                      : invalid === '已撤回'
+                        ? '这条邀请链接已撤回，请向部队管理员获取新的链接。'
+                        : invalid === '已过期'
+                          ? '这条邀请链接已过期，请向部队管理员获取新的链接。'
+                          : token
+                            ? '无法使用这条邀请链接，请向管理员确认或稍后重试。'
+                            : '请向部队管理员获取新的邀请链接。'
                     : screen === 'registered'
                       ? '欢迎加入 ArtZoo！请使用刚刚注册的手机号登录。'
                       : '请使用新密码重新登录。'}

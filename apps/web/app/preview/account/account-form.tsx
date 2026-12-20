@@ -26,7 +26,19 @@ type EntryProps = {
 };
 type Props = (EntryProps | { mode: 'change'; phone: string; cancel(): void; complete(): void }) & {
   setPending(value: boolean): void;
+  requests: ReturnType<typeof useCodeRequests>;
 };
+
+// Only keep timing metadata for this dialog. Never put a verification code in the store.
+export function useCodeRequests() {
+  const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
+  return {
+    codes,
+    saveCode(phone: string, code: PreviewCode) {
+      setCodes((current) => ({ ...current, [phone]: code }));
+    }
+  };
+}
 
 export function maskedPhone(phone: string) {
   return '*** ' + phone.slice(-4);
@@ -66,11 +78,14 @@ type Failure = { field: string; message: string };
 
 export default function AccountForm(props: Props) {
   const offline = useOffline();
-  const { mode, phone } = props;
-  const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
+  const {
+    mode,
+    phone,
+    requests: { codes, saveCode }
+  } = props;
   const [busy, setBusy] = useState(false);
   const command = useRef<string | undefined>(undefined);
-  const { login: signIn } = usePreviewIdentity();
+  const { login: signIn, refresh } = usePreviewIdentity();
   const mounted = useRef(false);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -94,8 +109,8 @@ export default function AccountForm(props: Props) {
   const number = change ? phone : mainlandPhoneDigits(phone);
   const sent = number ? codes[number] : undefined;
   const { remaining, active } = previewCodeState(sent, mode, now, invitation?.token);
-  const expired = change && sent?.purpose === 'change' && !active;
-  const error = expired && failure?.field === 'code' ? undefined : failure;
+  const expired = !login && sent?.purpose === mode && !active;
+  const error = failure;
   const timing = !login && (remaining > 0 || active);
 
   useEffect(() => {
@@ -103,10 +118,6 @@ export default function AccountForm(props: Props) {
     const timer = window.setInterval(() => tick(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [timing]);
-
-  function saveCode(phone: string, code: PreviewCode) {
-    setCodes((current) => ({ ...current, [phone]: code }));
-  }
 
   useLayoutEffect(() => {
     if (busy || !error) return;
@@ -135,7 +146,11 @@ export default function AccountForm(props: Props) {
   function reject(e: unknown, field: Field) {
     if (!mounted.current) return;
     const detail = e instanceof AccountError ? e : errorDetail(e);
-    if (invitation && detail.code === 'INVITATION_INVALID') return invitation.expire('无效');
+    if (detail.code === 'ALREADY_SIGNED_IN') void refresh();
+    if (invitation && detail.code === 'INVITATION_INVALID') {
+      const state = ['已撤回', '已使用', '已过期'].find((status) => detail.message.includes(status));
+      return invitation.expire(state ?? '无效');
+    }
     const key = Object.keys(detail.fieldErrors ?? {})[0] ?? field;
     const target =
       key === 'name'
@@ -149,16 +164,22 @@ export default function AccountForm(props: Props) {
     fail({ field: shown ? target : field, message: detail.fieldErrors?.[key] ?? detail.message });
   }
   async function send() {
-    if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
+    if (!number)
+      return fail(
+        change
+          ? { field: 'code', message: '没有可用的绑定手机号，请重新登录。' }
+          : { field: 'phone', message: mainlandPhoneMessage }
+      );
     if (offline || login || requesting.current || previewCodeState(sent, mode, Date.now()).remaining) return;
     pending(true);
     try {
-      await apiWrite('auth/code', {
+      const result = await apiWrite<{ sent: boolean }>('auth/code', {
         purpose: mode,
         phone: change ? undefined : number,
         token: invitation?.token
       });
       if (!mounted.current) return;
+      if (!result?.sent) return fail({ field: 'code', message: '暂时无法确认短信请求，请稍后重试。' });
       command.current = undefined;
       const time = Date.now();
       fail(undefined);
@@ -198,7 +219,7 @@ export default function AccountForm(props: Props) {
         await signIn(submittedPhone, value('password'), command.current);
         return;
       }
-      await apiWrite(
+      const result = await apiWrite<{ registered?: boolean; changed?: boolean }>(
         'auth/' + mode,
         {
           phone: change ? undefined : submittedPhone,
@@ -212,10 +233,16 @@ export default function AccountForm(props: Props) {
         command.current
       );
       if (!mounted.current) return;
+      if (!(register ? result?.registered : result?.changed))
+        return fail({ field: 'code', message: '暂时无法确认提交结果，请重试。' });
+      if (sent) saveCode(submittedPhone, { ...sent, purpose: 'used' });
       if (change) props.complete();
       else props.complete(mode);
     } catch (e) {
-      if (errorDetail(e).code !== 'NETWORK_ERROR') command.current = undefined;
+      const { code } = errorDetail(e);
+      if (code !== 'NETWORK_ERROR') command.current = undefined;
+      if (mounted.current && code === 'INVALID_CODE' && sent && sent.purpose === mode && number)
+        saveCode(number, { ...sent, attempts: sent.attempts + 1 });
       reject(e, login ? 'password' : 'code');
     } finally {
       pending(false);
@@ -362,6 +389,7 @@ export default function AccountForm(props: Props) {
                 {...control('code')}
                 key={number}
                 name="code"
+                type="text"
                 required
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -380,9 +408,19 @@ export default function AccountForm(props: Props) {
           change ? (
             <span>发送至 {maskedPhone(phone)}</span>
           ) : (
-            <span role="status">{active ? '验证码已发送' : ''}</span>
+            <span role="status">{register && active ? '验证码已发送' : ''}</span>
           )
         )}
+      {mode === 'reset' && active && (
+        <p role="status" className={s.returnTo}>
+          若手机号已注册，短信将发至该号码。验证码 5 分钟内有效。
+        </p>
+      )}
+      {!change && expired && (
+        <p role="alert" className={s.error}>
+          验证码已失效，请重新获取。
+        </p>
+      )}
       {change && (
         <p role={expired ? 'alert' : 'status'} className={s.codeHint}>
           {expired

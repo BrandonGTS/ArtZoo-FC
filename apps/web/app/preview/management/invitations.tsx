@@ -285,7 +285,7 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
       const rows = await desk.refresh();
       if (!trigger.isConnected) return;
       const current = rows?.find((row) => row.id === item.id);
-      const url = current && invitationUrl(current,window.location.origin);
+      const url = current && invitationUrl(current, window.location.origin);
       if (!url) return failure(rows ? '链接已失效，无法复制。' : '暂时无法确认链接状态，请重试。');
       try {
         await navigator.clipboard.writeText(url);

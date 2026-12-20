@@ -11,7 +11,7 @@ import { lotteryTheme } from '../lotteries/preview-tickets';
 import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { profileDialog } from '../profile/profile-dialog';
-import AccountForm, { Mark, maskedPhone } from './account-form';
+import AccountForm, { Mark, maskedPhone, useCodeRequests } from './account-form';
 import s from './account-settings.module.css';
 
 const titles = {
@@ -85,6 +85,7 @@ function Overview({ show }: { show(view: View): void }) {
 export default function AccountSettings({ onClose }: { onClose(action: Exit): void }) {
   const { settings } = usePreviewAccount();
   const { passwordChanged, changed } = usePreviewIdentity();
+  const requests = useCodeRequests();
   const [view, show] = useState<View>({ screen: changed ? 'done' : 'main' });
   const [exit, close] = useState<Exit>();
   const [pending, setPending] = useState(false);
@@ -138,6 +139,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
           {screen === 'password' && (
             <AccountForm
               mode="change"
+              requests={requests}
               setPending={setPending}
               phone={settings.phone}
               cancel={back}
