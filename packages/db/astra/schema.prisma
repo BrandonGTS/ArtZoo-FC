@@ -53,27 +53,28 @@ enum AdminRole {
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
-  coverX            Int                @default(50)
-  coverY            Int                @default(50)
-  id                String             @id @default(uuid()) @db.Uuid
-  phoneHash         String             @unique @db.Char(64)
+  transitions       AccountTransition[]
+  coverX            Int                 @default(50)
+  coverY            Int                 @default(50)
+  id                String              @id @default(uuid()) @db.Uuid
+  phoneHash         String              @unique @db.Char(64)
   phoneCipher       String
-  phoneTail         String             @db.Char(4)
+  phoneTail         String              @db.Char(4)
   passwordHash      String
-  authVersion       Int                @default(1)
-  role              AdminRole          @default(NONE)
+  authVersion       Int                 @default(1)
+  role              AdminRole           @default(NONE)
   membership        Membership
-  name              String             @db.VarChar(30)
+  name              String              @db.VarChar(30)
   region            String
   world             String
-  avatar            String             @default("/artzoo/icons/user-round.svg")
-  cover             String             @default("/artzoo/preview/profile/bay.webp")
-  bio               String             @default("")
-  jobs              String[]           @default([])
-  version           Int                @default(1)
-  disabledAt        DateTime?          @db.Timestamptz(3)
-  createdAt         DateTime           @default(now()) @db.Timestamptz(3)
-  updatedAt         DateTime           @updatedAt @db.Timestamptz(3)
+  avatar            String              @default("/artzoo/icons/user-round.svg")
+  cover             String              @default("/artzoo/preview/profile/bay.webp")
+  bio               String              @default("")
+  jobs              String[]            @default([])
+  version           Int                 @default(1)
+  disabledAt        DateTime?           @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
   sessions          Session[]
   audits            Audit[]
   invitations       Invitation[]
@@ -81,8 +82,8 @@ model Account {
   images            MediaAsset[]
   inbox             Notification[]
   readBatches       ReadBatch[]
-  greetingsSent     Greeting[]         @relation("greetingSender")
-  greetingsReceived Greeting[]         @relation("greetingRecipient")
+  greetingsSent     Greeting[]          @relation("greetingSender")
+  greetingsReceived Greeting[]          @relation("greetingRecipient")
   announcements     Announcement[]
   handledContacts   Contact[]
   dailyPosts        DailyPost[]
@@ -101,8 +102,8 @@ model Account {
   scoreEvents       ScoreEvent[]
   standing          Standing?
   scoreChanges      ScoreChange[]
-  appeals           Appeal[]           @relation("applicant")
-  decisions         Appeal[]           @relation("adjudicator")
+  appeals           Appeal[]            @relation("applicant")
+  decisions         Appeal[]            @relation("adjudicator")
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -122,6 +123,7 @@ model Session {
   @@index([expiresAt])
 }
 
+/// Audit_append prevents changes to recorded decisions and account history.
 model Audit {
   id        String   @id @default(uuid()) @db.Uuid
   actorId   String   @db.Uuid
@@ -765,4 +767,22 @@ model Appeal {
   @@index([applicantId, seq])
   @@index([eventId, seq])
   @@index([registrationId, seq])
+}
+
+/// AccountTransition_facts requires a real membership or availability change.
+/// AccountTransition_append protects historical eligibility from updates and deletes.
+model AccountTransition {
+  id               String     @id @default(uuid()) @db.Uuid
+  seq              BigInt     @unique @default(autoincrement())
+  accountId        String     @db.Uuid
+  account          Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version          Int
+  at               DateTime   @db.Timestamptz(3)
+  beforeMembership Membership
+  membership       Membership
+  wasDisabled      Boolean
+  disabled         Boolean
+
+  @@unique([accountId, version])
+  @@index([accountId, at, seq])
 }

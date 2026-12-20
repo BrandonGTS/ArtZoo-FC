@@ -12,7 +12,18 @@
 
 ## 函数
 
+### astra_history_immutable()
+CREATE OR REPLACE FUNCTION public.astra_history_immutable()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  RAISE EXCEPTION 'Recorded Astra history is append-only' USING ERRCODE = '23514';
+END;
+$function$
+
 ## 序列
+"AccountTransition_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AccountTransition"."seq"
 "AlbumPhoto_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AlbumPhoto"."seq"
 "Album_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Album"."seq"
 "Appeal_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Appeal"."seq"
@@ -55,6 +66,24 @@
   索引 CREATE INDEX "Account_disabledAt_createdAt_id_idx" ON public."Account" USING btree ("disabledAt", "createdAt", id)
   索引 CREATE UNIQUE INDEX "Account_phoneHash_key" ON public."Account" USING btree ("phoneHash")
   索引 CREATE UNIQUE INDEX "Account_world_name_key" ON public."Account" USING btree (world, name)
+
+### "AccountTransition"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"AccountTransition_seq_seq"'::regclass)
+  列 "accountId" uuid NOT NULL
+  列 "version" integer NOT NULL
+  列 "at" timestamp(3) with time zone NOT NULL
+  列 "beforeMembership" "Membership" NOT NULL
+  列 "membership" "Membership" NOT NULL
+  列 "wasDisabled" boolean NOT NULL
+  列 "disabled" boolean NOT NULL
+  约束 "AccountTransition_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "AccountTransition_facts" CHECK (version > 0 AND ("beforeMembership" <> membership OR "wasDisabled" <> disabled))
+  约束 "AccountTransition_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "AccountTransition_accountId_at_seq_idx" ON public."AccountTransition" USING btree ("accountId", at, seq)
+  索引 CREATE UNIQUE INDEX "AccountTransition_accountId_version_key" ON public."AccountTransition" USING btree ("accountId", version)
+  索引 CREATE UNIQUE INDEX "AccountTransition_seq_key" ON public."AccountTransition" USING btree (seq)
+  触发器 CREATE TRIGGER "AccountTransition_append" BEFORE DELETE OR UPDATE ON "AccountTransition" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
 
 ### "Activity"
   列 "id" uuid NOT NULL
@@ -251,6 +280,7 @@
   约束 "Audit_pkey" PRIMARY KEY (id)
   索引 CREATE INDEX "Audit_actorId_createdAt_idx" ON public."Audit" USING btree ("actorId", "createdAt")
   索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
+  触发器 CREATE TRIGGER "Audit_append" BEFORE DELETE OR UPDATE ON "Audit" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
 
 ### "Contact"
   列 "id" uuid NOT NULL
