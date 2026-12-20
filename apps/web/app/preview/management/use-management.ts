@@ -10,7 +10,6 @@ import type { ManagedMember, MemberAudit } from './members';
 export function useManagement(access: PreviewAccess) {
   const active = usePathname() === managementPath;
   const staff = active && access.admin;
-  const owner = active && access.superAdmin;
   const scope = access.accountId;
   const board = useAstra<{ current: Announcement | null; items: Announcement[]; version: number }>(
     staff ? 'management/announcements' : 'announcement',
@@ -44,16 +43,6 @@ export function useManagement(access: PreviewAccess) {
       return problem.message;
     }
   }
-  const groups = useAstra<{ name: string; enabled: boolean }[]>(owner ? 'management/groups' : null, scope);
-  const errors = [staff && board.error, groups.error].filter(Boolean);
-  async function submit(path: string, body: object, refresh: () => void) {
-    try {
-      await apiWrite('management/' + path, body);
-      refresh();
-    } catch (error) {
-      return errorDetail(error).message;
-    }
-  }
   return {
     current: board.data?.current,
     announcements: board.data?.items ?? [],
@@ -62,14 +51,8 @@ export function useManagement(access: PreviewAccess) {
     announcementLoading: board.loading,
     reloadAnnouncement: reload,
     announcement,
-    groups: groups.data ?? [],
-    notifyGroup: (name: string, enabled: boolean) =>
-      submit('groups/notify', { name, enabled }, groups.refresh),
-    errors,
-    retry() {
-      board.refresh();
-      groups.refresh();
-    }
+    errors: [staff && board.error].filter(Boolean),
+    retry: reload
   };
 }
 
