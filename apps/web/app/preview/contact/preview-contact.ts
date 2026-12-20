@@ -4,7 +4,6 @@ import {
 } from '../../../components/guest-contact/text-policy';
 import type { Notice } from '../messages/inbox';
 import { noticeTimestamp } from '../preview-format';
-import type { Member, Viewer } from '../profile/preview-identity';
 
 export type Draft = { qq: string; message: string };
 export type ContactErrors = Partial<Record<keyof Draft | 'form', string>>;
@@ -14,13 +13,6 @@ export type Contact = Draft & {
   initiallyRead?: boolean;
   processed?: { name: string; at: number };
 };
-
-// Switching the displayed profile must not revive permissions from an earlier login.
-export type PreviewLogin = { member: Member; demo: boolean; phone: string };
-export const previewAdminPhone = '13900000612';
-export function canManageContacts(viewer: Viewer, login?: PreviewLogin) {
-  return viewer === 'owner' && login?.member === viewer && login.demo && login.phone === previewAdminPhone;
-}
 
 export function validateContact(draft: Draft) {
   const qq = draft.qq.trim();
@@ -33,22 +25,6 @@ export function validateContact(draft: Draft) {
     errors.message = '请移除特殊控制字符后再提交。';
   else if (guestTextContainsSticker(message)) errors.message = GUEST_TEXT_ONLY_ERROR;
   return errors;
-}
-
-// Simulate the site's submission limits only for this tab's in-memory messages.
-export function contactLimited(entries: Contact[], qq: string, now: number) {
-  const recent = entries.filter((entry) => now - entry.createdAt < 60_000);
-  return (
-    recent.length >= 10 ||
-    recent.some((entry) => entry.qq === qq) ||
-    entries.filter((entry) => entry.qq === qq && now - entry.createdAt < 86400000).length >= 3
-  );
-}
-
-export function processContact(entries: Contact[], id: string, name: string, at: number) {
-  return entries.map((entry) =>
-    entry.id === id && !entry.processed ? { ...entry, processed: { name, at } } : entry
-  );
 }
 
 export { formatRelativeTime as contactTime } from '../preview-format';

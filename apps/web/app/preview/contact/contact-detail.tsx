@@ -14,7 +14,21 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
   const detail = contacts.detail(id);
   const input = useRef<HTMLInputElement>(null);
   const { notify, contextHolder } = useFeedbackMessage();
-  if (!detail) return null;
+  if (!detail)
+    return (
+      <ContactModal
+        title="访客留言"
+        close={close}
+        focusPrimary
+        actions={
+          <Button type="primary" onClick={close}>
+            关闭
+          </Button>
+        }
+      >
+        留言暂时无法查看，请稍后再试。
+      </ContactModal>
+    );
   const { entry, process } = detail;
   const { processed } = entry;
   async function copy() {
@@ -48,7 +62,7 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
         ) : (
           <>
             <Button onClick={close}>稍后处理</Button>
-            <Button type="primary" icon={<Icon name="check" />} onClick={process}>
+            <Button type="primary" icon={<Icon name="check" />} disabled={!process} onClick={process}>
               标记为已处理
             </Button>
           </>

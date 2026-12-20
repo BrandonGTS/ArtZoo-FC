@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { samples } from '../fixtures/messages/inbox.ts';
 import {
   closeNotice,
   inboxPage,
   initialView,
-  samples,
   setStatus,
   visibleNotices
 } from '../../apps/web/app/preview/messages/inbox.ts';

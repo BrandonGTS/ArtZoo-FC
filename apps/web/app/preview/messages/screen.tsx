@@ -19,12 +19,12 @@ import account from '../profile/account.module.css';
 import s from './messages.module.css';
 
 export default function MessagesPage() {
-  const { logged } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={[home.pageContent, members.page, lotteryTheme.cssVar.key, s.center].join(' ')}>
-        <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。" />
-        {logged ? <Inbox /> : <p>请先登录后再查看消息。</p>}
+        <PreviewHeader announcement="暂无公告" />
+        {access.signed ? <Inbox key={access.accountId} /> : <p>请先登录后再查看消息。</p>}
       </div>
     </ConfigProvider>
   );
@@ -32,7 +32,7 @@ export default function MessagesPage() {
 
 function Inbox() {
   const { now, messages, unread, open, mark, readAll, feedback, view: selection, pinned } = useInbox();
-  const { notify, contextHolder } = feedback;
+  const { contextHolder } = feedback;
   const [view, select] = selection;
   const { category, type, only } = view,
     sub = types[category],
@@ -199,7 +199,6 @@ function Inbox() {
               send={(item) => {
                 greeting.respond?.(item);
                 pick(undefined);
-                notify('success', '已回应' + greeting.name + ' · ' + item.label);
               }}
             />
           </div>
@@ -216,7 +215,6 @@ function Inbox() {
           onOk={() => {
             mark([deleting], 'deleted');
             remove(undefined);
-            notify('success', '消息已删除');
           }}
         >
           确认删除这条消息？删除后无法恢复，原内容会保留。

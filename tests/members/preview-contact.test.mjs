@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { samples } from '../fixtures/messages/inbox.ts';
 import {
   canManageContacts,
   contactLimited,
-  contactNotice,
   previewAdminPhone,
-  processContact,
-  validateContact
-} from '../../apps/web/app/preview/contact/preview-contact.ts';
+  processContact
+} from '../fixtures/contact/preview-contact.ts';
+import { contactNotice, validateContact } from '../../apps/web/app/preview/contact/preview-contact.ts';
 import {
   inboxPage,
   initialView,
-  samples,
   setStatus,
   visibleNotices
 } from '../../apps/web/app/preview/messages/inbox.ts';
