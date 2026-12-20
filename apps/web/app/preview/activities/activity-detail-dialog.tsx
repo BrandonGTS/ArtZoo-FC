@@ -131,6 +131,7 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
   const endsAt = new Date(start + activity.durationMinutes * 60_000).toISOString();
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
+  const album = activity.album && { id: activity.album.id, title: activity.album.name };
   const artworkStyle = activity.artwork
     ? ({ '--detail-artwork': `url("${activity.artwork}")` } as CSSProperties)
     : undefined;
@@ -298,6 +299,20 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
                             href={'/wishes/' + activity.wish.id}
                           >
                             {activity.wish.title}
+                          </RelatedLink>
+                        </dd>
+                      </div>
+                    )}
+                    {validRelated(album) && (
+                      <div className={styles.sourceWish}>
+                        <dt>{period ? '本期相册' : '活动相册'}</dt>
+                        <dd>
+                          <RelatedLink
+                            source={'activity-album:' + activity.id}
+                            href={'/album/' + album.id}
+                            dialog={false}
+                          >
+                            {album.title}
                           </RelatedLink>
                         </dd>
                       </div>

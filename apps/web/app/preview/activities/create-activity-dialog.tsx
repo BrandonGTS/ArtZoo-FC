@@ -477,6 +477,7 @@ export default function CreateActivityDialog({
   const [feedback, setFeedback] = useState('');
   const disconnected = useOffline();
   const [issue, setIssue] = useState<PreviewActivityIssue>();
+  const [createAlbum, setCreateAlbum] = useState(false);
   const [rescheduleAgreed, setRescheduleAgreed] = useState(false);
   const cover = useActivityCover(viewerId);
   const { reading: readingCover, error: coverError } = cover;
@@ -504,6 +505,7 @@ export default function CreateActivityDialog({
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
   const wishErrorId = formId + '-wish-error';
+  const albumHintId = formId + '-album-hint';
   useLayoutEffect(() => {
     if (open && staleWish) returnToWish.current?.focus();
   }, [open, staleWish]);
@@ -761,7 +763,7 @@ export default function CreateActivityDialog({
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing) return void submit({ action: 'create', wish });
+    if (!editing) return void submit({ action: 'create', wish, createAlbum });
     if (!editing.scheduleVersion) return fail('无法确认活动版本，请重新打开。');
     void submit({
       action: 'edit',
@@ -839,6 +841,7 @@ export default function CreateActivityDialog({
       afterClose={() => {
         if (!published.current) return;
         published.current = false;
+        setCreateAlbum(false);
         loadDraft(createActivityDraft());
       }}
       className={homeStyles.previewDialog + ' ' + styles.modal}
@@ -1286,6 +1289,23 @@ export default function CreateActivityDialog({
                   />
                 )}
               </Field>
+              {!editing && (
+                <div>
+                  <label className={detailStyles.managementAgreement}>
+                    <input
+                      type="checkbox"
+                      aria-describedby={albumHintId}
+                      checked={createAlbum}
+                      onChange={(event) => setCreateAlbum(event.target.checked)}
+                    />
+                    同时创建活动相册
+                  </label>
+                  <p id={albumHintId} className={styles.caption}>
+                    {series ? '只关联首期。' : ''}默认登录后可见，仅{series ? '首期' : '本场'}
+                    有效报名者可上传。
+                  </p>
+                </div>
+              )}
             </section>
           </div>
           <aside className={styles.preview} aria-label="活动预览">

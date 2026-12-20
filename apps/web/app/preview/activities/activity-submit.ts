@@ -14,7 +14,7 @@ import {
 export type ActivityTemplateRecord = { id: string; version: number; template: PreviewActivityTemplate };
 type WishReference = { id: string; version: number };
 export type ActivityCommand =
-  | { action: 'create'; wish?: WishReference }
+  | { action: 'create'; wish?: WishReference; createAlbum?: boolean }
   | { action: 'edit'; id: string; scheduleVersion: number; rescheduleAgreed?: true }
   | { action: 'template-save'; id?: string; version?: number }
   | { action: 'template-remove'; id: string; version: number };
@@ -78,8 +78,10 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
 }
 
 // Only publishing can link a wish. Keep its original version out of reusable templates.
-function createFields(viewer: string, wish?: WishReference) {
-  if (wish === undefined) return { expectedViewer: viewer };
+function createFields(viewer: string, { wish, createAlbum }: Extract<ActivityCommand, { action: 'create' }>) {
+  if (createAlbum !== undefined && typeof createAlbum !== 'boolean') invalid('请重新选择是否创建活动相册。');
+  const fields = { expectedViewer: viewer, ...(createAlbum ? { createAlbum: true } : {}) };
+  if (wish === undefined) return fields;
   if (
     !wish ||
     typeof wish.id !== 'string' ||
@@ -88,7 +90,7 @@ function createFields(viewer: string, wish?: WishReference) {
     wish.version < 1
   )
     invalid('请返回心愿，重新读取最新内容。');
-  return { expectedViewer: viewer, wishId: wish.id, wishVersion: wish.version };
+  return { ...fields, wishId: wish.id, wishVersion: wish.version };
 }
 
 function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, command: ActivityCommand) {
@@ -99,6 +101,9 @@ function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, co
       : row.wishId !== undefined || row.wishVersion !== undefined
   )
     return false;
+  if (command.action === 'create' && command.createAlbum) {
+    if (typeof row.albumId !== 'string' || !isMemberId(row.albumId)) return false;
+  } else if (row.albumId !== undefined) return false;
   const { ids, seriesId, startsAt } = row;
   if (
     !Array.isArray(ids) ||
@@ -164,7 +169,7 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
       if (!isDraftSeries(draft) || !draft.startsAt) invalid('请选择有效的本期开始时间。');
       body = { ...fields, draft: descriptionFields(draft) };
     } else if (action !== 'template-remove') {
-      const params = command.action === 'create' ? createFields(viewer, command.wish) : fields;
+      const params = command.action === 'create' ? createFields(viewer, command) : fields;
       const state = activityPayload(draft, options.cover ? '' : draft.artwork);
       const uploaded = await options.cover?.run(viewer, {
         signal: options.signal,

@@ -6,16 +6,19 @@ import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { openDetail } from '../list-navigation';
 import styles from './related-link.module.css';
 
-// The source sheet can unmount when crossing between the board and calendar.
+// The source can unmount when crossing between the board, calendar and albums.
 // Keep its scroll offset in this tab and only an opaque marker in history.
 const returns = new Map<string, { source: string; top: number }>();
-const pane = (link: HTMLElement) => link.closest<HTMLElement>('.wb-detail-scroll,[data-activity-scroll]');
+const pane = (link: HTMLElement) =>
+  link.closest<HTMLElement>('.wb-detail-scroll,[data-activity-scroll]') ??
+  link.closest<HTMLElement>('[data-preview-page]');
 
 export default function RelatedLink({
   href,
   source,
   children,
   ready = true,
+  dialog = true,
   action,
   openLocally
 }: {
@@ -23,6 +26,7 @@ export default function RelatedLink({
   source: string;
   children: ReactNode;
   ready?: boolean;
+  dialog?: boolean;
   action?: 'wb-primary' | 'wb-cancel';
   openLocally?(): boolean;
 }) {
@@ -51,7 +55,7 @@ export default function RelatedLink({
       ref={ref}
       prefetch={false}
       className={action ? action + ' ' + styles.action : styles.link}
-      aria-haspopup="dialog"
+      aria-haspopup={dialog ? 'dialog' : undefined}
       onNavigate={(event) => {
         event.preventDefault();
         if (openLocally?.()) return;

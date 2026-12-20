@@ -568,3 +568,87 @@ test('every create checks the current viewer, and a regular activity cannot acce
   assert.deepEqual(calls[0].body, { expectedViewer: owner, draft: activityPayload(draft()) });
   assert.equal(new Set(calls.map((c) => c.requestId)).size, 3);
 });
+
+test('album creation belongs only to this publish, independent of draft, template and edit', async () => {
+  const calls = [];
+  const id = uuid();
+  const save = activityWriter(owner, async (path, body) => {
+    calls.push({ path, body });
+    if (path.endsWith('template-save')) return { id: uuid(), version: 1 };
+    if (path.endsWith('edit')) return { ...receipt(id), scheduleVersion: 2 };
+    return body.createAlbum ? { ...receipt(), albumId: uuid() } : receipt();
+  });
+  const state = draft({ ...meeting, title: '🌙'.repeat(100) });
+  assert.equal(issue(state), undefined);
+  const send = (cmd) => save(owner, cmd, state, options());
+  await send({ action: 'template-save' });
+  await send({ action: 'edit', id, scheduleVersion: 1 });
+  await send(create);
+  await send({ ...create, createAlbum: false });
+  const accepted = await send({ ...create, createAlbum: true });
+  for (const { body } of calls.slice(0, 4)) assert.equal('createAlbum' in body, false);
+  for (const { body } of calls) assert.equal('createAlbum' in body.draft, false);
+  assert.deepEqual(calls[4].body, {
+    expectedViewer: owner,
+    createAlbum: true,
+    draft: activityPayload(state)
+  });
+  assert.ok(accepted.albumId);
+  assert.equal('createAlbum' in state, false);
+});
+
+test('creating an album and converting a wish into a series use one retryable first-period receipt', async () => {
+  const wish = { id: uuid(), version: 7 };
+  const cmd = { ...create, wish, createAlbum: true };
+  const state = series({ kind: 'social' });
+  const id = uuid();
+  const accepted = {
+    ...receipt(id),
+    ids: [id, uuid()],
+    seriesId: uuid(),
+    wishId: wish.id,
+    wishVersion: 8,
+    albumId: uuid()
+  };
+  const pending = [
+    { albumId: undefined },
+    { albumId: '../other' },
+    { albumId: 17 },
+    { wishVersion: 7 },
+    { ids: [id] }
+  ];
+  const calls = [];
+  const save = activityWriter(owner, async (path, body, requestId) => {
+    calls.push({ path, body, requestId });
+    if (calls.length === 1) throw new Error('lost receipt');
+    return { ...accepted, ...pending.shift() };
+  });
+  const send = () => save(owner, cmd, state, options());
+  await assert.rejects(send(), /lost receipt/);
+  while (pending.length) await assert.rejects(send(), (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE');
+  assert.deepEqual(await send(), accepted);
+  assert.equal(calls[0].path, 'activities/create');
+  assert.deepEqual(calls[0].body, {
+    expectedViewer: owner,
+    wishId: wish.id,
+    wishVersion: 7,
+    createAlbum: true,
+    draft: activityPayload(state)
+  });
+  for (const call of calls) assert.deepEqual(call, calls[0]);
+});
+
+test('unexpected album receipts and invalid choices are rejected, and changing the choice gets a new id', async () => {
+  const keys = [];
+  const save = activityWriter(owner, async (path, body, key) => {
+    keys.push(key);
+    return body.createAlbum ? receipt() : { ...receipt(), albumId: uuid() };
+  });
+  const send = (createAlbum) => save(owner, { ...create, createAlbum }, draft(), options());
+  for (const malformed of [1, null, 'false']) await assert.rejects(send(malformed), invalid);
+  assert.deepEqual(keys, []);
+  for (const option of [undefined, false, true])
+    await assert.rejects(send(option), (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE');
+  assert.equal(keys[0], keys[1]);
+  assert.notEqual(keys[1], keys[2]);
+});

@@ -10,6 +10,7 @@ export type Published = {
   startsAt: string;
   ids: string[];
   seriesId?: string;
+  albumId?: string;
   wishId?: string;
   wishVersion?: number;
 };
