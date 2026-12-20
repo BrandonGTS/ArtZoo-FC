@@ -1,40 +1,61 @@
-export const state = {
-  pools: [],
-  clients: 0,
-  configured: true,
-  failed: false,
-  probes: 0,
-  disconnects: 0,
-  disconnectFailure: false,
-  connectFailure: false,
-  disconnectWait: null,
-  adapterInitialized: false
-};
-export class Pool {
+import { EventEmitter } from 'node:events';
+
+export const state = {};
+export function resetPoolState() {
+  Object.assign(state, {
+    pools: [],
+    clients: 0,
+    disconnects: 0,
+    disconnectFailure: false,
+    endFailure: false,
+    connectFailure: false,
+    disconnectWait: null,
+    adapterInitialized: false,
+    schemaVersion: 1,
+    queryFailure: false
+  });
+}
+
+export class Pool extends EventEmitter {
   constructor(options) {
+    super();
     this.options = options;
     this.totalCount = 0;
     this.ending = false;
     this.ended = false;
     this.endCalls = 0;
+    this.probes = [];
+    this.releases = [];
     state.pools.push(this);
   }
-  on() {}
   async end() {
     this.endCalls++;
     this.ending = true;
+    if (state.endFailure) throw new Error('synthetic pool failure');
     this.ended = true;
     this.totalCount = 0;
   }
   async connect() {
     if (state.connectFailure) throw new Error('synthetic connection failure');
+    if (this.ending || this.ended) throw new Error('pool closed');
     this.totalCount = 1;
     return {
-      query: async (text) => ({ rows: text === 'SELECT 1::int AS ok' ? [{ ok: 1 }] : [] }),
-      release() {}
+      query: async (text, values) => {
+        if (text === 'SELECT 1::int AS ok FROM "AstraSystem" WHERE "marker" = $1 AND "version" >= 1') {
+          this.probes.push(values);
+          if (state.queryFailure) throw new Error('sensitive.internal.details');
+          return { rows: values?.[0] === 'astra' && state.schemaVersion >= 1 ? [{ ok: 1 }] : [] };
+        }
+        return { rows: [] };
+      },
+      release: (destroy) => {
+        this.releases.push(destroy);
+        if (destroy) this.totalCount = 0;
+      }
     };
   }
 }
+
 export class PrismaPg {
   constructor(pool, options) {
     this.pool = pool;
@@ -46,6 +67,11 @@ export class PrismaClient {
     this.options = options;
     state.clients++;
   }
+  async $transaction(work, options) {
+    this.lastTransaction = options;
+    this.transactionPort = {};
+    return work(this.transactionPort);
+  }
   async $disconnect() {
     state.disconnects++;
     await state.disconnectWait;
@@ -55,10 +81,3 @@ export class PrismaClient {
   }
 }
 export const Prisma = {};
-export function databaseConfigured() {
-  return state.configured;
-}
-export async function checkDatabase() {
-  state.probes++;
-  if (state.failed) throw new Error('sensitive.internal.details');
-}
