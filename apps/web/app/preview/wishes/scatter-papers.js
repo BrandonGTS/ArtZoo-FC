@@ -108,7 +108,7 @@ function updateReadablePapers(surface, field) {
   const sheets = Array.from(surface.querySelectorAll('.wb-note'), (note) => {
     const box = note.getBoundingClientRect();
     const angle = (parseFloat(note.style.getPropertyValue('--wb-rest-angle')) * Math.PI) / 180;
-    const range = document.createRange();
+    const range = note.ownerDocument.createRange();
     range.selectNodeContents(note.querySelector('[data-note-title]'));
     return {
       note,
@@ -166,9 +166,16 @@ function updateReadablePapers(surface, field) {
     sheet.button.disabled = blockers.length > 0 && (!titleReadable || clearCells < 27);
     // A sliver left inside the frame is draggable, but doesn't count as a showing.
     if (
+      !surface.inert &&
+      !surface.dataset?.covered &&
       !sheet.button.disabled &&
+      sheet.width > 0 &&
+      sheet.height > 0 &&
+      sheet.lines.length > 0 &&
       sheet.lines.every(
         (line) =>
+          line.width > 0 &&
+          line.height > 0 &&
           line.left >= field.left &&
           line.right <= field.right &&
           line.top >= field.top &&
