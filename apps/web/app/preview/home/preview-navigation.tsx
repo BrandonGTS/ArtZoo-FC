@@ -20,7 +20,6 @@ import {
 } from '../preview-pages';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { canNavigate } from '../use-offline';
-import { PreviewPageBody } from '../page-state';
 import { cardWheelDelta } from './card-carousel';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
@@ -387,9 +386,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             if (distance > 1) closeHint();
           }}
         >
-          <PreviewPageBody>
-            <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
-          </PreviewPageBody>
+          <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
           {notice && viewer !== 'anonymous' && <MessageDialog key={accountId + notice} notice={notice} />}
         </section>
         {next && (

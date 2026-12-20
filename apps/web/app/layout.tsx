@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { Suspense, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { connection } from 'next/server';
 import { AntdRegistry } from '@ant-design/nextjs-registry';
 import 'antd/dist/reset.css';
 import './globals.css';
@@ -11,14 +12,13 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
   robots: { index: false, follow: false }
 };
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  await connection();
   return (
     <html lang="zh-CN">
       <body>
         <AntdRegistry>
-          <Suspense fallback={<p role="status">正在加载…</p>}>
-            <AstraShell>{children}</AstraShell>
-          </Suspense>
+          <AstraShell>{children}</AstraShell>
         </AntdRegistry>
       </body>
     </html>

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { closeDetail } from './list-navigation';
 import { getStandalonePage, getPreviewPage, isPreviewOtherPage } from './preview-pages';
-import { MissingState, LoadingState } from './page-state';
+import { MissingState, LoadingState, PreviewPageBody } from './page-state';
 import PreviewContent from './home/preview-content';
 import DailyPreviewContent from './daily/daily-preview-content';
 import AlbumPreviewContent from './album/album-preview-content';
@@ -19,6 +19,13 @@ const Penalties = dynamic(() => import('./activity-penalties/screen'), { loading
 const Management = dynamic(() => import('./management/screen'), { loading: LoadingState });
 
 export default function Screen() {
+  return (
+    <PreviewPageBody>
+      <Content />
+    </PreviewPageBody>
+  );
+}
+function Content() {
   const path = usePathname();
   const standalone = getStandalonePage(path);
   switch (standalone?.id) {
