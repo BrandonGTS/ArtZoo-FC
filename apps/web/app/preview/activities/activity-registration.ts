@@ -15,7 +15,7 @@ export type ActivityEffect = {
   id: string;
   scheduleVersion: number;
   rosterVersion: number;
-  points: number | null;
+  points: 0 | 1 | 2;
   registrationId?: string;
   version?: number;
 };
@@ -35,7 +35,10 @@ export function effectMatches(
     effect.id !== activity.id ||
     effect.scheduleVersion !== activity.scheduleVersion ||
     effect.rosterVersion !== activity.rosterVersion ||
-    (effect.points !== null && !validVersion(effect.points))
+    (effect.points !== 0 &&
+      (activity.mode !== 'SINGLE' ||
+        activity.scene !== 'GAME' ||
+        effect.points !== (action === 'withdraw' ? 1 : 2)))
   )
     return false;
   if (action === 'cancel') return true;
@@ -46,6 +49,22 @@ export function effectMatches(
     effect.registrationId === current.id &&
     effect.version === current.version
   );
+}
+
+// These times only schedule another server estimate. The browser never
+// decides whether a withdrawal or cancellation is exempt.
+export function nextEffectRefresh(activity: PreviewActivity, action: ActivityAction | 'view', now: number) {
+  if (
+    activity.canceled ||
+    activity.mode !== 'SINGLE' ||
+    activity.scene !== 'GAME' ||
+    (action !== 'withdraw' && action !== 'cancel')
+  )
+    return;
+  const start = Date.parse(activity.startsAt);
+  const values = [start - (action === 'withdraw' ? 2 : 4) * 3_600_000 + 1, start];
+  if (action === 'cancel') values.push(Date.parse(activity.registrationClosesAt));
+  return values.filter((t) => t > now).sort((a, b) => a - b)[0];
 }
 
 // The snapshot belongs to the open confirmation. A refresh may change what is

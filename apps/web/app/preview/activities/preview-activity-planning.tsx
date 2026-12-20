@@ -5,7 +5,7 @@ import { usePreviewAccount } from '../profile/preview-account';
 import { activityChanged } from './activity-client';
 
 function usePlanning() {
-  const { reviews } = usePreviewAccount();
+  const { reviews, access } = usePreviewAccount();
   const gameRestricted = reviews.available && reviews.standing.restricted;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -25,7 +25,7 @@ function usePlanning() {
       window.removeEventListener(activityChanged, update);
     };
   }, []);
-  return { now, gameRestricted };
+  return { now, gameRestricted, scoresUnavailable: access.signed && !reviews.available };
 }
 
 const ActivityPlanning = createContext<ReturnType<typeof usePlanning> | null>(null);

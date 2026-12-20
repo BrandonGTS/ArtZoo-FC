@@ -1,7 +1,7 @@
 'use client';
 
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useActivityRead } from '../activities/activity-client';
+import { useActivityRead, useActivityBoundary } from '../activities/activity-client';
 import { usePreviewAccount } from '../profile/preview-account';
 import {
   personalActivityFocus,
@@ -38,6 +38,7 @@ export function usePersonalActivities(
   );
   const selected = visit?.account === account && access.signed ? visit : undefined;
   const { data, loading } = request;
+  useActivityBoundary(data?.items, request.refresh);
   const list = data && personalActivityPage(data, selected);
   const back = useRef<Visit | undefined>(undefined);
 

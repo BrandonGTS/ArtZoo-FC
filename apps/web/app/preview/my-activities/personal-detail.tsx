@@ -2,10 +2,9 @@
 
 import { Button } from 'antd';
 import PaperModal from '../../../components/ui/paper-modal';
-import { useActivityRead } from '../activities/activity-client';
+import { useActivityDetail } from '../activities/activity-client';
 import { activityReadPath } from '../activities/activity-calendar';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
-import type { PreviewActivity } from '../activities/activities-preview-data';
 import { openDetail } from '../list-navigation';
 import { profileDialog } from '../profile/profile-dialog';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -35,12 +34,13 @@ export function PersonalState({
 export default function PersonalDetail({ id, close }: { id: string; close(): void }) {
   const { access } = usePreviewAccount();
   const path = access.signed ? activityReadPath('/activities/' + id, false) : null;
-  const request = useActivityRead<PreviewActivity>(path);
+  const request = useActivityDetail(path);
   const { data, code } = request;
   if (data && data.id === id.toLowerCase())
     return (
       <ActivityDetailDialog
         activity={data}
+        stale={request.stale}
         openedFromNotice={close}
         onEdit={(activity) => openDetail('/activities/' + encodeURIComponent(activity.id) + '/edit')}
       />

@@ -40,9 +40,10 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
 function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   const { loginFor } = usePreviewIdentity();
   const {
-    access: { signed: logged }
+    access: { signed: logged },
+    reviews
   } = usePreviewAccount();
-  const { now } = usePreviewActivityPlanning();
+  const { now, scoresUnavailable } = usePreviewActivityPlanning();
   const signIn = () => loginFor('「' + activity.title + '」');
   const confirmationId = useId();
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -115,7 +116,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
     if (draft?.scene === 'GAME' && (!draftSeat || draftSeat.occupied))
       return '这个席位已被占用或移除，请返回重选。';
     if (moving) return canMove ? undefined : '当前不能换位，请返回活动详情。';
-    if (blocked) return '当前无法报名游戏活动。';
+    if (blocked) return scoresUnavailable ? '暂时无法核实记点，请返回活动重试。' : '当前无法报名游戏活动。';
     if (status !== 'open') return message;
   }
   const conflict = confirmationError();
@@ -145,11 +146,20 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>
         {status === 'open' && blocked
-          ? '当前记点已达 3 点，暂时无法报名新的游戏活动。'
+          ? scoresUnavailable
+            ? reviews.loading
+              ? '正在核实记点…'
+              : '暂时无法核实记点。'
+            : '当前记点已达 3 点，暂时无法报名新的游戏活动。'
           : !logged && status === 'open'
             ? null
             : message}
       </p>
+      {status === 'open' && blocked && scoresUnavailable && !reviews.loading && (
+        <button type="button" className={styles.attendanceAction} onClick={reviews.refresh}>
+          重新读取记点
+        </button>
+      )}
       {confirmed && registration && !canceled && (
         <p className={styles.withdrawalNotice}>已成团，不能再退出或换位。</p>
       )}

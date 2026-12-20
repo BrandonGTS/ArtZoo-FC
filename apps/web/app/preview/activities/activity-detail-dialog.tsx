@@ -58,6 +58,7 @@ function ActivityDateTime({ instant }: { instant: string }) {
 }
 
 type DetailProps = {
+  stale?: { message: string; retry(): void };
   activity: PreviewActivity;
   onEdit?(activity: PreviewActivity): void;
 };
@@ -65,12 +66,19 @@ type DetailProps = {
 export default function ActivityDetailDialog({
   activity,
   triggerClassName,
+  stale,
   openedFromNotice,
   onEdit
 }: DetailProps & { triggerClassName?: string; openedFromNotice?(): void }) {
   if (openedFromNotice)
     return (
-      <ActivityDialog key={activity.id} activity={activity} onEdit={onEdit} onClose={openedFromNotice} />
+      <ActivityDialog
+        key={activity.id}
+        stale={stale}
+        activity={activity}
+        onEdit={onEdit}
+        onClose={openedFromNotice}
+      />
     );
   const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
   return (
@@ -86,7 +94,7 @@ export default function ActivityDetailDialog({
   );
 }
 
-function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose(): void }) {
+function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { onClose(): void }) {
   const { now } = usePreviewActivityPlanning();
   const { access } = usePreviewAccount();
   const titleId = useId();
@@ -270,6 +278,14 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
               <div className={styles.info}>
                 <section className={styles.section}>
                   <h3>基本信息</h3>
+                  {stale && (
+                    <p role="alert">
+                      {stale.message} 正在显示上次读取的活动。
+                      <button type="button" className={styles.attendanceAction} onClick={stale.retry}>
+                        重试
+                      </button>
+                    </p>
+                  )}
                   <dl className={styles.facts}>
                     <div>
                       <dt>
@@ -394,7 +410,7 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
                   <ActivityRoster key={activity.id} id={activity.id} />
                 )}
                 {access.signed && activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
-                  <PreviewActivityAttendance activity={activity} />
+                  <PreviewActivityAttendance key={access.accountId} activity={activity} />
                 )}
               </div>
             </div>

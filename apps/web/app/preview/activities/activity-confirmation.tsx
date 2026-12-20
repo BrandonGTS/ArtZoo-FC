@@ -1,6 +1,6 @@
 'use client';
 import { Button, ConfigProvider } from 'antd';
-import { useState, useRef, useLayoutEffect, type FormEvent, type ReactNode } from 'react';
+import { useState, useRef, useLayoutEffect, useEffect, type FormEvent, type ReactNode } from 'react';
 import { artzooTheme } from '../../../components/astra-theme';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
 import { useOffline } from '../use-offline';
@@ -10,6 +10,7 @@ import type { PreviewActivity, PreviewRegistration } from './activities-preview-
 import {
   changedAction,
   effectMatches,
+  nextEffectRefresh,
   registrationWriter,
   type ActivityAction,
   type ActivityEffect
@@ -67,6 +68,15 @@ export function ActivityConfirmation({
     0
   );
   const effect = estimate.data;
+  const { refresh: readEstimate } = estimate;
+  useEffect(() => {
+    if (!effect || estimate.loading) return;
+    const now = Date.now();
+    const next = nextEffectRefresh(activity, action, now);
+    if (!next || next - now > 2147483647) return;
+    const timer = window.setTimeout(readEstimate, next - now);
+    return () => window.clearTimeout(timer);
+  }, [activity, action, effect, estimate.loading, readEstimate]);
   const changed =
     write &&
     (changedAction(original, activity, write) ||
@@ -117,7 +127,8 @@ export function ActivityConfirmation({
       if (controller.signal.aborted) return;
       const { code, message } = errorDetail(cause);
       fail(message);
-      if (code === 'CONFLICT' || code === 'NOT_FOUND' || code === 'VALIDATION_ERROR') refresh();
+      if (['CONFLICT', 'NOT_FOUND', 'VALIDATION_ERROR', 'FORBIDDEN', 'SESSION_CHANGED'].includes(code))
+        refresh();
     } finally {
       if (!controller.signal.aborted) mark(false);
       active.current = undefined;
@@ -161,13 +172,13 @@ export function ActivityConfirmation({
               </p>
             ) : (
               effect && (
-                <p>
+                <p role="status">
                   {action === 'withdraw'
                     ? '退出后将释放你的名额。'
                     : cancelPeriod
                       ? '取消后仅本期报名失效，不影响其他期次。'
                       : '取消后所有报名将失效。'}
-                  {effect.points !== null && '预计记 ' + effect.points + ' 点。'}
+                  {'预计记 ' + effect.points + ' 点。'}
                 </p>
               )
             ))}

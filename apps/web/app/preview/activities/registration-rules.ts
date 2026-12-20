@@ -6,6 +6,34 @@ import {
   type PreviewRegistration
 } from './activities-preview-data';
 
+export function blockNewGame(
+  scene: PreviewActivity['scene'],
+  existing: boolean,
+  restriction: boolean,
+  unavailable: boolean
+) {
+  return scene === 'GAME' && !existing && (restriction || unavailable);
+}
+
+export function nextActivityRefresh(items: readonly PreviewActivity[], now: number) {
+  let next: number | undefined;
+  const consider = (t: number) => {
+    if (t > now && (next === undefined || t < next)) next = t;
+  };
+  for (const activity of items) {
+    if (isCanceledActivity(activity)) continue;
+    if (activity.registrationClosesAt) consider(Date.parse(activity.registrationClosesAt));
+    const start = Date.parse(activity.startsAt);
+    consider(start);
+    consider(start + activity.durationMinutes * 60000);
+    if (activity.mode === 'SINGLE' && activity.scene === 'GAME') {
+      for (const slot of Object.values(activity.attendanceSlots ?? {}))
+        if (slot?.canAppeal && slot.deadline) consider(Date.parse(slot.deadline));
+    }
+  }
+  return next;
+}
+
 export function isCanceledActivity(activity: PreviewActivity) {
   return !!activity.canceled || (activity.mode === 'SERIES' && !!activity.seriesCanceled);
 }

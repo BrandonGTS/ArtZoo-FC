@@ -5,6 +5,7 @@ import { sessionInvalid } from '../../apps/web/app/preview/client.ts';
 import {
   changedAction,
   effectMatches,
+  nextEffectRefresh,
   registrationBody,
   registrationWriter
 } from '../../apps/web/app/preview/activities/activity-registration.ts';
@@ -55,7 +56,7 @@ const joined = {
     i === 0 ? { ...s, occupied: true, member: { name: '本人', job: '战士' } } : s
   )
 };
-const effect = { id: game.id, scheduleVersion: 4, rosterVersion: 7, points: null };
+const effect = { id: game.id, scheduleVersion: 4, rosterVersion: 7, points: 0 };
 const ownEffect = { ...effect, registrationId: booking.id, version: 9 };
 const receipt = { id: game.id, scheduleVersion: 4, rosterVersion: 8 };
 const conflict = (error) => errorDetail(error).code === 'CONFLICT';
@@ -124,12 +125,12 @@ test('a changed schedule or booking invalidates an open operation; roster-only c
   assert.equal(changedAction(joined, { ...joined, owned: false }, 'cancel'), true);
 });
 
-test('effect previews bind to the same record and versions; a neutral estimate remains null', () => {
+test('effect previews bind to the same record and versions; a neutral estimate must be an explicit zero', () => {
   assert.deepEqual(body(joined, 'withdraw', undefined, ownEffect), {
     ...base,
     registrationId: booking.id,
     version: 9,
-    expectedPoints: null
+    expectedPoints: 0
   });
   for (const patch of [
     { id: uid() },
@@ -138,6 +139,8 @@ test('effect previews bind to the same record and versions; a neutral estimate r
     { registrationId: uid() },
     { version: 10 },
     { points: undefined },
+    { points: null },
+    { points: 2 },
     { points: -1 },
     { points: 1.5 }
   ]) {
@@ -148,8 +151,13 @@ test('effect previews bind to the same record and versions; a neutral estimate r
   no(joined, 'withdraw', undefined, effect);
   no(game, 'cancel');
   no(game, 'cancel', undefined, { ...effect, rosterVersion: 9 });
-  for (const points of [0, 1, 2])
+  for (const points of [0, 1])
     assert.equal(body(joined, 'withdraw', undefined, { ...ownEffect, points }).expectedPoints, points);
+  for (const points of [0, 2])
+    assert.equal(body(game, 'cancel', undefined, { ...effect, points }).expectedPoints, points);
+  for (const points of [1, 3, null]) no(game, 'cancel', undefined, { ...effect, points });
+  no(offline, 'cancel', undefined, { ...effect, points: 2 });
+  no(formed, 'cancel', undefined, { ...effect, id: formed.id, points: 2 }, start - 1, true);
 });
 
 test('game withdrawal ends at opening; offline withdrawal and all new bookings end at the cutoff', () => {
@@ -169,7 +177,7 @@ test('cancel and continue require the current host, an open event and the right 
   assert.deepEqual(body(game, 'cancel', undefined, effect), {
     ...base,
     rosterVersion: 7,
-    expectedPoints: null
+    expectedPoints: 0
   });
   assert.deepEqual(body(game, 'continue', undefined, undefined, close), { ...base, rosterVersion: 7 });
   for (const patch of [{ creatorId: uid() }, { owned: false }, { canceled: true }]) {
@@ -306,7 +314,7 @@ test('series signup and moves use real seat ids and close at the first deadline,
     ...base,
     registrationId: booking.id,
     version: 9,
-    expectedPoints: null
+    expectedPoints: 0
   });
   for (const time of [close, start - 1, start]) {
     assert.equal(previewRegistrationStatus(series, undefined, time), 'closed');
@@ -416,7 +424,7 @@ test('a formed period can be edited until opening and cancelled only with curren
     ...base,
     id: formed.id,
     rosterVersion: 7,
-    expectedPoints: null,
+    expectedPoints: 0,
     agreed: true
   });
   assert.equal(Object.hasOwn(body(game, 'cancel', undefined, effect, start - 1, true), 'agreed'), false);
@@ -450,7 +458,22 @@ test('confirm and single-period cancel need matching receipts with both versions
       ...base,
       id: event.id,
       rosterVersion: 7,
-      ...(action === 'cancel' ? { agreed: true, expectedPoints: null } : {})
+      ...(action === 'cancel' ? { agreed: true, expectedPoints: 0 } : {})
     });
   }
+});
+
+test('refresh estimates at the first millisecond inside the penalty window and again at closing', () => {
+  const cancellation = start - 4 * 3_600_000;
+  const withdrawal = start - 2 * 3_600_000;
+  assert.equal(nextEffectRefresh(game, 'cancel', cancellation), cancellation + 1);
+  assert.equal(nextEffectRefresh(game, 'cancel', cancellation + 1), close);
+  assert.equal(nextEffectRefresh(game, 'cancel', close), start);
+  assert.equal(nextEffectRefresh(game, 'cancel', start), undefined);
+  assert.equal(nextEffectRefresh(game, 'withdraw', withdrawal - 1), withdrawal + 1);
+  assert.equal(nextEffectRefresh(game, 'withdraw', withdrawal), withdrawal + 1);
+  assert.equal(nextEffectRefresh(game, 'withdraw', withdrawal + 1), start);
+  for (const item of [formed, offline, { ...game, canceled: true }])
+    assert.equal(nextEffectRefresh(item, 'cancel', cancellation), undefined);
+  assert.equal(nextEffectRefresh(joined, 'move', cancellation), undefined);
 });

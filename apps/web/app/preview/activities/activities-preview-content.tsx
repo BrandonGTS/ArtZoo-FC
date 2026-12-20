@@ -18,7 +18,7 @@ import ActivityDetailDialog from './activity-detail-dialog';
 import CreateActivityDialog from './create-activity-dialog';
 import { activityTarget } from './activity-session';
 import { activityReadPath } from './activity-calendar';
-import { useActivityRead } from './activity-client';
+import { useActivityDetail } from './activity-client';
 
 function ReadingActivity({ close }: { close(): void }) {
   const [slow, show] = useState(false);
@@ -42,7 +42,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
   const { now } = usePreviewActivityPlanning();
   const { access } = usePreviewAccount();
   const request = activityReadPath(path, access.canHost);
-  const { data, loading, error, code, refresh } = useActivityRead<PreviewActivity>(request);
+  const { data, loading, error, code, refresh, stale } = useActivityDetail(request);
   const target = activityTarget(path, data ? [data] : [], access.canHost ? access.accountId : null, now);
   const close = () => closeDetail(request && path.endsWith('/edit') ? path.slice(0, -5) : '/activities');
   // The draft and its expected schedule version belong to this visit. Polls may
@@ -74,6 +74,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
     return (
       <ActivityDetailDialog
         activity={target.activity}
+        stale={stale}
         openedFromNotice={close}
         onEdit={(activity) => openDetail('/activities/' + encodeURIComponent(activity.id) + '/edit')}
       />

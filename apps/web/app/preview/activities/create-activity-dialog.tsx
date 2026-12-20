@@ -63,6 +63,7 @@ import {
   type PreviewActivityIssue
 } from './preview-activity-draft';
 import { previewManagementAvailability } from './activity-session';
+import { blockNewGame } from './registration-rules';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { previewActivitySeats } from './activities-preview-data';
 import { apiRead, errorDetail } from '../client';
@@ -464,7 +465,7 @@ export default function CreateActivityDialog({
   onClose(): void;
   onPublished(result: { id: string; startsAt: string }): void;
 }) {
-  const { viewerId, access } = usePreviewAccount();
+  const { viewerId, access, reviews } = usePreviewAccount();
   const [editing, setEditing] = useState(initial);
   // Changing or replacing the draft never updates the source version.
   const [wish] = useState(() =>
@@ -494,7 +495,7 @@ export default function CreateActivityDialog({
   const busy = !!status;
   const published = useRef(false);
   const templateSection = useRef<HTMLElement>(null);
-  const { gameRestricted, now: currentTime } = usePreviewActivityPlanning();
+  const { gameRestricted, scoresUnavailable, now: currentTime } = usePreviewActivityPlanning();
 
   useEffect(
     () => () => {
@@ -539,7 +540,7 @@ export default function CreateActivityDialog({
     [calendarCard, open, referenceHasActivities]
   );
   const offline = draft.kind === 'offline';
-  const blocked = gameRestricted && !editing && !offline;
+  const blocked = blockNewGame(offline ? 'OFFLINE' : 'GAME', !!editing, gameRestricted, scoresUnavailable);
   const duty = draft.kind === 'duty';
   const series = isDraftSeries(draft);
   const editingSeries = editing?.mode === 'SERIES';
@@ -697,6 +698,7 @@ export default function CreateActivityDialog({
       if (signal.aborted) return;
       const { code, message } = errorDetail(reason);
       fail(message);
+      if (code === 'FORBIDDEN') reviews.refresh();
       if (code === 'CONFLICT' || code === 'NOT_FOUND') {
         if (editing || (wish && command.action === 'create')) setConflict(true);
         window.dispatchEvent(new Event(activityChanged));
@@ -714,7 +716,10 @@ export default function CreateActivityDialog({
     report('正在读取最新活动…');
     try {
       const current = await apiRead<PreviewActivity>(
-        'activities/detail?id=' + encodeURIComponent(editing.id),
+        'activities/detail?id=' +
+          encodeURIComponent(editing.id) +
+          '&expectedViewer=' +
+          encodeURIComponent(access.accountId),
         controller.signal
       );
       if (controller.signal.aborted) return;
@@ -912,8 +917,19 @@ export default function CreateActivityDialog({
                     wide
                   />
                   <p className={styles.notice} role="status">
-                    {feedback || (blocked ? '当前记点已达 3 点，暂时只能发起线下活动。' : '')}
+                    {feedback}
+                    {blocked &&
+                      (scoresUnavailable
+                        ? reviews.loading
+                          ? '正在核实记点…'
+                          : '暂时无法核实记点。'
+                        : '当前记点已达 3 点，暂时只能发起线下活动。')}
                   </p>
+                  {blocked && scoresUnavailable && !reviews.loading && (
+                    <Button type="link" size="small" onClick={reviews.refresh}>
+                      重新读取记点
+                    </Button>
+                  )}
                 </div>
                 {!offline && (
                   <Choices<ActivityMode>

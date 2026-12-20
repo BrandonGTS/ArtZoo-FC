@@ -44,6 +44,19 @@ type PreviewGameRegistration = { scene: 'GAME'; seatNumber: number; job?: string
 type PreviewOfflineRegistration = { scene: 'OFFLINE' };
 export type PreviewRegistration = PreviewGameRegistration | PreviewOfflineRegistration;
 export type PreviewAttendanceResult = 'PRESENT' | 'ABSENT';
+export type AttendanceSlot = {
+  registrationId: string;
+  version: number;
+  status?: PreviewAttendanceResult;
+  source?: 'HOST' | 'AUTO' | 'REVIEW';
+  recordedAt?: string;
+  settled?: boolean;
+  canMark: boolean;
+  canAppeal: boolean;
+  pending: boolean;
+  deadline?: string;
+};
+
 export type PreviewAttendanceRecord = {
   status: PreviewAttendanceResult;
 };
@@ -60,6 +73,7 @@ export type PreviewActivity = PreviewActivityDetails &
         initiallyWithdrawn?: true;
         registrationSeats?: readonly PreviewActivitySeat[];
         continued?: boolean;
+        attendanceSlots?: Readonly<Partial<Record<number, AttendanceSlot>>>;
         attendance?: Readonly<Partial<Record<number, PreviewAttendanceRecord>>>;
       }
     | {

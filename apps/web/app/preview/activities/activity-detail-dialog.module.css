@@ -471,6 +471,7 @@
 
 .attendanceList {
   display: grid;
+  container-type: inline-size;
   gap: 0.375rem;
   padding: 0;
   list-style: none;
@@ -491,11 +492,21 @@
   display: grid;
 }
 
+.attendanceStamp {
+  grid-column: 1/-1;
+}
+.attendanceStamp,
 .attendancePerson span {
   color: var(--detail-muted);
   font-size: 0.8125rem;
 }
 
+.attendanceChoices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.25rem;
+}
 .attendanceAction {
   min-block-size: 2rem;
   padding-inline: 0.625rem;
@@ -581,6 +592,17 @@
 
 .registrationDialog .register:disabled {
   opacity: 0.5;
+}
+
+@container (width < 18rem) {
+  .attendanceRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .attendanceChoices,
+  .attendanceRow > .attendanceAction {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
 }
 
 @container (width < 36rem) {
