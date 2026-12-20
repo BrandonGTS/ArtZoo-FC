@@ -8,7 +8,7 @@ import ServerPicker from '../profile/server-picker';
 import { profileDialog } from '../profile/profile-dialog';
 import { previewCodeState, type PreviewCode } from './preview-code';
 import { apiWrite, errorDetail } from '../client';
-import type { Session } from '../profile/preview-identity';
+import { usePreviewIdentity } from '../profile/preview-identity';
 import s from './account-dialog.module.css';
 
 export type FormMode = 'login' | 'reset' | 'register';
@@ -18,15 +18,15 @@ type EntryProps = {
   membership: string;
   invitation?: {
     token: string;
-    pending: boolean;
-    setPending(value: boolean): void;
     expire(reason: string): void;
   };
   setPhone(phone: string): void;
   switchTo(mode: 'login' | 'reset'): void;
-  complete(mode: FormMode, session?: Session): void;
+  complete(mode: Exclude<FormMode, 'login'>): void;
 };
-type Props = EntryProps | { mode: 'change'; phone: string; cancel(): void; complete(): void };
+type Props = (EntryProps | { mode: 'change'; phone: string; cancel(): void; complete(): void }) & {
+  setPending(value: boolean): void;
+};
 
 export function maskedPhone(phone: string) {
   return '*** ' + phone.slice(-4);
@@ -69,7 +69,15 @@ export default function AccountForm(props: Props) {
   const { mode, phone } = props;
   const [codes, setCodes] = useState<Record<string, PreviewCode>>({});
   const [busy, setBusy] = useState(false);
-  const command = useRef<{ fields: string; id: string } | undefined>(undefined);
+  const command = useRef<string | undefined>(undefined);
+  const { login: signIn } = usePreviewIdentity();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const invitation = mode === 'register' ? props.invitation : undefined;
   const login = mode === 'login',
     register = mode === 'register',
@@ -101,44 +109,48 @@ export default function AccountForm(props: Props) {
   }
 
   useLayoutEffect(() => {
-    if (!error) return;
+    if (busy || !error) return;
     const target = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
     target?.focus({ preventScroll: true });
     target?.closest('[data-field]')?.scrollIntoView({ block: 'nearest' });
-  }, [error]);
+  }, [busy, error]);
 
-  // Invitation validation makes the form inert. Move focus only once React has re-enabled it.
+  // Move focus once React has re-enabled the form.
   useLayoutEffect(() => {
-    if (!focusCode.current || invitation?.pending) return;
+    if (!focusCode.current || busy) return;
     focusCode.current = false;
     const input = form.current?.querySelector<HTMLInputElement>('input[name="code"]');
     if (input) {
       input.value = '';
       input.focus();
     }
-  }, [sent, invitation?.pending]);
+  }, [sent, busy]);
 
   function pending(value: boolean) {
+    if (!mounted.current) return;
     requesting.current = value;
     setBusy(value);
-    invitation?.setPending(value);
+    props.setPending(value);
   }
   function reject(e: unknown, field: Field) {
+    if (!mounted.current) return;
     const detail = e instanceof AccountError ? e : errorDetail(e);
     if (invitation && detail.code === 'INVITATION_INVALID') return invitation.expire('无效');
-    const target = Object.keys(detail.fieldErrors ?? {})[0] ?? field;
-    fail({ field: target, message: detail.fieldErrors?.[target] ?? detail.message });
+    const key = Object.keys(detail.fieldErrors ?? {})[0] ?? field;
+    const target =
+      key === 'name'
+        ? 'displayName'
+        : ['location', 'gameRegion', 'gameServer'].includes(key)
+          ? 'gameLocation'
+          : key;
+    const shown = ['code', 'phone', 'password', 'confirmPassword', 'displayName', 'gameLocation'].includes(
+      target
+    );
+    fail({ field: shown ? target : field, message: detail.fieldErrors?.[key] ?? detail.message });
   }
   async function send() {
     if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
-    if (
-      offline ||
-      login ||
-      requesting.current ||
-      invitation?.pending ||
-      previewCodeState(sent, mode, Date.now()).remaining
-    )
-      return;
+    if (offline || login || requesting.current || previewCodeState(sent, mode, Date.now()).remaining) return;
     pending(true);
     try {
       await apiWrite('auth/code', {
@@ -146,6 +158,8 @@ export default function AccountForm(props: Props) {
         phone: change ? undefined : number,
         token: invitation?.token
       });
+      if (!mounted.current) return;
+      command.current = undefined;
       const time = Date.now();
       fail(undefined);
       setFilled(false);
@@ -161,15 +175,17 @@ export default function AccountForm(props: Props) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (offline || requesting.current || invitation?.pending) return;
+    if (offline || requesting.current) return;
     const data = new FormData(event.currentTarget);
     const value = (key: Field) => String(data.get(key) ?? '');
+    const submittedPhone = change ? phone : mainlandPhoneDigits(value('phone'));
     try {
       const name = register ? validateGameNickname(value('displayName')) : undefined;
       if (register) validateGameServer(location[0], location[1]);
-      if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
+      if (!submittedPhone) return fail({ field: 'phone', message: mainlandPhoneMessage });
       if (!login) {
-        if (sent?.purpose !== mode) return fail({ field: 'code', message: '请先获取验证码' });
+        if (submittedPhone !== number || sent?.purpose !== mode)
+          return fail({ field: 'code', message: '请先获取验证码' });
         if (!previewCodeState(sent, mode, Date.now(), invitation?.token).active)
           return fail({ field: 'code', message: '验证码已失效，请重新获取' });
         if (!/^\d{6}$/.test(value('code'))) return fail({ field: 'code', message: '请输入 6 位数字验证码' });
@@ -177,21 +193,27 @@ export default function AccountForm(props: Props) {
       if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
       if (!login) validatePassword(value('password'), value('confirmPassword'));
       pending(true);
-      const body = {
-        phone: change ? undefined : number,
-        password: value('password'),
-        confirmPassword: login ? undefined : value('confirmPassword'),
-        code: login ? undefined : value('code'),
-        name,
-        location: register ? location : undefined,
-        token: invitation?.token
-      };
-      const fields = JSON.stringify([mode, number, name, location, sent?.time]);
-      if (fields !== command.current?.fields) command.current = { fields, id: crypto.randomUUID() };
-      const response = await apiWrite<Session>('auth/' + mode, body, command.current.id);
-      if (login && !response?.user) return fail({ field: 'password', message: '无法确认登录状态，请重试。' });
+      command.current ??= crypto.randomUUID();
+      if (login) {
+        await signIn(submittedPhone, value('password'), command.current);
+        return;
+      }
+      await apiWrite(
+        'auth/' + mode,
+        {
+          phone: change ? undefined : submittedPhone,
+          password: value('password'),
+          confirmPassword: value('confirmPassword'),
+          code: value('code'),
+          name,
+          location: register ? location : undefined,
+          token: invitation?.token
+        },
+        command.current
+      );
+      if (!mounted.current) return;
       if (change) props.complete();
-      else props.complete(mode, response);
+      else props.complete(mode);
     } catch (e) {
       if (errorDetail(e).code !== 'NETWORK_ERROR') command.current = undefined;
       reject(e, login ? 'password' : 'code');
@@ -203,7 +225,7 @@ export default function AccountForm(props: Props) {
   function control(key: Field) {
     return {
       id: prefix + key,
-      'aria-invalid': error?.field === key || undefined,
+      'aria-invalid': error?.field === key,
       'aria-describedby': error?.field === key ? prefix + 'error' : undefined
     };
   }
@@ -239,6 +261,7 @@ export default function AccountForm(props: Props) {
           {...control(key)}
           name={key}
           type={show[key] ? 'text' : 'password'}
+          required
           autoComplete={login ? 'current-password' : 'new-password'}
           placeholder={placeholder}
         />
@@ -261,14 +284,15 @@ export default function AccountForm(props: Props) {
 
   return (
     <form
-      inert={invitation?.pending}
-      aria-busy={invitation?.pending}
+      inert={busy}
+      aria-busy={busy}
       noValidate
       autoComplete="off"
       ref={form}
       onSubmit={submit}
       className={change ? s.change : undefined}
       onInput={(e) => {
+        command.current = undefined;
         fail(undefined);
         if (!change) return;
         const data = new FormData(e.currentTarget);
@@ -284,7 +308,7 @@ export default function AccountForm(props: Props) {
             '游戏昵称',
             <div className={s.control}>
               <Mark name="person" />
-              <input {...control('displayName')} name="displayName" placeholder="请输入游戏昵称" />
+              <input {...control('displayName')} name="displayName" required placeholder="请输入游戏昵称" />
             </div>
           )}
           {field(
@@ -297,6 +321,7 @@ export default function AccountForm(props: Props) {
               placeholder="请选择区服"
               value={location}
               onChange={(v) => {
+                command.current = undefined;
                 fail(undefined);
                 setLocation(v);
               }}
@@ -313,6 +338,7 @@ export default function AccountForm(props: Props) {
             <input
               {...control('phone')}
               name="phone"
+              required
               type="tel"
               autoComplete={login ? 'username' : 'tel'}
               maxLength={40}
@@ -336,17 +362,14 @@ export default function AccountForm(props: Props) {
                 {...control('code')}
                 key={number}
                 name="code"
+                required
                 inputMode="numeric"
-                autoComplete="off"
+                autoComplete="one-time-code"
                 maxLength={6}
                 placeholder={change ? '6 位验证码' : '请输入验证码'}
               />
             </div>
-            <button
-              type="button"
-              disabled={busy || offline || remaining > 0 || invitation?.pending}
-              onClick={send}
-            >
+            <button type="button" disabled={busy || offline || remaining > 0} onClick={send}>
               {remaining > 0
                 ? remaining + ' 秒后重发'
                 : change && sent?.purpose === 'change'
@@ -387,7 +410,7 @@ export default function AccountForm(props: Props) {
           </div>
         </>
       ) : (
-        <button type="submit" className={s.primary} disabled={busy || offline || invitation?.pending}>
+        <button type="submit" className={s.primary} disabled={busy || offline}>
           {login ? '登录' : register ? '完成注册' : '重置密码'}
         </button>
       )}

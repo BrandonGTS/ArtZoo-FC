@@ -23,9 +23,44 @@ export type Session = { user: SessionUser | null; interruption?: 'expired' | 'di
 export type AccountEntry = 'login' | 'reset' | 'member' | 'friend' | 'expired';
 type Dialog = AccountEntry | 'issued' | 'contact' | null;
 
+type Snapshot = { session?: Session; unavailable: boolean; scopeKey: number };
+
+type OpenDialog = {
+  page: string;
+  scopeKey: number;
+  dialog: Dialog;
+  origin?: string;
+  resume?: () => void;
+};
+
+// Only a local guest sign-in may keep the public screen and its pending action.
+// All other identity or permission changes must discard the previous account tree.
+function nextSnapshot(
+  previous: Snapshot,
+  session?: Session,
+  localLogin = false,
+  unavailable = false
+): Snapshot {
+  const before = previous.session?.user;
+  const after = session?.user;
+  const same =
+    before?.id === after?.id && before?.role === after?.role && before?.membership === after?.membership;
+  const preserve = same || (localLogin && !before && !!after);
+  return { session, unavailable, scopeKey: previous.scopeKey + (preserve ? 0 : 1) };
+}
+
+function stripAccountParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('account')) return;
+  url.searchParams.delete('account');
+  const { astraList, astraDetail, astraProfileScroll } = window.history.state ?? {};
+  window.history.replaceState({ astraList, astraDetail, astraProfileScroll }, '', url);
+}
+
 function useIdentity() {
   const path = usePathname();
   const params = useSearchParams();
+  const page = path + '?' + params;
   const router = useRouter();
   const invitationToken = path.startsWith('/invite/') ? path.slice(8) : null;
   const account = params.get('account');
@@ -36,21 +71,30 @@ function useIdentity() {
       : account === 'reset' || account === 'contact'
         ? account
         : null;
-  const [session, setSession] = useState<Session>();
-  const [unavailable, setUnavailable] = useState(false);
-  const [dialog, setDialog] = useState<Dialog>(entry);
-  const [previous, setPrevious] = useState(entry);
-  if (entry !== previous) {
-    setPrevious(entry);
-    setDialog(entry);
-  }
-  const [origin, setOrigin] = useState('');
+  const [{ session, unavailable, scopeKey }, setSnapshot] = useState<Snapshot>({
+    unavailable: false,
+    scopeKey: 0
+  });
+  const user = session?.user ?? null;
+  const viewer = user?.id ?? 'anonymous';
+  const [opened, setOpened] = useState<OpenDialog>();
+  const stale = opened && (opened.page !== page || opened.scopeKey !== scopeKey);
+  if (stale) setOpened(undefined);
+  const active = stale ? undefined : opened;
+  const dialog = user && !invitationToken ? null : active ? active.dialog : entry;
   const [changed, setChanged] = useState(false);
-  const resume = useRef<(() => void) | undefined>(undefined);
+  if (user && changed) setChanged(false);
   const trigger = useRef<Element | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const current = useRef<AbortController | null>(null);
+  const writing = useRef<symbol | null>(null);
+  const location = useRef({ page, scopeKey });
+  useLayoutEffect(() => {
+    location.current = { page, scopeKey };
+  }, [page, scopeKey]);
+
   const refresh = useCallback(async () => {
+    if (writing.current) return;
     current.current?.abort();
     const controller = new AbortController();
     current.current = controller;
@@ -58,13 +102,11 @@ function useIdentity() {
     try {
       const next = await apiRead<Session>('session', signal);
       if (signal.aborted) return;
-      setUnavailable(false);
-      setSession(next);
+      setSnapshot((previous) => nextSnapshot(previous, next));
       return next.user;
     } catch {
       if (signal.aborted) return;
-      setUnavailable(true);
-      setSession({ user: null });
+      setSnapshot((previous) => nextSnapshot(previous, { user: null }, false, true));
     }
   }, []);
   useEffect(() => {
@@ -73,11 +115,19 @@ function useIdentity() {
     const check = () => {
       void refresh();
     };
+    const switched = () => {
+      // Another tab has changed the cookie. Hide private data before revalidating.
+      writing.current = null;
+      setOpened(undefined);
+      setChanged(false);
+      setSnapshot((previous) => nextSnapshot(previous));
+      check();
+    };
     const visible = () => {
       if (!document.hidden) check();
     };
     check();
-    bus?.addEventListener('message', check);
+    bus?.addEventListener('message', switched);
     window.addEventListener(sessionInvalid, check);
     window.addEventListener('pageshow', check);
     window.addEventListener('focus', check);
@@ -86,54 +136,94 @@ function useIdentity() {
     return () => {
       window.clearInterval(timer);
       current.current?.abort();
+      writing.current = null;
       bus?.close();
+      channel.current = null;
       window.removeEventListener('pageshow', check);
       window.removeEventListener(sessionInvalid, check);
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', visible);
     };
   }, [refresh]);
-  const user = session?.user ?? null;
-  const viewer = user?.id ?? 'anonymous';
-  function loginFor(content: string, onLogin?: () => void) {
+
+  const destination = safeDestination(params.get('returnTo'));
+  useEffect(() => {
+    if (!user || invitationToken) return;
+    if (path === '/login') router.replace(destination);
+    else if (entry) stripAccountParam();
+  }, [path, user, entry, invitationToken, destination, router]);
+
+  function loginFor(origin: string, resume?: () => void) {
     trigger.current = document.activeElement;
-    resume.current = onLogin;
-    setOrigin(content);
-    setDialog('login');
+    setOpened({ page, scopeKey, dialog: 'login', origin, resume });
   }
   function openContact() {
     trigger.current = document.activeElement;
-    setDialog('contact');
+    setOpened({ page, scopeKey, dialog: 'contact' });
   }
   useLayoutEffect(() => {
     if (dialog) return;
     const opener = trigger.current;
     trigger.current = null;
-    if (document.activeElement === document.body && opener instanceof HTMLElement)
+    if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected)
       opener.focus({ preventScroll: true });
   }, [dialog]);
-  function closeAccount(signedIn = false) {
-    resume.current = undefined;
-    setDialog(null);
-    setOrigin('');
-    if (!entry) return;
-    if (invitationToken || path === '/login') {
-      router.replace(signedIn ? safeDestination(params.get('returnTo')) : '/');
-      return;
-    }
-    const url = new URL(window.location.href);
-    url.searchParams.delete('account');
-    window.history.replaceState(null, '', url);
+
+  function closeAccount() {
+    if (location.current.page !== page || location.current.scopeKey !== scopeKey) return;
+    setOpened({ page, scopeKey, dialog: null });
+    if (invitationToken || path === '/login') router.replace('/');
+    else if (entry) stripAccountParam();
   }
-  function apply(next: Session) {
+
+  function apply(next: Session, localLogin = false) {
     current.current?.abort();
-    setSession(next);
-    setUnavailable(false);
+    setSnapshot((previous) => nextSnapshot(previous, next, localLogin));
     channel.current?.postMessage('refresh');
   }
+
+  async function changeLogin(credentials?: { phone: string; password: string }, requestId?: string) {
+    if (writing.current) throw new Error('正在处理账号请求，请稍候。');
+    const operation = Symbol();
+    writing.current = operation;
+    current.current?.abort();
+    try {
+      const next = credentials
+        ? await apiWrite<Session>('auth/login', credentials, requestId)
+        : await apiWrite('auth/logout', {}).then(() => ({ user: null }));
+      if (writing.current !== operation) {
+        // The server may already have replaced the cookie, even after navigation.
+        void refresh();
+        throw new Error('账号已切换，请重新确认。');
+      }
+      if (credentials && !next?.user) throw new Error('无法确认登录状态，请重试。');
+      const here = () => location.current.page === page && location.current.scopeKey === scopeKey;
+      apply(next, !!credentials && here());
+      if (credentials && here()) {
+        setOpened({ page, scopeKey, dialog: null });
+        if (invitationToken) router.replace(destination);
+        const resume = active?.resume;
+        if (resume)
+          requestAnimationFrame(() => {
+            if (here() && !writing.current) resume();
+          });
+      }
+    } catch (error) {
+      // A lost response does not tell us whether the server has changed the cookie.
+      if (writing.current === operation) {
+        writing.current = null;
+        void refresh();
+      }
+      throw error;
+    } finally {
+      if (writing.current === operation) writing.current = null;
+    }
+  }
+
   return {
     user,
     refresh,
+    scopeKey,
     ready: !!session,
     unavailable,
     interruption: session?.interruption,
@@ -144,27 +234,20 @@ function useIdentity() {
     visiting: path.startsWith('/profile/') && path.slice(9) !== viewer,
     dialog,
     invitationToken,
-    origin,
+    origin: active?.origin ?? '',
     openLogin: () => loginFor(''),
     loginFor,
     changed,
     setChanged,
-    finishLogin(next: Session) {
-      apply(next);
-      const after = resume.current;
-      closeAccount(true);
-      if (after && next.user) requestAnimationFrame(after);
-    },
-    async logout() {
-      await apiWrite('auth/logout', {});
-      apply({ user: null });
-    },
+    login: (phone: string, password: string, requestId: string) =>
+      changeLogin({ phone, password }, requestId),
+    logout: () => changeLogin(),
     passwordChanged() {
       apply({ user: null });
       setChanged(true);
     },
     openContact,
-    closeAccount: () => closeAccount()
+    closeAccount
   };
 }
 

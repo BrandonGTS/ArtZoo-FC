@@ -143,8 +143,8 @@ function AccountScope({ children }: { children: ReactNode }) {
   );
 }
 export function PreviewAccountProvider({ children }: { children: ReactNode }) {
-  const { viewer, user } = usePreviewIdentity();
-  return <AccountScope key={[viewer, user?.role, user?.membership].join(':')}>{children}</AccountScope>;
+  const { scopeKey } = usePreviewIdentity();
+  return <AccountScope key={scopeKey}>{children}</AccountScope>;
 }
 export function usePreviewAccount() {
   return useContext(Account)!;

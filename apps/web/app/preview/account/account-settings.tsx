@@ -87,6 +87,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
   const { passwordChanged, changed } = usePreviewIdentity();
   const [view, show] = useState<View>({ screen: changed ? 'done' : 'main' });
   const [exit, close] = useState<Exit>();
+  const [pending, setPending] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const { screen } = view;
   const nested = screen !== 'main' && screen !== 'done';
@@ -99,7 +100,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
     content.focus({ preventScroll: true });
   }, [view]);
   function back() {
-    show({ screen: 'main' });
+    if (!pending) show({ screen: 'main' });
   }
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
@@ -114,16 +115,17 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
         title={
           <div className={s.heading}>
             {nested && (
-              <Button shape="circle" type="text" aria-label="返回" onClick={back}>
+              <Button shape="circle" type="text" aria-label="返回" disabled={pending} onClick={back}>
                 <Mark name="back" />
               </Button>
             )}
             {titles[screen]}
           </div>
         }
-        closable={{ 'aria-label': '关闭' }}
+        closable={{ 'aria-label': '关闭', disabled: pending }}
         footer={null}
         onCancel={(e) => {
+          if (pending) return;
           if (nested && 'key' in e && e.key === 'Escape') back();
           else close('close');
         }}
@@ -136,6 +138,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
           {screen === 'password' && (
             <AccountForm
               mode="change"
+              setPending={setPending}
               phone={settings.phone}
               cancel={back}
               complete={() => {
