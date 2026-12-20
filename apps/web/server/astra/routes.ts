@@ -1,16 +1,14 @@
-import type { Registry } from './contract';
+import { authentication } from './auth/service';
+import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...authentication,
   'system/ready': {
     access: 'public',
-    async run() {
+    async run(tx) {
+      if (!(await tx.astraSystem.findUnique({ where: { marker: 'astra' } })))
+        reject('SERVICE_UNAVAILABLE', '服务暂时不可用。', 503);
       return { ready: true };
-    }
-  },
-  session: {
-    access: 'public',
-    async run(_tx, ctx) {
-      return { user: ctx.actor, interruption: ctx.interruption };
     }
   }
 };

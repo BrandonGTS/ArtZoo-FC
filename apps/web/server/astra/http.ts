@@ -85,7 +85,10 @@ export function failure(error: unknown) {
 
 export function newContext(request: Request): Context {
   const { secure } = securityPolicy(request.url);
-  if (process.env.ARTZOO_DEPLOYMENT_ENV === 'production' && process.env.ARTZOO_TRUSTED_PROXY !== 'caddy')
+  const deployed =
+    process.env.ARTZOO_DEPLOYMENT_ENV === 'production' ||
+    (!process.env.ARTZOO_DEPLOYMENT_ENV && process.env.NODE_ENV === 'production');
+  if (deployed && process.env.ARTZOO_TRUSTED_PROXY !== 'caddy')
     reject('SERVICE_UNAVAILABLE', '服务配置尚未就绪。', 503);
   const prefix = (secure ? '__Host-' : '') + 'astra-session=';
   const matches = (request.headers.get('cookie') ?? '')
