@@ -185,6 +185,23 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(1rem, 2.2vw, 2rem);
 }
+.holder {
+  min-width: 0;
+}
+.caption {
+  margin: 0.8rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.caption p {
+  margin: 0.25rem 0 0;
+}
+.caption[role='alert'] {
+  color: var(--ant-color-error-text);
+}
 .ticket {
   --box-center: 17.2cqi;
   --airborne: 0.46;
@@ -558,7 +575,8 @@
   font-size: max(0.85rem, 3cqi);
   font-weight: 700;
 }
-.foil[role='status'] {
+.foil[role='status'],
+.foil[aria-disabled='true'] {
   cursor: auto;
   touch-action: auto;
 }

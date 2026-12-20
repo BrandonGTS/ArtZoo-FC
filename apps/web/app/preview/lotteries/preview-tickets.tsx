@@ -20,6 +20,7 @@ import {
   type Action
 } from './lottery-client';
 import { invalidateTickets, useTicketChannel, useLotteryRefresh } from './lottery-signals';
+import type { ticketPins } from './reveal-client';
 import styles from './tickets.module.css';
 
 export const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
@@ -113,13 +114,13 @@ export function TicketProvider({ children }: { children: ReactNode }) {
 
 const success = { join: '已参加抽奖', leave: '已退出抽奖', cancel: '已取消抽奖', moderate: '已删除违规抽奖' };
 
-export function usePreviewTickets(lookup?: LotteryLookup) {
+export function usePreviewTickets(lookup?: LotteryLookup, pins?: ReturnType<typeof ticketPins>) {
   const { access } = usePreviewAccount();
   const scope = access.accountId;
   const path = lotteryPath(lookup, scope);
   const read = useCallback(
-    (path: string, signal: AbortSignal) => readTickets(scope, path, signal, apiRead),
-    [scope]
+    (path: string, signal: AbortSignal) => readTickets(scope, pins?.path(path) ?? path, signal, apiRead),
+    [scope, pins]
   );
   const page = useAstra(path, scope, 30000, read);
   const write = useMemo(() => lotteryWriter(scope), [scope]);
@@ -143,14 +144,16 @@ export function usePreviewTickets(lookup?: LotteryLookup) {
     }
   };
   const now = page.data?.now ?? 0;
-  const deadline = Math.min(...rows.map((row) => Date.parse(row.drawAt)).filter((t) => t > now));
+  const deadline = Math.min(
+    ...rows
+      .map((row) => (row.seen && !row.mine.prize ? row.seen + 7 * 86400000 : Date.parse(row.drawAt)))
+      .filter((t) => t > now)
+  );
   useLotteryRefresh(!!path, page.refresh, deadline - now);
-  const seen = new Map(rows.flatMap((row) => (row.seen ? [[row.id, row.seen] as const] : [])));
-  const unavailable = () => feedback.notify('error', '暂时无法查看奖券，请稍后重试。');
   async function change(id: string, action: Action, reason?: string) {
     const row = rows.find((row) => row.id === id);
     if (!row || page.loading || !access.signed) return false;
     return submit(() => write(access, row, action, reason), success[action]);
   }
-  return { ...page, ...feedback, rows, seen, busy, offline, change, draft, unavailable, reveal: unavailable };
+  return { ...page, ...feedback, rows, busy, offline, change, draft };
 }

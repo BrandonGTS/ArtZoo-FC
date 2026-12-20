@@ -3,6 +3,8 @@ import { AccountApiError } from '../../../components/account/api';
 import { apiRead, apiWrite, errorDetail } from '../client';
 import type { PreviewAccess } from '../profile/preview-access';
 import { inAudience, type LotteryAction } from './ticket-state';
+import { verifiedTicket } from './reveal-client';
+import type { DrawRow } from './draw-ui';
 import { memberReasonError } from '../management/members';
 
 export type LotteryLookup =
@@ -14,14 +16,18 @@ export type LotteryLookup =
       target?: string;
       pinned?: string[];
     };
-type PublicRow = Omit<LotteryView, 'mine' | 'isCreator' | 'canModerate' | 'revision'> & { revision: number };
+type PublicRow = Omit<
+  DrawRow,
+  'mine' | 'isCreator' | 'canModerate' | 'revision' | 'seen' | 'prizeId' | 'claim'
+> & { revision: number };
 type Personal = Pick<LotteryView, 'mine' | 'id' | 'isCreator' | 'canModerate'> & {
   entryVersion: number;
   seen?: number;
+  prizeId?: string;
   claim?: string;
 };
 type Page = { page: number; pageSize: number; total: number; totalPages: number; now: number };
-type Mine = { pending: number; items: Personal[] };
+type Mine = { pending: number; items: Personal[]; now?: number };
 export type TicketRow = PublicRow & Personal;
 export type TicketPage = Page & { pending: number; items: TicketRow[] };
 
@@ -113,6 +119,7 @@ export async function readTickets(
         ...row,
         creator: { ...row.creator, id: '' },
         claim: undefined,
+        prizeId: undefined,
         seen: undefined,
         isCreator: false,
         canModerate: false,
@@ -128,6 +135,8 @@ export async function readTickets(
   const mine = await read<Mine>('lotteries/mine?' + query, signal);
   signal.throwIfAborted();
   if (!count(mine?.pending) || !Array.isArray(mine.items)) unavailable();
+  const serverTime = mine.now ?? now;
+  if (!count(serverTime) || serverTime > 8640000000000000) unavailable();
   const byId = new Map(mine.items.map((item) => [item.id, item]));
   if (byId.size !== mine.items.length) unavailable();
   const rows = items.map((row) => {
@@ -142,18 +151,20 @@ export async function readTickets(
       !['ACTIVE', 'NONE', 'WITHDRAWN'].includes(own.mine.state)
     )
       unavailable();
-    const { isCreator, canModerate, mine, entryVersion, seen, claim } = own;
-    return {
+    const { isCreator, canModerate, mine, entryVersion, seen, prizeId, claim } = own;
+    return verifiedTicket({
       ...row,
+      serverNow: new Date(serverTime).toISOString(),
       isCreator,
       canModerate,
       mine,
       entryVersion,
       seen,
-      claim: seen && mine.prize ? claim : undefined
-    };
+      prizeId,
+      claim
+    });
   });
-  return { ...page, pending: mine.pending, items: rows };
+  return { ...page, now: serverTime, pending: mine.pending, items: rows };
 }
 
 export type Action = LotteryAction | 'moderate';

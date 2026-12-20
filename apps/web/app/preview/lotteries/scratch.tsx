@@ -1,8 +1,28 @@
 import { useLayoutEffect, useRef, type PointerEvent } from 'react';
 import { theme } from 'antd';
+import { scratchEnough } from './reveal-client';
 import styles from './tickets.module.css';
 
-export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?: boolean }) {
+export type FoilState = 'pending' | 'offline' | 'retry';
+
+export default function Scratch({
+  reveal,
+  focus,
+  state
+}: {
+  reveal?: () => void;
+  focus?: boolean;
+  state?: FoilState;
+}) {
+  const blocked = state === 'pending' || state === 'offline';
+  const label =
+    state === 'pending'
+      ? '揭晓中…'
+      : state === 'offline'
+        ? '联网后重试'
+        : state === 'retry'
+          ? '点击重试'
+          : '刮开查看';
   const {
     token: { colorTextBase, colorWhite, colorInfo }
   } = theme.useToken();
@@ -11,6 +31,8 @@ export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?
   const dragged = useRef(false);
   useLayoutEffect(() => {
     const canvas = foil.current!;
+    if (canvas.parentElement) delete canvas.parentElement.dataset.scratched;
+    stroke.current = null;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
     ctx.globalCompositeOperation = 'source-over';
@@ -30,13 +52,13 @@ export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?
     ctx.globalCompositeOperation = 'destination-out';
     ctx.lineCap = 'round';
     ctx.lineWidth = 62;
-  }, [colorInfo, colorTextBase, colorWhite]);
+  }, [colorInfo, colorTextBase, colorWhite, state]);
 
   function scratch(event: PointerEvent<HTMLButtonElement>) {
     const canvas = foil.current!;
     const ctx = canvas.getContext('2d');
     const previous = stroke.current;
-    if (!ctx || event.pointerId !== previous?.id) return;
+    if (blocked || !ctx || event.pointerId !== previous?.id) return;
     const { clientX: x, clientY: y } = event;
     if (Math.hypot(x - previous.x, y - previous.y) < 4) return;
     const rect = canvas.getBoundingClientRect();
@@ -50,9 +72,10 @@ export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?
     ctx.stroke();
     stroke.current = { id: event.pointerId, x, y };
     const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    let cleared = 0;
-    for (let i = 3; i < data.length; i += 16) if (data[i] === 0) cleared++;
-    if (cleared >= (data.length / 16) * 0.7) reveal?.();
+    if (scratchEnough(data)) {
+      stroke.current = null;
+      reveal?.();
+    }
   }
 
   const canvas = <canvas width={320} height={240} ref={foil} aria-hidden="true" />;
@@ -67,9 +90,12 @@ export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?
     <button
       className={styles.foil}
       autoFocus={focus}
-      aria-label="刮开或点击揭晓结果"
+      type="button"
+      aria-busy={state === 'pending' || undefined}
+      aria-disabled={blocked || undefined}
+      aria-label={state ? label : '刮开或点击揭晓结果'}
       onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
+        if (blocked || !event.isPrimary || event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         dragged.current = false;
         stroke.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -79,11 +105,11 @@ export default function Scratch({ reveal, focus }: { reveal?: () => void; focus?
         stroke.current = null;
       }}
       onClick={(event) => {
-        if (event.detail === 0 || !dragged.current) reveal();
+        if (!blocked && (event.detail === 0 || !dragged.current)) reveal();
       }}
     >
       {canvas}
-      <span>刮开查看</span>
+      <span role="status">{label}</span>
     </button>
   );
 }

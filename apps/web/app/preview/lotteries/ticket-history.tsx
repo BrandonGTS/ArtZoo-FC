@@ -1,9 +1,12 @@
 import { usePreviewAccount } from '../profile/preview-account';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { toBeijingParts } from '@artzoo/domain';
 import type { TicketView } from './lottery-dialog';
 import Ticket from './ticket';
-import { canReviewTicket } from './ticket-state';
+import { errorDetail } from '../client';
+import { useOffline } from '../use-offline';
+import { canViewDraw, revealTicket, prizeFor } from './reveal-client';
+import { invalidateTickets } from './lottery-signals';
 import { personalDraw, publicDraw, type DrawRow } from './draw-ui';
 import styles from './tickets.module.css';
 
@@ -14,12 +17,101 @@ type ResultProps = {
   open(view: TicketView): void;
 };
 
-export function PendingTicket({ row, compact, focus, open }: ResultProps) {
+type Answer = { source: DrawRow; receipt?: DrawRow; issue?: string };
+
+export function PendingTicket({ row, compact, focus, open, pin }: ResultProps & { pin?(id: string): void }) {
   const { access } = usePreviewAccount();
-  const draw = personalDraw(row, access.signed);
-  if (!draw.sealed && !draw.revealed) return null;
-  // Leave the foil locked until the server can acknowledge a reveal.
-  return <Ticket row={row} compact={compact} focus={focus} open={open} revealed={!!draw.revealed} />;
+  const offline = useOffline();
+  const active = useRef<AbortController | undefined>(undefined);
+  const [sending, send] = useState(false);
+  const [answer, setAnswer] = useState<Answer>();
+  const { accountId, signed } = access;
+
+  useLayoutEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = undefined;
+    },
+    [accountId, row.id]
+  );
+
+  // Use the acknowledged ticket immediately while the list re-reads mine.
+  // The next server snapshot supersedes the receipt, including a removed draw.
+  const current = answer?.source === row ? answer : undefined;
+  if (answer && !current) setAnswer(undefined);
+  const ticket = current?.receipt ?? row;
+  const draw = personalDraw(ticket, signed);
+  if (!canViewDraw(ticket, signed)) return null;
+
+  async function reveal() {
+    if (active.current || offline || sending || !draw.sealed || (current && !current.issue)) return;
+    const request = new AbortController();
+    active.current = request;
+    send(true);
+    pin?.(row.id);
+    try {
+      const receipt = await revealTicket(row, accountId, request.signal);
+      if (!request.signal.aborted) setAnswer({ source: row, receipt });
+      invalidateTickets();
+    } catch (error) {
+      if (request.signal.aborted) {
+        // A completed write may have outlived its modal. Re-read without
+        // applying any of that response to a replacement ticket or account.
+        invalidateTickets();
+        return;
+      }
+      const { code, message } = errorDetail(error);
+      const stale = [
+        'NOT_FOUND',
+        'SESSION_CHANGED',
+        'FORBIDDEN',
+        'UNAUTHENTICATED',
+        'ACCOUNT_DISABLED',
+        'CONFLICT'
+      ].includes(code);
+      setAnswer({ source: row, issue: message });
+      if (stale) invalidateTickets();
+    } finally {
+      if (!request.signal.aborted) {
+        active.current = undefined;
+        send(false);
+      }
+    }
+  }
+
+  const prize = prizeFor(ticket, signed);
+  return (
+    <div className={styles.holder}>
+      <Ticket
+        row={ticket}
+        compact={compact}
+        focus={focus}
+        open={open}
+        revealed={!!draw.revealed}
+        reveal={draw.sealed ? reveal : undefined}
+        foilState={
+          sending || (current && !current.issue)
+            ? 'pending'
+            : offline
+              ? 'offline'
+              : current?.issue
+                ? 'retry'
+                : undefined
+        }
+      />
+      {draw.sealed && current?.issue && !sending && (
+        <p role="alert" className={styles.caption}>
+          {current.issue}
+        </p>
+      )}
+      {prize && (
+        <div className={styles.caption}>
+          <strong>已收入纪念票册</strong>
+          {ticket.claim ? <p>领奖说明　{ticket.claim}</p> : <p>请站外联系发起人领奖。</p>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function HistoryRow({ row, scratch, ...props }: ResultProps & { scratch(): void }) {
@@ -27,7 +119,7 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { scratch()
   const [expanded, setExpanded] = useState(false);
   const { sealed, revealed, status } = personalDraw(row, access.signed);
   const result = publicDraw(row);
-  const canReview = revealed && canReviewTicket(row, row.seen, Date.parse(row.serverNow));
+  const canReview = revealed && canViewDraw(row, access.signed);
   const { year, month, day } = toBeijingParts(row.drawAt);
   return (
     <li>

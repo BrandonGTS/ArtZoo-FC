@@ -5,7 +5,7 @@ import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Button, ConfigProvider } from 'antd';
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { isMemberId } from '@artzoo/domain';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import PaperModal from '../../../components/ui/paper-modal';
@@ -22,6 +22,7 @@ import PreviewHeader from '../preview-header';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
 import { openPendingList } from './draw-ui';
+import { ticketPins } from './reveal-client';
 import styles from './tickets.module.css';
 
 export default function LotteryBoard({ announcement }: { announcement: string }) {
@@ -53,7 +54,11 @@ function Catalog({ announcement }: { announcement: string }) {
   const [page, setPage] = useListState('page', 1);
   const [view, setView] = useState<{ id: string; mode: TicketView }>();
   const [target, setTarget] = useState<string | undefined>(id);
-  const list = usePreviewTickets({ category, q: search, page, target });
+  const [pins] = useState(ticketPins);
+  useEffect(() => {
+    if (!scratching) pins.clear();
+  }, [pins, scratching]);
+  const list = usePreviewTickets({ category, q: search, page, target }, scratching ? pins : undefined);
   const selected = usePreviewTickets(id ? { id } : undefined);
   const { rows, change, contextHolder } = list;
   const count = list.data?.pending ?? 0;
@@ -66,6 +71,8 @@ function Catalog({ announcement }: { announcement: string }) {
     return <MissingState target="抽奖" back={close} />;
 
   function filter(value: string) {
+    pins.clear();
+    if (scratching && !target && value.trim() === search && page === 1) list.refresh();
     setTarget(undefined);
     setSearch(value.trim());
     setPage(1);
@@ -73,6 +80,8 @@ function Catalog({ announcement }: { announcement: string }) {
 
   function goScratch(id: string) {
     if (!access.signed) return;
+    pins.clear();
+    pins.pin(id);
     openPendingList();
     setSearch('');
     setQuery('');
@@ -114,6 +123,7 @@ function Catalog({ announcement }: { announcement: string }) {
             ].filter(({ key }) => access.signed || key !== 'pending')}
             activeKey={category}
             onTabChange={(value) => {
+              pins.clear();
               replaceListParam('category', value === 'completed' ? 'completed' : null);
               setPending(value === 'pending');
               setTarget(undefined);
@@ -152,7 +162,13 @@ function Catalog({ announcement }: { announcement: string }) {
       ) : scratching && rows.length ? (
         <div className={styles.grid + ' ' + styles.palette}>
           {rows.map((row) => (
-            <PendingTicket key={row.id} row={row} focus={row.id === target} open={openTicket(row.id)} />
+            <PendingTicket
+              key={row.id}
+              row={row}
+              pin={pins.pin}
+              focus={row.id === target}
+              open={openTicket(row.id)}
+            />
           ))}
         </div>
       ) : !scratching && rows.length ? (

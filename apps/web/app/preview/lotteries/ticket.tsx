@@ -1,11 +1,12 @@
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { useCheckin } from './checkin';
 import { usePreviewAccount } from '../profile/preview-account';
-import { useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { prizeCount, toBeijingParts, type LotteryView } from '@artzoo/domain';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import { formatPreviewDateTime } from '../preview-format';
-import Scratch from './scratch';
+import Scratch, { type FoilState } from './scratch';
+import { prizeFor } from './reveal-client';
 import { personalDraw, type DrawRow } from './draw-ui';
 import { displayPrizeImage } from './ticket-state';
 import styles from './tickets.module.css';
@@ -21,6 +22,7 @@ type Props = {
   open(view: 'detail' | 'sealed' | 'winners'): void;
   revealed: boolean;
   reveal?(): void;
+  foilState?: FoilState;
 };
 
 export function Stamps({
@@ -110,7 +112,15 @@ export default function Ticket(props: Props) {
   const draw = personalDraw(row, access.signed);
   const played = !!(draw.sealed || draw.revealed);
   const hidden = played && !(revealed && draw.revealed);
-  const winner = played && !hidden && !!draw.prize;
+  const prize = revealed ? prizeFor(row, access.signed) : undefined;
+  const winner = !!prize;
+  const detailButton = useRef<HTMLButtonElement>(null);
+  const requested = useRef(false);
+  useLayoutEffect(() => {
+    if (!revealed || !requested.current) return;
+    requested.current = false;
+    if (document.activeElement === document.body) detailButton.current?.focus({ preventScroll: true });
+  }, [revealed]);
   const now = Date.parse(row.serverNow);
   const control = lotteryControls(row, now)[0]!;
   const waiting = state === 'OPEN' && now >= Date.parse(row.drawAt);
@@ -177,7 +187,7 @@ export default function Ticket(props: Props) {
         compact={compact}
         title={row.title}
         creator={row.creator.displayName || '成员'}
-        prizes={row.prizes}
+        prizes={prize ? [{ ...prize, quantity: 1 }] : row.prizes}
         monthly={row.kind === 'MONTHLY'}
       >
         {compact && !played && !minDays && <small>{row.creator.displayName || '成员'} 发起</small>}
@@ -187,6 +197,7 @@ export default function Ticket(props: Props) {
       </TicketFace>
       <button
         type="button"
+        ref={detailButton}
         className={styles.open}
         autoFocus={focus && hidden && !reveal}
         aria-label={'查看详情 · ' + row.title}
@@ -194,12 +205,23 @@ export default function Ticket(props: Props) {
       />
       <div className={styles.end}>
         {hidden ? (
-          <Scratch reveal={reveal} focus={focus} />
+          <Scratch
+            reveal={
+              reveal
+                ? () => {
+                    requested.current = true;
+                    reveal();
+                  }
+                : undefined
+            }
+            state={props.foilState}
+            focus={focus}
+          />
         ) : played ? (
           <>
             <div role="status" className={styles.outcome}>
-              <strong>{draw.prize ? '恭喜中奖' : '谢谢参与'}</strong>
-              {draw.prize ? <span>{draw.prize} × 1</span> : '下次好运'}
+              <strong>{prize ? '恭喜中奖' : '谢谢参与'}</strong>
+              {prize ? <span>{prize.name} × 1</span> : '下次好运'}
             </div>
             {roster}
           </>

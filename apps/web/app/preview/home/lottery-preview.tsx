@@ -120,7 +120,6 @@ function TicketDeck() {
             join={() => void list.change(row.id, 'join')}
             open={() => openDetail('/lotteries/' + encodeURIComponent(row.id))}
             revealed={false}
-            reveal={list.reveal}
           />
         );
       })}

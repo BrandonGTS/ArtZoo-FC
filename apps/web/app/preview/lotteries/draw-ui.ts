@@ -1,6 +1,11 @@
 import { prizeCount, type LotteryView } from '@artzoo/domain';
 
-export type DrawRow = LotteryView & { seen?: number };
+export type DrawRow = Omit<LotteryView, 'prizes'> & {
+  prizes: (LotteryView['prizes'][number] & { id?: string })[];
+  seen?: number;
+  prizeId?: string;
+  claim?: string;
+};
 
 // A null prize alone never distinguishes an unopened ticket from a miss.
 // The server's reveal timestamp must belong to this draw and its current viewer.

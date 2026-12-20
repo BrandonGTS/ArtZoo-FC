@@ -13,6 +13,7 @@ import DailyPreviewFeed from '../daily/daily-preview-feed';
 import LotteryDialog, { type TicketView } from '../lotteries/lottery-dialog';
 import { PendingTicket } from '../lotteries/ticket-history';
 import { noticeView } from '../lotteries/draw-ui';
+import { canViewDraw } from '../lotteries/reveal-client';
 import { profileDialog } from '../profile/profile-dialog';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
@@ -29,7 +30,8 @@ function DrawNotice({ id, close }: { id: string; close(): void }) {
   const row = rows[0];
   const initial = row && noticeView(row, access.signed);
   const [selected, setView] = useState<TicketView | 'ticket'>();
-  const view = selected ?? initial;
+  const reviewable = row && canViewDraw(row, access.signed);
+  const view = reviewable ? (selected ?? 'ticket') : initial;
   if (!row && (loading || (error && code !== 'NOT_FOUND')))
     return (
       <PaperModal {...profileDialog} open title="抽奖详情" footer={null} onCancel={close}>

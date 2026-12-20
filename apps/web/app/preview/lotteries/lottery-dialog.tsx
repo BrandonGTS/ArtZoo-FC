@@ -16,6 +16,7 @@ import { formatPreviewDateTime } from '../preview-format';
 import icons from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import { displayPrizeImage } from './ticket-state';
+import { canViewDraw, prizeFor } from './reveal-client';
 import { publicDraw, personalDraw, matchingWinners, type DrawRow } from './draw-ui';
 import { Stamps } from './ticket';
 import { useCheckin } from './checkin';
@@ -234,6 +235,7 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
   const { access } = usePreviewAccount();
   const result = publicDraw(row);
   const personal = personalDraw(row, access.signed);
+  const prize = prizeFor(row, access.signed);
   const winners = roster && result;
   const creator = row.creator.displayName || '发起人';
   const stamp = result?.processedAt ?? row.drawAt;
@@ -277,6 +279,14 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
       <div className={activity.body + ' ' + styles.body}>
         <div className={activity.info}>
           {winners ? <Winners result={winners} /> : <PrizeList row={row} />}
+          {!winners && prize && (
+            <section className={activity.section}>
+              <h3>领奖说明</h3>
+              <p className={ticket.caption}>
+                {row.claim || '请站外联系 ' + creator + ' 领奖。本站不收集地址。'}
+              </p>
+            </section>
+          )}
           {row.state === 'OPEN' && (
             <section className={activity.section}>
               <h3>领奖方式</h3>
@@ -312,10 +322,28 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
                   <>
                     <h3>我的结果</h3>
                     <p className={styles.result}>{personal.status}</p>
-                    {personal.prize && <strong>{personal.prize} × 1</strong>}
+                    {prize && !winners && (
+                      <>
+                        {displayPrizeImage(prize.imageUrl) && (
+                          <Image
+                            key={prize.id}
+                            className={styles.photo}
+                            src={prize.imageUrl}
+                            width={68}
+                            height={68}
+                            unoptimized
+                            alt=""
+                            onError={(event) => {
+                              event.currentTarget.hidden = true;
+                            }}
+                          />
+                        )}
+                        <strong>{prize.name} × 1</strong>
+                      </>
+                    )}
                   </>
                 )}
-                {personal.sealed && <Button onClick={scratch}>查看奖券</Button>}
+                {canViewDraw(row, access.signed) && <Button onClick={scratch}>查看奖券</Button>}
                 <button className={activity.register} onClick={switchView}>
                   {winners ? '查看抽奖详情' : '查看公开结果'}
                 </button>
