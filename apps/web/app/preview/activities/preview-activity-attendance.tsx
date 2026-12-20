@@ -1,7 +1,7 @@
 'use client';
 
 import { type FormEvent, useId, useRef, useState } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewSingleGameActivity } from './activities-preview-data';
 import { usePreviewAccount } from '../profile/preview-account';
 import { validExplanation } from '../activity-penalties/penalties';
@@ -19,10 +19,10 @@ const resultLabels = { PRESENT: '已签到', ABSENT: '未到场' };
 type PendingAttendance = { action: 'check-in' | 'correction'; seatNumber: number };
 
 export default function PreviewActivityAttendance({ activity }: { activity: PreviewSingleGameActivity }) {
-  const { saveActivities } = usePreviewActivityPlanning();
+  const { saveActivities, now, writeError } = usePreviewActivityPlanning();
   const { reviews } = usePreviewAccount();
   const { registeredCount, registration, roster } = usePreviewActivityRegistration(activity);
-  const status = previewActivityStatus(activity, registeredCount);
+  const status = previewActivityStatus(activity, registeredCount, now);
   const dialog = useRef<HTMLDialogElement>(null);
   const section = useRef<HTMLElement>(null);
   const titleId = useId();
@@ -33,16 +33,14 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
   if ((!inProgress && !ended) || roster.mode !== 'SINGLE' || roster.scene !== 'GAME') return null;
 
   const ownSeat = registration?.scene === 'GAME' ? registration.seatNumber : undefined;
-  const autoAbsent = ended && (activity.continued || registeredCount >= activity.capacity);
   const seats = previewActivitySeats(roster);
   const rows = seats.flatMap((seat, index) => {
     const seatNumber = index + 1;
     const mine = seatNumber === ownSeat;
     if (!seat.occupied && !mine) return [];
-    const name = mine ? '你' : previewSeatMember(roster, index).name;
+    const name = mine ? '你' : (previewSeatMember(roster, index)?.name ?? '成员');
     const review = reviews.attendance(activity.id, seatNumber);
-    const result =
-      review.status ?? activity.attendance?.[seatNumber]?.status ?? (autoAbsent ? 'ABSENT' : undefined);
+    const result = review.status ?? activity.attendance?.[seatNumber]?.status;
     const record = result && { status: result, correction: mine && review.pending };
     return [{ seatNumber, mine, name, record }];
   });
@@ -59,11 +57,11 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected || !pending) return;
+    if (writeError || !selected || !pending) return;
     if (pending.action === 'check-in') {
       if (!inProgress || !activity.owned || selected.record?.status === 'PRESENT') return;
       const attendance = { ...activity.attendance, [selected.seatNumber]: { status: 'PRESENT' as const } };
-      saveActivities([{ ...activity, attendance }]);
+      if (!saveActivities([{ ...activity, attendance }])) return;
     } else {
       if (
         !ended ||
@@ -74,17 +72,20 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
         !validExplanation(reason)
       )
         return;
-      reviews.correct(
-        {
-          ...activity,
-          registeredCount: roster.registeredCount,
-          registrationSeats: seats,
-          initialRegistration: registration
-        },
-        selected.seatNumber,
-        selected.record.status,
-        reason
-      );
+      if (
+        !reviews.correct(
+          {
+            ...activity,
+            registeredCount: roster.registeredCount,
+            registrationSeats: seats,
+            initialRegistration: registration
+          },
+          selected.seatNumber,
+          selected.record.status,
+          reason
+        )
+      )
+        return;
     }
     dialog.current?.close();
     requestAnimationFrame(() =>
@@ -177,6 +178,7 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
           ) : (
             <p>{selected && `${selected.name} · ${previewSeatLabel(seats, selected.seatNumber)}`}</p>
           )}
+          {writeError && <p role="alert">{writeError}</p>}
           <div className={styles.registrationActions}>
             <button
               className={styles.cancelRegistration}
@@ -189,7 +191,7 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
             <button
               className={styles.register}
               type="submit"
-              disabled={!selected || (correcting && !validExplanation(reason))}
+              disabled={!!writeError || !selected || (correcting && !validExplanation(reason))}
             >
               {correcting ? '提交申请' : '确认签到'}
             </button>

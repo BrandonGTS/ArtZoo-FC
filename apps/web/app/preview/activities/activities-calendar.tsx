@@ -1,7 +1,8 @@
 'use client';
 
 import { useListState } from '../list-history';
-import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
+import { closeDetail, openDetail } from '../list-navigation';
+import { beijingDateKey, fromBeijingPicker, toBeijingParts } from '@artzoo/domain';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -13,16 +14,11 @@ import {
   useRef,
   useState
 } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import CardCarousel from '../home/card-carousel';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
-import {
-  previewToday,
-  previewWeekdays,
-  selectNextPreviewActivity,
-  type PreviewActivity
-} from './activities-preview-data';
+import { previewWeekdays, type PreviewActivity } from './activities-preview-data';
 import ActivityCardInfo from './activity-card-info';
 import ActivityDetailDialog from './activity-detail-dialog';
 import styles from './activities-preview.module.css';
@@ -45,14 +41,15 @@ const monthNames = [
   '十二月'
 ];
 
-const previewTodayDay = beijingDateKey(previewToday);
-const { year: previewYear, month: previewMonth } = toBeijingParts(previewToday);
-
-function todayCalendar(activities: readonly PreviewActivity[]) {
+function todayCalendar(activities: readonly PreviewActivity[], now: number) {
+  const { year, month } = toBeijingParts(now);
+  const upcoming = activities
+    .filter((item) => !item.canceled && Date.parse(item.startsAt) >= now)
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   return {
-    month: new Date(Date.UTC(previewYear, previewMonth - 1, 1)),
-    selectedDay: previewTodayDay,
-    focusedActivityId: selectNextPreviewActivity(activities).activity?.id
+    month: new Date(Date.UTC(year, month - 1, 1)),
+    selectedDay: beijingDateKey(now),
+    focusedActivityId: upcoming[0]?.id
   };
 }
 
@@ -67,20 +64,14 @@ function calendarWeeks(month: Date) {
   );
 }
 
-function ActivitySlide({
-  activity,
-  onEdit
-}: {
-  activity: PreviewActivity;
-  onEdit(activity: PreviewActivity): void;
-}) {
+function ActivitySlide({ activity }: { activity: PreviewActivity }) {
   return (
     <>
       <div
         className={styles.activityCover}
         style={activity.artwork ? { backgroundImage: `url("${activity.artwork}")` } : undefined}
       >
-        <ActivityDetailDialog activity={activity} triggerClassName={styles.detailTrigger} onEdit={onEdit} />
+        <ActivityDetailDialog activity={activity} triggerClassName={styles.detailTrigger} />
       </div>
       <div className={styles.activityDetails}>
         <ActivityCardInfo activity={activity} heading="h3" showStatus />
@@ -118,21 +109,19 @@ function ActivityCard({
   items = [],
   focusedActivityId,
   cardRef,
-  onCreate,
-  onEdit
+  onCreate
 }: {
   day?: string;
   items?: readonly PreviewActivity[];
   focusedActivityId?: string;
   cardRef: Ref<HTMLDivElement>;
   onCreate(): void;
-  onEdit(activity: PreviewActivity): void;
 }) {
   const { access } = usePreviewAccount();
   const headingId = useId();
   const [firstActivity] = items;
   const emptyMessage = day ? '当天暂无活动' : '本月暂无活动';
-  const date = day ? formatPreviewDateTime(`${day}T00:00:00+08:00`) : undefined;
+  const date = day ? formatPreviewDateTime(fromBeijingPicker(day + 'T00:00')) : undefined;
   const dateCaption = date ? (
     <time dateTime={day}>
       {date.date} · 周{date.weekday}
@@ -172,7 +161,7 @@ function ActivityCard({
           ]}
         >
           {items
-            .map((activity) => <ActivitySlide key={activity.id} activity={activity} onEdit={onEdit} />)
+            .map((activity) => <ActivitySlide key={activity.id} activity={activity} />)
             .concat(access.canHost ? [createEntry] : [])}
         </CardCarousel>
       ) : (
@@ -182,24 +171,23 @@ function ActivityCard({
   );
 }
 
-export default function ActivitiesCalendar() {
+export default function ActivitiesCalendar({
+  create,
+  editing
+}: {
+  create: boolean;
+  editing?: PreviewActivity;
+}) {
   const { access } = usePreviewAccount();
-  const { activities, saveActivities } = usePreviewActivityPlanning();
+  const { activities, saveActivities, now } = usePreviewActivityPlanning();
+  const today = beijingDateKey(now);
   const [{ month, selectedDay, focusedActivityId }, setCalendar] = useListState<{
     month: Date;
     selectedDay?: string;
     focusedActivityId?: string;
-  }>('calendar', () => todayCalendar(activities));
-  const [creation, setCreation] = useState<{
-    day: string;
-    open: boolean;
-    card: HTMLDivElement | null;
-    editing?: PreviewActivity;
-    editSession?: number;
-  }>();
-  if (creation && !access.canHost) setCreation(undefined);
-  const calendarCardRef = useRef<HTMLDivElement>(null);
-  const editSession = useRef(0);
+  }>('calendar', () => todayCalendar(activities, now));
+  const [calendarCard, setCalendarCard] = useState<HTMLDivElement | null>(null);
+  const formDay = editing ? beijingDateKey(editing.startsAt) : (selectedDay ?? today);
   const restoreDayFocus = useRef(false);
   // Arrow keys move focus only. Enter, Space or a click commits the date.
   const [cursor, setCursor] = useState<Date>();
@@ -257,38 +245,17 @@ export default function ActivitiesCalendar() {
   }
 
   function closeCreation() {
-    setCreation((current) => current && { ...current, open: false });
-  }
-
-  function focusActivity(activity: PreviewActivity) {
-    const { year, month } = toBeijingParts(activity.startsAt);
-    setCalendar({
-      month: new Date(Date.UTC(year, month - 1, 1)),
-      selectedDay: beijingDateKey(activity.startsAt),
-      focusedActivityId: activity.id
-    });
-  }
-
-  function editActivity(activity: PreviewActivity) {
-    setCreation({
-      day: beijingDateKey(activity.startsAt),
-      open: true,
-      card: calendarCardRef.current,
-      editing: activity,
-      editSession: ++editSession.current
-    });
+    closeDetail('/activities');
   }
 
   function publishActivities(items: PreviewActivity[]) {
-    const first = items[0];
-    if (!first) return;
-    saveActivities(items);
-    focusActivity(first);
+    if (!saveActivities(items)) return false;
     closeCreation();
+    return true;
   }
 
   function goToToday() {
-    setCalendar(todayCalendar(activities));
+    setCalendar(todayCalendar(activities, now));
   }
 
   return (
@@ -351,7 +318,7 @@ export default function ActivitiesCalendar() {
                         }
                         type="button"
                         aria-label={`${dayMonth + 1}月${day}日，${dayActivities?.map(({ title }) => title).join('、') ?? '无活动'}`}
-                        aria-current={key === previewTodayDay ? 'date' : undefined}
+                        aria-current={key === today ? 'date' : undefined}
                         aria-pressed={isSelected}
                         onClick={() => selectDay(date, key)}
                       >
@@ -373,20 +340,17 @@ export default function ActivitiesCalendar() {
         day={selectedDay}
         items={selectedDay ? activitiesByDay.get(selectedDay) : undefined}
         focusedActivityId={focusedActivityId}
-        cardRef={calendarCardRef}
-        onEdit={editActivity}
-        onCreate={() =>
-          selectedDay && setCreation({ day: selectedDay, open: true, card: calendarCardRef.current })
-        }
+        cardRef={setCalendarCard}
+        onCreate={() => openDetail('/activities/new')}
       />
-      {access.canHost && creation && (
+      {access.canHost && (create || editing) && (
         <CreateActivityDialog
-          key={creation.editing ? 'edit-' + creation.editSession : creation.day}
-          day={creation.day}
-          open={creation.open}
-          calendarCard={creation.card}
-          referenceHasActivities={Boolean(activitiesByDay.get(creation.day)?.length)}
-          editing={creation.editing}
+          key={access.accountId + ':' + (editing?.id ?? formDay)}
+          day={formDay}
+          open
+          calendarCard={calendarCard}
+          referenceHasActivities={Boolean(activitiesByDay.get(formDay)?.length)}
+          editing={editing}
           onClose={closeCreation}
           onPublish={publishActivities}
         />

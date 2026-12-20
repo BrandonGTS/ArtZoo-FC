@@ -4,10 +4,11 @@ import { ACTIVITY_JOBS, jobMeetsSeat } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { useOffline } from '../use-offline';
+import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivity, PreviewRegistration } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 import {
@@ -35,7 +36,11 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
 }
 
 function ActivityParticipation({ activity: source }: { activity: PreviewActivity }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { loginFor } = usePreviewIdentity();
+  const {
+    access: { signed: logged }
+  } = usePreviewAccount();
+  const { now, writeError } = usePreviewActivityPlanning();
   const signIn = () => loginFor('「' + activity.title + '」');
   const offline = useOffline();
   const confirmationId = useId();
@@ -54,8 +59,8 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
     blocked
   } = usePreviewActivityRegistration(source);
   const activity = source.mode === 'SERIES' && source.period.number > 1 ? source : roster;
-  const status = previewRegistrationStatus(activity, registration);
-  const withdrawal = previewWithdrawal(activity, freeWithdrawal);
+  const status = previewRegistrationStatus(activity, registration, now);
+  const withdrawal = previewWithdrawal(activity, freeWithdrawal, now);
   const withdrawing = pending?.action === 'withdraw';
   const moving = pending?.action === 'move';
   const viewing = pending?.action === 'view';
@@ -64,11 +69,11 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   const draftSeat = draft?.scene === 'GAME' ? seats[draft.seatNumber - 1] : undefined;
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const ownSeat = registration?.scene === 'GAME' ? registration : undefined;
-  const canMove = Boolean(ownSeat) && canMovePreviewRegistration(activity);
+  const canMove = Boolean(ownSeat) && canMovePreviewRegistration(activity, now);
   const otherPeriod = activity.mode === 'SERIES' && activity.period.number > 1;
   const confirmed = activity.mode === 'SERIES' && activity.confirmed;
   const member =
-    viewing && roster.scene === 'GAME'
+    logged && viewing && roster.scene === 'GAME'
       ? ownSeat?.seatNumber === pending.seatNumber
         ? { name: '你', job: ownSeat.job }
         : previewSeatMember(roster, pending.seatNumber - 1)
@@ -109,11 +114,13 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   let withdrawalNotice: string | undefined;
   if (registration && !otherPeriod) {
     if (!withdrawal.allowed) withdrawalNotice = withdrawal.reason;
-    else if (previewRegistrationStatus(activity) === 'closed') withdrawalNotice = '报名已截止';
+    else if (previewRegistrationStatus(activity, undefined, now) === 'closed')
+      withdrawalNotice = '报名已截止';
   }
   function confirmationError() {
     if (!pending || viewing) return;
     if (offline) return '网络已断开，请联网后再确认。';
+    if (writeError) return writeError;
     if (withdrawing) {
       if (!withdrawal.allowed || pending.registration !== registration)
         return '报名状态已变化，请返回活动详情确认。';
@@ -151,10 +158,13 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!logged || !pending || pending.action === 'view' || !canConfirm) return;
-    if (pending.action === 'withdraw') withdraw(activity, pending.registration);
-    else if (pending.action === 'move') {
-      if (activity.scene === 'GAME' && registration) move(activity, registration, pending.registration);
-    } else register(activity, pending.registration);
+    const accepted =
+      pending.action === 'withdraw'
+        ? withdraw(activity, pending.registration)
+        : pending.action === 'move'
+          ? activity.scene === 'GAME' && registration && move(activity, registration, pending.registration)
+          : register(activity, pending.registration);
+    if (!accepted) return;
     confirmation.current?.close();
     requestAnimationFrame(() => feedback.current?.focus({ preventScroll: true }));
   }

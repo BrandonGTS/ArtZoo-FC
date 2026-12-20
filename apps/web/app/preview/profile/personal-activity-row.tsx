@@ -3,7 +3,8 @@ import Image from 'next/image';
 import { toBeijingParts } from '@artzoo/domain';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
-import type { PreviewActivity } from '../activities/activities-preview-data';
+import { usePreviewAccount } from './preview-account';
+import { activityLocation } from '../activities/activities-preview-data';
 import type { PersonalActivity } from '../activities/preview-activity-registrations';
 import { formatPreviewDateTime } from '../preview-format';
 import activityStyles from '../activities/activities-preview.module.css';
@@ -11,20 +12,18 @@ import s from './profile-content.module.css';
 
 export default function PersonalActivityRow({
   item: { activity, registeredCount, registration, wasRegistered, withdrawn },
-  setOpenId,
   className,
   past,
-  children,
-  onEdit
+  children
 }: {
   item: PersonalActivity;
-  setOpenId(id?: string): void;
   className?: string;
   past?: boolean;
   children?: ReactNode;
-  onEdit?(activity: PreviewActivity): void;
 }) {
-  const { id, title, artwork, startsAt, location, owned, capacity, mode } = activity;
+  const { access } = usePreviewAccount();
+  const location = activityLocation(activity, access.signed);
+  const { title, artwork, startsAt, owned, capacity, mode } = activity;
   const joined = past ? wasRegistered : Boolean(registration);
   const label = past ? (withdrawn ? '已退出' : '曾报名') : '已报名';
   const { month, day } = toBeijingParts(startsAt);
@@ -63,12 +62,7 @@ export default function PersonalActivityRow({
         </div>
       </div>
       {children}
-      <ActivityDetailDialog
-        activity={activity}
-        triggerClassName={s.open}
-        onEdit={onEdit}
-        onOpenChange={(open) => setOpenId(open ? id : undefined)}
-      />
+      <ActivityDetailDialog activity={activity} triggerClassName={s.open} />
     </article>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { previewToday, type PreviewActivity, type PreviewRegistration } from './activities-preview-data';
+import { type PreviewActivity, type PreviewRegistration } from './activities-preview-data';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { previewActivityStatus } from './registration-rules';
 import { activeRegistration, registrationKey } from './activity-session';
@@ -10,17 +10,16 @@ export * from './registration-rules';
 
 type RegistrationStore = ReturnType<typeof usePreviewActivityPlanning>['registrations'];
 
-export function useOpenActivities(openId?: string) {
-  const { activities, registrations: store } = usePreviewActivityPlanning();
-  const now = Date.parse(previewToday);
+export function useOpenActivities() {
+  const { activities, registrations: store, now } = usePreviewActivityPlanning();
   const available = activities.flatMap((activity) => {
-    const { id, startsAt, registrationClosesAt, capacity, canceled } = activity;
+    const { startsAt, registrationClosesAt, capacity, canceled } = activity;
     if (canceled || (activity.mode === 'SERIES' && (activity.seriesCanceled || activity.period.number > 1)))
       return [];
     if (Date.parse(startsAt) <= now || !registrationClosesAt || Date.parse(registrationClosesAt) <= now)
       return [];
     const { registeredCount } = registrationFor(activity, activities, store);
-    if (id !== openId && capacity !== null && registeredCount >= capacity) return [];
+    if (capacity !== null && registeredCount >= capacity) return [];
     return [{ activity, registeredCount }];
   });
   return available.sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt));
@@ -40,9 +39,8 @@ export type PersonalActivity = {
   status: ReturnType<typeof previewActivityStatus>;
 };
 
-// Keep an open dialog mounted until it closes, even after the member withdraws.
-export function usePersonalActivities(openId?: string, history = false) {
-  const { activities, registrations: store } = usePreviewActivityPlanning();
+export function usePersonalActivities(history = false) {
+  const { activities, registrations: store, now } = usePreviewActivityPlanning();
   return activities
     .flatMap<PersonalActivity>((activity) => {
       const { registration, registeredCount, wasRegistered, withdrawn } = registrationFor(
@@ -51,8 +49,8 @@ export function usePersonalActivities(openId?: string, history = false) {
         store
       );
       const joined = history ? wasRegistered : Boolean(registration);
-      if (!activity.owned && !joined && activity.id !== openId) return [];
-      const status = previewActivityStatus(activity, registeredCount);
+      if (!activity.owned && !joined) return [];
+      const status = previewActivityStatus(activity, registeredCount, now);
       return [{ activity, registeredCount, registration, wasRegistered, withdrawn, status }];
     })
     .sort((a, b) => Date.parse(a.activity.startsAt) - Date.parse(b.activity.startsAt));
@@ -63,7 +61,7 @@ function registrationFor(
   activities: readonly PreviewActivity[],
   store: RegistrationStore
 ) {
-  const roster = store.roster(
+  const roster =
     activity.mode === 'SERIES' && activity.confirmed && activity.period.number > 1
       ? (activities.find(
           (item) =>
@@ -71,8 +69,7 @@ function registrationFor(
             item.period.seriesId === activity.period.seriesId &&
             item.period.number === 1
         ) ?? activity)
-      : activity
-  );
+      : activity;
   const record =
     activity.mode === 'SINGLE' || activity.period.number === 1 || activity.confirmed
       ? store.records[registrationKey(activity)]

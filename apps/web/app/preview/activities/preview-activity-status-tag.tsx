@@ -1,3 +1,4 @@
+import { usePreviewActivityPlanning } from './preview-activity-planning';
 import type { PreviewActivity } from './activities-preview-data';
 import styles from './activities-preview.module.css';
 import { previewActivityStatus } from './preview-activity-registrations';
@@ -23,9 +24,10 @@ export default function PreviewActivityStatusTag({
   activity: PreviewActivity;
   registeredCount: number;
 }) {
+  const { now } = usePreviewActivityPlanning();
   return (
     <span className={styles.statusTag}>
-      {activityStatusLabels[previewActivityStatus(activity, registeredCount)]}
+      {activityStatusLabels[previewActivityStatus(activity, registeredCount, now)]}
     </span>
   );
 }

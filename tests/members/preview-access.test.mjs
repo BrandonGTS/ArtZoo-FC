@@ -5,7 +5,7 @@ import { personalActivityPage } from '../../apps/web/app/preview/my-activities/a
 import { previewPages } from '../../apps/web/app/preview/preview-pages.ts';
 import { previewAccess, previewRestriction } from '../../apps/web/app/preview/profile/preview-access.ts';
 import { albumForViewer, createPreviewAlbums, visibleAlbums } from '../fixtures/album/album-preview-data.ts';
-import { ticketForViewer, samples } from '../../apps/web/app/preview/lotteries/sample-tickets.ts';
+import { ticketForViewer, samples } from '../fixtures/lottery/sample-tickets.ts';
 import { participated } from '../../apps/web/app/preview/lotteries/ticket-state.ts';
 import { createWishSession } from '../fixtures/wishes/wish-session.ts';
 

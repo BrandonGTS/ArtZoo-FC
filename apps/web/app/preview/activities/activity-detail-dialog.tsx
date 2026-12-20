@@ -5,18 +5,18 @@ import { ConfigProvider } from 'antd';
 import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
 import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
-import { formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
+import { openDetail } from '../list-navigation';
+import { usePreviewActivityPlanning } from './preview-activity-planning';
+import { activityLocation, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 import PreviewActivityAttendance from './preview-activity-attendance';
-import PreviewActivityManagement, {
-  previewManagementAvailability,
-  type PreviewManagementConfirmation
-} from './preview-activity-management';
+import { previewManagementAvailability } from './activity-session';
+import PreviewActivityManagement, { type PreviewManagementConfirmation } from './preview-activity-management';
 import PreviewActivityParticipation from './preview-activity-participation';
 import { usePreviewActivityRegistration } from './preview-activity-registrations';
 import PreviewActivityStatusTag from './preview-activity-status-tag';
@@ -53,19 +53,35 @@ function ActivityDateTime({ instant }: { instant: string }) {
   );
 }
 
+type DetailProps = {
+  activity: PreviewActivity;
+  onEdit?(activity: PreviewActivity): void;
+};
+
 export default function ActivityDetailDialog({
   activity,
   triggerClassName,
   openedFromNotice,
-  onOpenChange,
   onEdit
-}: {
-  activity: PreviewActivity;
-  triggerClassName?: string;
-  openedFromNotice?(): void;
-  onOpenChange?(open: boolean): void;
-  onEdit?(activity: PreviewActivity): void;
-}) {
+}: DetailProps & { triggerClassName?: string; openedFromNotice?(): void }) {
+  if (openedFromNotice)
+    return <ActivityDialog activity={activity} onEdit={onEdit} onClose={openedFromNotice} />;
+  const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
+  return (
+    <button
+      className={triggerClassName ? styles.trigger + ' ' + triggerClassName : styles.trigger}
+      type="button"
+      aria-haspopup="dialog"
+      aria-label={`活动详情：${activity.title}${period ? `，${period}` : ''}`}
+      onClick={() => openDetail('/activities/' + encodeURIComponent(activity.id))}
+    >
+      活动详情
+    </button>
+  );
+}
+
+function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose(): void }) {
+  const { now } = usePreviewActivityPlanning();
   const { access } = usePreviewAccount();
   const titleId = useId();
   const agendaTitleId = titleId + '-agenda';
@@ -74,17 +90,11 @@ export default function ActivityDetailDialog({
   const headerRef = useRef<HTMLElement>(null);
   const scrollPaneRef = useRef<HTMLDivElement>(null);
   const scrollbarRef = useRef<HTMLDivElement>(null);
-  const agendaRef = useRef<HTMLOListElement>(null);
   const managementRef = useRef<HTMLDialogElement>(null);
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
-  const [dialogSession, setDialogSession] = useState({ open: !!openedFromNotice, id: 0 });
-  const fromNotice = !!openedFromNotice;
   useLayoutEffect(() => {
-    if (fromNotice) dialogRef.current?.showModal();
-  }, [fromNotice]);
-  useLayoutEffect(() => {
-    if (!dialogSession.open) return;
+    dialogRef.current?.showModal();
     const pane = scrollPaneRef.current;
     const cover = coverRef.current;
     const header = headerRef.current;
@@ -111,17 +121,16 @@ export default function ActivityDetailDialog({
     observer.observe(content);
     observer.observe(header);
     return () => observer.disconnect();
-  }, [dialogSession.open]);
+  }, []);
   const start = Date.parse(activity.startsAt);
   const endsAt = new Date(start + activity.durationMinutes * 60_000).toISOString();
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
-  const detailLabel = `活动详情：${activity.title}${period ? `，${period}` : ''}`;
   const artworkStyle = activity.artwork
     ? ({ '--detail-artwork': `url("${activity.artwork}")` } as CSSProperties)
     : undefined;
   const { registeredCount } = usePreviewActivityRegistration(activity);
-  const available = previewManagementAvailability(activity, registeredCount);
+  const available = previewManagementAvailability(activity, registeredCount, now);
   const manageHere = Boolean(access.canHost && onEdit && activity.owned && !activity.canceled);
   const managementItems = manageHere
     ? [
@@ -147,14 +156,12 @@ export default function ActivityDetailDialog({
       ]
     : [];
   const items = access.admin ? [...managementItems, ...activityMenuItems] : managementItems;
-  const menuKey = [
-    dialogSession.id,
-    ...managementItems.map(({ key, disabled }) => key + Boolean(disabled))
-  ].join(':');
+  const menuKey = [activity.id, ...managementItems.map(({ key, disabled }) => key + Boolean(disabled))].join(
+    ':'
+  );
 
   function openManagement(key: string) {
     if (key === 'edit' && available.edit) {
-      dialogRef.current?.close();
       onEdit?.(activity);
     } else if ((key === 'cancel' || key === 'confirm' || key === 'continue') && available[key]) {
       setManagement(key);
@@ -164,37 +171,13 @@ export default function ActivityDetailDialog({
 
   return (
     <>
-      <button
-        hidden={fromNotice}
-        className={
-          fromNotice ? undefined : triggerClassName ? styles.trigger + ' ' + triggerClassName : styles.trigger
-        }
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={detailLabel}
-        onClick={() => {
-          const dialog = dialogRef.current;
-          if (!dialog) return;
-          dialog.showModal();
-          onOpenChange?.(true);
-          if (scrollPaneRef.current) scrollPaneRef.current.scrollTop = 0;
-          if (agendaRef.current) agendaRef.current.scrollTop = 0;
-          setDialogSession(({ id }) => ({ open: true, id: id + 1 }));
-        }}
-      >
-        活动详情
-      </button>
       <dialog
         className={styles.dialog}
         ref={dialogRef}
         aria-labelledby={titleId}
         closedby="any"
         onClose={(event) => {
-          if (!event.currentTarget.open) {
-            setDialogSession(({ id }) => ({ open: false, id }));
-            onOpenChange?.(false);
-            openedFromNotice?.();
-          }
+          if (!event.currentTarget.open) onClose();
         }}
         onPointerDown={(event) => {
           backdropPress.current =
@@ -236,7 +219,7 @@ export default function ActivityDetailDialog({
           <div>
             <form method="dialog" className={styles.toolbar}>
               <div className={`${styles.controls} ${controlStyles.menu}`}>
-                {dialogSession.open && items.length > 0 && (
+                {items.length > 0 && (
                   <ConfigProvider
                     key={menuKey}
                     theme={artzooTheme}
@@ -285,7 +268,7 @@ export default function ActivityDetailDialog({
                       <dt>
                         {activity.scene === 'OFFLINE' ? '集合地点' : dutyType ? '具体副本' : '活动地点'}
                       </dt>
-                      <dd>{activity.location}</dd>
+                      <dd>{activityLocation(activity, access.signed)}</dd>
                     </div>
                     {dutyType && (
                       <div>
@@ -300,7 +283,7 @@ export default function ActivityDetailDialog({
                         {dutyType && (activity.capacity === 24 ? '团队' : '小队')}
                       </dd>
                     </div>
-                    {activity.scene === 'OFFLINE' && activity.meetingInstructions && (
+                    {access.signed && activity.scene === 'OFFLINE' && activity.meetingInstructions && (
                       <div className={styles.meetingInstructions}>
                         <dt>集合说明</dt>
                         <dd>{activity.meetingInstructions}</dd>
@@ -345,7 +328,6 @@ export default function ActivityDetailDialog({
                   <h3 id={agendaTitleId}>活动安排</h3>
                   <ol
                     className={styles.agenda + ' ' + homeStyles.previewScrollbar}
-                    ref={agendaRef}
                     role="list"
                     aria-labelledby={agendaTitleId}
                     tabIndex={0}
@@ -373,7 +355,7 @@ export default function ActivityDetailDialog({
                 </section>
               </div>
               <div className={styles.participationColumn}>
-                {dialogSession.open && <PreviewActivityParticipation activity={activity} />}
+                <PreviewActivityParticipation activity={activity} />
                 {access.signed && activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
                   <PreviewActivityAttendance activity={activity} />
                 )}

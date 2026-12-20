@@ -3,7 +3,7 @@
 import type { DutyGroupKey } from '@artzoo/domain';
 import { ConfigProvider, Tabs } from 'antd';
 import type { ReactNode } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivitySeat } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 

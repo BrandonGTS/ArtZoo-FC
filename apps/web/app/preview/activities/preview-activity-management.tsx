@@ -3,43 +3,14 @@
 import { activityCancellationPenalty } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
 import { type FormEvent, type RefObject, useId, useState } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
+import { previewManagementAvailability } from './activity-session';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
-import { previewRegistrationTime, usePreviewActivityRegistration } from './preview-activity-registrations';
+import { usePreviewActivityRegistration } from './preview-activity-registrations';
 
 export type PreviewManagementConfirmation = 'cancel' | 'confirm' | 'continue';
-
-export function previewManagementAvailability(activity: PreviewActivity, registeredCount: number) {
-  const now = previewRegistrationTime(activity);
-  const remaining = Date.parse(activity.startsAt) - now;
-  const active = Boolean(activity.owned && !activity.canceled && remaining > 0);
-  const managesPeriod = active && (activity.mode === 'SINGLE' || Boolean(activity.confirmed));
-  return {
-    edit: managesPeriod,
-    reschedule:
-      managesPeriod &&
-      (activity.mode === 'SERIES' ||
-        activity.scene === 'OFFLINE' ||
-        registeredCount === 0 ||
-        remaining >= 4 * 60 * 60_000),
-    cancel: managesPeriod,
-    continue:
-      active &&
-      activity.scene === 'GAME' &&
-      activity.mode === 'SINGLE' &&
-      !activity.continued &&
-      registeredCount < activity.capacity &&
-      now >= Date.parse(activity.registrationClosesAt),
-    confirm:
-      active &&
-      activity.mode === 'SERIES' &&
-      activity.period.number === 1 &&
-      !activity.confirmed &&
-      registeredCount === activity.capacity
-  };
-}
 
 const confirmationLabels = { cancel: '确认取消活动', confirm: '确认成团', continue: '确认继续举行' };
 
@@ -55,7 +26,7 @@ export default function PreviewActivityManagement({
   onClose(): void;
 }) {
   const titleId = useId();
-  const { activities, saveActivities } = usePreviewActivityPlanning();
+  const { activities, saveActivities, now, writeError } = usePreviewActivityPlanning();
   const { registeredCount } = usePreviewActivityRegistration(activity);
   const [agreed, setAgreed] = useState(false);
   const series = activity.mode === 'SERIES';
@@ -64,7 +35,7 @@ export default function PreviewActivityManagement({
     activity.mode === 'SINGLE' && activity.scene === 'GAME'
       ? activityCancellationPenalty(
           new Date(activity.startsAt),
-          new Date(previewRegistrationTime(activity)),
+          new Date(now),
           registeredCount,
           activity.capacity,
           Boolean(activity.continued)
@@ -74,17 +45,19 @@ export default function PreviewActivityManagement({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
+      writeError ||
       !action ||
-      !previewManagementAvailability(activity, registeredCount)[action] ||
+      !previewManagementAvailability(activity, registeredCount, Date.now())[action] ||
       (agreementRequired && !agreed)
     )
       return;
+    let saved = false;
     if (action === 'cancel') {
-      saveActivities([{ ...activity, canceled: true }]);
+      saved = saveActivities([{ ...activity, canceled: true }]);
     } else if (action === 'continue' && activity.scene === 'GAME' && activity.mode === 'SINGLE') {
-      saveActivities([{ ...activity, continued: true }]);
+      saved = saveActivities([{ ...activity, continued: true }]);
     } else if (activity.mode === 'SERIES') {
-      saveActivities(
+      saved = saveActivities(
         activities.flatMap((item) =>
           item.mode === 'SERIES' && item.period.seriesId === activity.period.seriesId
             ? [{ ...item, confirmed: true }]
@@ -92,7 +65,7 @@ export default function PreviewActivityManagement({
         )
       );
     }
-    dialogRef.current?.close();
+    if (saved) dialogRef.current?.close();
   }
 
   return (
@@ -126,6 +99,7 @@ export default function PreviewActivityManagement({
               已征得全员同意
             </label>
           )}
+          {writeError && <p role="alert">{writeError}</p>}
           <div className={styles.registrationActions}>
             <button
               className={styles.cancelRegistration}
@@ -141,12 +115,12 @@ export default function PreviewActivityManagement({
                 htmlType="submit"
                 type="primary"
                 danger
-                disabled={agreementRequired && !agreed}
+                disabled={!!writeError || (agreementRequired && !agreed)}
               >
                 确认取消
               </Button>
             ) : (
-              <button className={styles.register} type="submit">
+              <button className={styles.register} type="submit" disabled={!!writeError}>
                 {action === 'continue' ? '确认继续举行' : '确认成团'}
               </button>
             )}

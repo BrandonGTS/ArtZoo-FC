@@ -33,7 +33,7 @@ import {
 } from 'react';
 import SeatPicker from '../../../components/activities/seat-picker';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import PaperModal from '../../../components/ui/paper-modal';
 import homeStyles from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
@@ -65,11 +65,10 @@ import {
   type PreviewActivityDraft,
   type PreviewActivityIssue
 } from './preview-activity-draft';
-import { previewManagementAvailability } from './preview-activity-management';
+import { previewManagementAvailability } from './activity-session';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import {
   previewActivitySeats,
-  previewRegistrationTime,
   previewSeatMember,
   usePreviewActivityRegistration
 } from './preview-activity-registrations';
@@ -452,7 +451,7 @@ export default function CreateActivityDialog({
   referenceHasActivities: boolean;
   editing?: PreviewActivity;
   onClose(): void;
-  onPublish(activities: PreviewActivity[]): void;
+  onPublish(activities: PreviewActivity[]): boolean;
 }) {
   const [draft, setDraft] = useState(() => (editing ? draftFromActivity(editing) : createActivityDraft()));
   const [feedback, setFeedback] = useState('');
@@ -464,7 +463,14 @@ export default function CreateActivityDialog({
   const coverRevision = useRef(0);
   const published = useRef(false);
   const templateSection = useRef<HTMLElement>(null);
-  const { activities, template, saveTemplate, gameRestricted } = usePreviewActivityPlanning();
+  const {
+    activities,
+    template,
+    saveTemplate,
+    gameRestricted,
+    now: currentTime,
+    writeError
+  } = usePreviewActivityPlanning();
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
   useLayoutEffect(() => {
@@ -527,7 +533,8 @@ export default function CreateActivityDialog({
     : freshPreview;
   const { registration, registeredCount, roster } = usePreviewActivityRegistration(editing ?? freshPreview);
   const changesStart = editing && draft.startsAt !== toBeijingPicker(editing.startsAt);
-  const canChangeStart = !editing || previewManagementAvailability(editing, registeredCount).reschedule;
+  const canChangeStart =
+    !editing || previewManagementAvailability(editing, registeredCount, currentTime).reschedule;
   const agreementErrorId = formId + '-reschedule-agreement-error';
   const dutyOptions = DUTY_CATALOG_DATA.filter(({ enabled, type }) => enabled && type === draft.dutyType).map(
     ({ id, name }) => ({ value: id, label: name })
@@ -583,8 +590,11 @@ export default function CreateActivityDialog({
 
   function templateAction(key: string) {
     if (key === 'save') {
-      saveTemplate(saveActivityTemplate(draft, day));
-      setFeedback('已保存活动模板');
+      setFeedback(
+        !disconnected && !writeError && saveTemplate(saveActivityTemplate(draft, day))
+          ? '已保存活动模板'
+          : '活动模板未保存，请稍后再试。'
+      );
     } else if (template) {
       coverRevision.current++;
       setReadingCover(false);
@@ -600,7 +610,7 @@ export default function CreateActivityDialog({
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (disconnected || readingCover || published.current || blocked) return;
+    if (writeError || disconnected || readingCover || published.current || blocked) return;
     const invalid = editingSeries
       ? validatePreviewAgenda(draft, editing.durationMinutes)
       : validatePreviewDraft(draft, schedule);
@@ -609,7 +619,7 @@ export default function CreateActivityDialog({
       return;
     }
     if (editing) {
-      const now = previewRegistrationTime(editing);
+      const now = currentTime;
       if (changesStart) {
         if (!canChangeStart) {
           setIssue({ field: 'startsAt', message: '已有成员报名，距开场不足 4 小时，开始时间不可修改。' });
@@ -625,9 +635,7 @@ export default function CreateActivityDialog({
         }
       }
       const next = activityFromDraft(draft, editing.id, start);
-      const timing = changesStart
-        ? { startsAt: next.startsAt, registrationPreviewTime: new Date(now).toISOString() }
-        : { startsAt: editing.startsAt };
+      const timing = { startsAt: changesStart ? next.startsAt : editing.startsAt };
       let updated: PreviewActivity;
       if (editing.mode === 'SERIES') {
         updated = { ...editing, ...timing, agenda: next.agenda, requirements: next.requirements };
@@ -654,7 +662,7 @@ export default function CreateActivityDialog({
           const mine = registration?.scene === 'GAME' && registration.seatNumber === index + 1;
           if (!mine && !seat.occupied) return false;
           const requirement = newSeats[index]?.requirement;
-          const job = mine ? registration.job : (seat.member?.job ?? previewSeatMember(editing, index).job);
+          const job = mine ? registration.job : (seat.member?.job ?? previewSeatMember(editing, index)?.job);
           return !requirement || (next.dutyType && (!job || !jobMeetsSeat(requirement, job)));
         });
         if (invalidSeat) {
@@ -676,8 +684,7 @@ export default function CreateActivityDialog({
           )
         };
       } else return;
-      published.current = true;
-      onPublish(editedActivities(activities, editing, updated, now));
+      published.current = onPublish(editedActivities(activities, editing, updated, now));
       return;
     }
     const id = crypto.randomUUID();
@@ -691,9 +698,7 @@ export default function CreateActivityDialog({
         )
       : [activityFromDraft(draft, id, start)];
     if (!items.length) return;
-    published.current = true;
-    const previewTime = new Date(start.getTime() - 6 * 60 * 60_000).toISOString();
-    onPublish(items.map((activity) => ({ ...activity, owned: true, registrationPreviewTime: previewTime })));
+    published.current = onPublish(items);
   }
 
   const startField = (
@@ -1172,15 +1177,15 @@ export default function CreateActivityDialog({
                 />
               </div>
             </article>
-            {disconnected && (
+            {(disconnected || writeError) && (
               <p className={styles.notice} role="status">
-                {offlineDraft}
+                {disconnected ? offlineDraft : writeError}
               </p>
             )}
             <button
               type="submit"
               className={detailStyles.register + ' ' + styles.publish}
-              disabled={disconnected || readingCover || blocked}
+              disabled={!!writeError || disconnected || readingCover || blocked}
             >
               {editing ? '保存修改' : '发布活动'}
             </button>
