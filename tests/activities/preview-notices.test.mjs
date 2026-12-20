@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { previewActivities } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
-import { book, rosterFor, saveSchedule } from '../../apps/web/app/preview/activities/activity-session.ts';
+import { previewActivities } from '../fixtures/activities/activities-preview-data.ts';
+import { book, rosterFor, saveSchedule } from '../fixtures/activities/activity-session.ts';
 import { deliveredNotices, setStatus, visibleNotices } from '../../apps/web/app/preview/messages/inbox.ts';
 
 const now = Date.parse('2026-12-19T15:59:25Z');

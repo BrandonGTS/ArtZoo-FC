@@ -6,8 +6,8 @@ import {
   previewScenario,
   reasonError,
   submitAppeal
-} from '../../apps/web/app/preview/activity-penalties/penalties.ts';
-import { previewActivities } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+} from '../fixtures/activity-penalties/penalties.ts';
+import { previewActivities } from '../fixtures/activities/activities-preview-data.ts';
 import {
   getPreviewPage,
   getStandalonePage,

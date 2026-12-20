@@ -1,13 +1,9 @@
 'use client';
 
 import { useListScroll, useListState } from '../list-history';
-import { beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
-import dynamic from 'next/dynamic';
-import { useState, useRef } from 'react';
+import { useRef } from 'react';
 import { CollectionTabs, ListPagination } from '../../../components/collection-controls';
-import type { PreviewActivity } from '../activities/activities-preview-data';
-import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
 import { usePersonalActivities } from '../activities/preview-activity-registrations';
 import { activityStatusLabels } from '../activities/preview-activity-status-tag';
 import { lotteryTheme } from '../lotteries/preview-tickets';
@@ -23,16 +19,15 @@ import messages from '../messages/messages.module.css';
 import profile from '../profile/profile-content.module.css';
 import s from './my-activities.module.css';
 
-const announcement = '部队合照请提前到海雾村的部队小屋集合。';
-const EditActivity = dynamic(() => import('../activities/create-activity-dialog'));
+const announcement = '暂无公告';
 
 export default function MyActivitiesPage() {
-  const { logged } = usePreviewAccount();
+  const { access } = usePreviewAccount();
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={[home.pageContent, lotteryTheme.cssVar.key, s.page].join(' ')}>
-        {logged ? (
-          <MyActivities />
+        {access.signed ? (
+          <MyActivities key={access.accountId} />
         ) : (
           <div>
             <PreviewHeader announcement={announcement} />
@@ -48,11 +43,8 @@ function MyActivities() {
   const [category, select] = useListState('category', '全部');
   const [history, setHistory] = useListState('history', false);
   const [requested, go] = useListState('requested', 1);
-  const [openId, setOpenId] = useState<string>();
-  const [editing, edit] = useState<PreviewActivity>();
-  const { saveActivities } = usePreviewActivityPlanning();
-  const items = usePersonalActivities(openId, history);
-  const { rows, total, totalPages, page } = personalActivityPage(items, category, history, requested, openId);
+  const items = usePersonalActivities(history);
+  const { rows, total, totalPages, page } = personalActivityPage(items, category, history, requested);
   const scroll = useRef<HTMLDivElement>(null);
   const [pages] = useListState('pages', () => new Map<string, number>());
   const view = category + history;
@@ -117,14 +109,7 @@ function MyActivities() {
             {rows.map((item) => {
               const { activity, registration, status } = item;
               return (
-                <PersonalActivityRow
-                  key={activity.id}
-                  item={item}
-                  className={s.row}
-                  setOpenId={setOpenId}
-                  past={history}
-                  onEdit={edit}
-                >
+                <PersonalActivityRow key={activity.id} item={item} className={s.row} past={history}>
                   <div className={s.status} data-canceled={activity.canceled || undefined}>
                     <strong>{activityStatusLabels[status]}</strong>
                     {!history && registration?.scene === 'GAME' && (
@@ -156,20 +141,6 @@ function MyActivities() {
           onPageChange={go}
         />
       </div>
-      {editing && (
-        <EditActivity
-          open
-          day={beijingDateKey(editing.startsAt)}
-          editing={editing}
-          calendarCard={null}
-          referenceHasActivities
-          onClose={() => edit(undefined)}
-          onPublish={(updates) => {
-            saveActivities(updates);
-            edit(undefined);
-          }}
-        />
-      )}
     </>
   );
 }

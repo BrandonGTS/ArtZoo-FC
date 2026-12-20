@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityLifecycleExamples } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+import { activityLifecycleExamples } from '../fixtures/activities/activities-preview-data.ts';
 import {
   attendanceFor,
   decide,
@@ -15,7 +15,7 @@ import {
   reviewOutcome,
   reviewQueue,
   standingFor
-} from '../../apps/web/app/preview/activity-penalties/reviews.ts';
+} from '../fixtures/activity-penalties/reviews.ts';
 import {
   setStatus,
   visibleNotices,

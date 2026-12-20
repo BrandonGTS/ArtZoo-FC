@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { personalActivityPage } from '../../apps/web/app/preview/my-activities/activity-list.ts';
 import { editedActivities } from '../../apps/web/app/preview/activities/preview-activity-draft.ts';
-import { previewActivities } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
+import { previewActivities } from '../fixtures/activities/activities-preview-data.ts';
 import {
   getPreviewPage,
   getStandalonePage,

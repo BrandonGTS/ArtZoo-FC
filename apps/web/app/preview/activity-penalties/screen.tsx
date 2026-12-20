@@ -4,7 +4,7 @@ import { useListScroll, useListState } from '../list-history';
 import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import Image from 'next/image';
-import { useId, useState, useLayoutEffect, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import ActivityDetailDialog from '../activities/activity-detail-dialog';
@@ -12,9 +12,7 @@ import { lotteryTheme } from '../lotteries/preview-tickets';
 import { formatPreviewDateTime } from '../preview-format';
 import PreviewHeader from '../preview-header';
 import MenuIcon from '../profile/menu-icon';
-import { usePreviewActivityPlanning } from '../activities/preview-activity-planning';
-import { usePreviewAccount, type InboxShortcut } from '../profile/preview-account';
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { usePreviewAccount } from '../profile/preview-account';
 import { categories, filterRecords, type RecordItem, type Standing } from './penalties';
 import AppealDialog from './appeal-dialog';
 import album from '../album/album-preview.module.css';
@@ -25,16 +23,15 @@ import shared from '../my-activities/my-activities.module.css';
 import profile from '../profile/profile-content.module.css';
 import s from './penalties.module.css';
 
-const announcement = '部队合照请提前到海雾村的部队小屋集合。';
+const announcement = '暂无公告';
 
 export default function ActivityPenaltiesPage() {
-  const { viewer, logged } = usePreviewIdentity();
-  const { scenario } = usePreviewAccount().reviews;
+  const { access } = usePreviewAccount();
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={[home.pageContent, lotteryTheme.cssVar.key, shared.page].join(' ')}>
-        {logged ? (
-          <PenaltyList key={viewer + scenario} />
+        {access.signed ? (
+          <PenaltyList key={access.accountId} />
         ) : (
           <div>
             <PreviewHeader announcement={announcement} />
@@ -129,51 +126,23 @@ function PenaltyList() {
   const { reviews } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
   const [category, select] = useListState('category', '全部');
-  const [selected, view] = useState<RecordItem | 'rules' | 'attendance'>();
-  const dismiss = useRef<() => void>(null);
-  const { activities } = usePreviewActivityPlanning();
-  const visit = activities.find((a) => a.id === 'preview-attendance-correction');
+  const [selected, view] = useState<RecordItem | 'rules'>();
   const standing = reviews.standing;
   const rows = filterRecords(standing.items, category);
-  // Local links leave the shared inbox's messages, pagination and read counts unchanged.
-  const shortcuts: InboxShortcut[] = [];
-  const result = standing.items.find((item) => item.appeal?.decidedAt && !reviews.last(item.id)?.notifiedAt);
-  if (result)
-    shortcuts.push({
-      name: result.activity.title,
-      text: '申诉结果',
-      avatar: result.activity.artwork,
-      summary: result.status + ' · 查看记录',
-      open: () => view(result)
-    });
-  if (visit)
-    shortcuts.push({
-      name: visit.title,
-      text: '到场记录',
-      icon: 'calendar',
-      summary: '查看我的到场结果',
-      open: () => view('attendance')
-    });
   const scroll = useRef<HTMLDivElement>(null);
   useListScroll(scroll, category);
-  useLayoutEffect(() => {
-    if (selected) dismiss.current?.();
-  }, [selected]);
-  function filter(key: string) {
-    dismiss.current?.();
-    select(key);
-  }
   function submit(item: RecordItem, reason: string) {
-    reviews.submit(item, reason);
-    dismiss.current = notify('success', '申诉已提交，可在「已申诉」中查看');
+    if (!reviews.submit(item, reason)) return false;
+    notify('success', '申诉已提交，可在「已申诉」中查看');
     if (category === '可申诉') scroll.current?.focus({ preventScroll: true });
+    return true;
   }
 
   return (
     <>
       {contextHolder}
       <div className={members.page}>
-        <PreviewHeader announcement={announcement} shortcuts={shortcuts} />
+        <PreviewHeader announcement={announcement} />
         <div className={members.toolbar + ' ' + shared.bar}>
           <div className={members.heading}>
             <h1>处罚与申诉</h1>
@@ -186,7 +155,7 @@ function PenaltyList() {
             className={album.categories + ' ' + members.filters}
             tabs={categories}
             activeKey={category}
-            onTabChange={filter}
+            onTabChange={select}
           />
           <button className={s.rules} type="button" aria-haspopup="dialog" onClick={() => view('rules')}>
             <MenuIcon name="rules" />
@@ -202,21 +171,23 @@ function PenaltyList() {
         tabIndex={-1}
       >
         <div className={[profile.content, messages.sheet, shared.sheet, s.sheet].join(' ')}>
-          <Summary {...standing} />
+          {reviews.available && <Summary {...standing} />}
           {rows.length ? (
             rows.map((item) => <RecordRow key={item.id} item={item} onView={() => view(item)} />)
           ) : (
             <div className={[members.empty, shared.empty].join(' ')} role="status">
               <MenuIcon name="resolved" />
               <p>
-                {!standing.items.length
-                  ? '暂无处罚记录'
-                  : category === '可申诉'
-                    ? '暂无可申诉的记录'
-                    : '暂无申诉记录'}
+                {!reviews.available
+                  ? '暂时无法读取处罚与申诉记录，请稍后再试。'
+                  : !standing.items.length
+                    ? '暂无处罚记录'
+                    : category === '可申诉'
+                      ? '暂无可申诉的记录'
+                      : '暂无申诉记录'}
               </p>
               {standing.items.length > 0 && (
-                <button type="button" onClick={() => filter(category === '可申诉' ? '已申诉' : '全部')}>
+                <button type="button" onClick={() => select(category === '可申诉' ? '已申诉' : '全部')}>
                   {category === '可申诉' ? '查看已申诉' : '查看全部记录'}
                 </button>
               )}
@@ -224,16 +195,14 @@ function PenaltyList() {
           )}
         </div>
       </div>
-      {selected === 'attendance'
-        ? visit && <ActivityDetailDialog activity={visit} openedFromNotice={() => view(undefined)} />
-        : selected && (
-            <AppealDialog
-              selected={selected}
-              standing={standing}
-              onSubmit={submit}
-              onClose={() => view(undefined)}
-            />
-          )}
+      {selected && (
+        <AppealDialog
+          selected={selected}
+          standing={standing}
+          onSubmit={submit}
+          onClose={() => view(undefined)}
+        />
+      )}
     </>
   );
 }

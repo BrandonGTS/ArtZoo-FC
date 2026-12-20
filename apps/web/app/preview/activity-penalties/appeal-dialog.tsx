@@ -113,11 +113,12 @@ export default function AppealDialog({
   startEditing?: boolean;
   standing: Standing;
   onClose(): void;
-  onSubmit(item: RecordItem, reason: string): void;
+  onSubmit(item: RecordItem, reason: string): boolean;
 }) {
   const item = selected === 'rules' ? null : selected;
   const [editing, edit] = useState(Boolean(item?.canAppeal && (!item.appeal || startEditing)));
   const [reason, change] = useState('');
+  const [failed, setFailed] = useState(false);
   const [open, show] = useState(true);
   const error = item && editing && reasonError(item, reason);
   const field = useRef<HTMLElement>(null);
@@ -139,7 +140,10 @@ export default function AppealDialog({
       return;
     }
     if (error) return;
-    if (editing && item) onSubmit(item, reason);
+    if (editing && item && !onSubmit(item, reason)) {
+      setFailed(true);
+      return;
+    }
     show(false);
   }
   return (
@@ -174,8 +178,16 @@ export default function AppealDialog({
               rows={4}
               value={reason}
               placeholder={item.appeal ? '请补充与上次不同的理由' : '请说明当时的情况，方便管理员核实'}
-              onChange={(e) => change(e.target.value)}
+              onChange={(e) => {
+                setFailed(false);
+                change(e.target.value);
+              }}
             />
+            {failed && (
+              <p role="alert" className={s.error}>
+                申诉未提交，请稍后重试。
+              </p>
+            )}
             {reason && error && (
               <p id="appeal-error" className={s.error} role="alert">
                 {error}
