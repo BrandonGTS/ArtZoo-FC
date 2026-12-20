@@ -8,7 +8,7 @@ import { usePreviewAlbums } from './preview-albums';
 export function useAlbumRead<T>(path: string | null, group = path) {
   const { access } = usePreviewAccount();
   const { scope } = usePreviewAlbums();
-  const request = useAstra<T>(path, scope, 30000);
+  const request = useAstra<T>(path, scope + ':' + access.accountId, 30000);
   const key = path ? access.accountId + ':' + group : null;
   const [last, remember] = useState<{ key: string; value: T }>();
   const hardFailure = [

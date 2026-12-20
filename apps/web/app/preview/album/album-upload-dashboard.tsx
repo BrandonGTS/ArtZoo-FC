@@ -40,11 +40,13 @@ export default function AlbumUploadDashboard({
   onCancel,
   version,
   onBusyChange,
+  beforeUpload,
   onUpload
 }: {
   onCancel: () => void;
   version: number;
   onBusyChange?(busy: boolean): void;
+  beforeUpload?(signal: AbortSignal): Promise<void>;
   onUpload(photos: UploadPhoto[], requestId: string): Promise<void>;
 }) {
   const { viewerId } = usePreviewAccount();
@@ -125,6 +127,11 @@ export default function AlbumUploadDashboard({
         const valid = await readable(file.data, signal);
         if (signal.aborted || !navigator.onLine) return;
         if (!valid) return fail('无法读取「' + file.name + '」。请移除或更换这张照片，再试一次。');
+      }
+      if (beforeUpload) {
+        report('正在确认本期上传权限…');
+        await beforeUpload(signal);
+        if (signal.aborted || !navigator.onLine) return;
       }
       const prepared = await prepare(viewerId, files, version, {
         signal,

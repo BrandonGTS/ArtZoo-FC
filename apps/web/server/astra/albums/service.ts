@@ -6,7 +6,6 @@ import {
   id,
   missing,
   reject,
-  signed,
   text,
   type Context,
   type Registry
@@ -169,7 +168,7 @@ function selection(input: unknown) {
 }
 
 async function remove(tx: Tx, ctx: Context) {
-  const actor = signed(ctx);
+  const actor = expectAlbumActor(ctx);
   const album = await current(tx, ctx);
   const ids = selection(ctx.body.photoIds);
   const photos = await tx.albumPhoto.findMany({

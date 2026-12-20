@@ -6,6 +6,7 @@ import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { apiRead, apiWrite, errorDetail, useAstra } from '../client';
 import { usePreviewAccount } from '../profile/preview-account';
 import { albumChanged } from './album-preview-data';
+import { activityChanged } from '../activities/activity-client';
 import {
   createFeatureWriter,
   validFeatured,
@@ -77,12 +78,14 @@ export function PreviewAlbums({ children }: { children: ReactNode }) {
       if (event.persisted) invalidate();
     }
     window.addEventListener(albumChanged, changed);
+    window.addEventListener(activityChanged, changed);
     window.addEventListener('online', invalidate);
     window.addEventListener('pageshow', restored);
     document.addEventListener('visibilitychange', visible);
     return () => {
       channel?.close();
       window.removeEventListener(albumChanged, changed);
+      window.removeEventListener(activityChanged, changed);
       window.removeEventListener('online', invalidate);
       window.removeEventListener('pageshow', restored);
       document.removeEventListener('visibilitychange', visible);

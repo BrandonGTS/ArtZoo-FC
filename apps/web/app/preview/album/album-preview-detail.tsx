@@ -15,6 +15,9 @@ import { useSearchParams } from 'next/navigation';
 import { isMemberId } from '@artzoo/domain';
 import { ALBUM_VISIBILITY_LABELS } from '../../../content/album-publicity';
 import { apiWrite, errorDetail } from '../client';
+import { usePreviewAccount } from '../profile/preview-account';
+import RelatedLink from '../wishes/related-link';
+import { activityLabel, albumActivity, checkActivityUpload } from './album-activity';
 import { useListState } from '../list-history';
 import { useAlbumRead } from './use-album-read';
 import { albumChanged, previewPhotoName, type Album, type PhotoPage } from './album-preview-data';
@@ -54,9 +57,11 @@ export default function AlbumPreviewDetail({
     if (photoId && page !== requested) turn(page);
   }
   const album = { ...record, photos: photos.data?.items ?? [] };
-  const activityTitle = album.activityTitle;
+  const linked = albumActivity(album);
+  const { access } = usePreviewAccount();
+  const expectedViewer = access.accountId;
   const [posting, post] = useState(false);
-  const [opened, setOpened] = useState<number>();
+  const [opened, setOpened] = useState<{ version: number; viewer: string }>();
   const [retryVersion, retry] = useState(false);
   const [reason, explain] = useState('');
   const [writing, update] = useState(false);
@@ -70,24 +75,49 @@ export default function AlbumPreviewDetail({
   const focusAfterRemoval = useRef<number | null>(null);
   const [bulk, setBulk] = useState(false);
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
-  const uploadOpen = opened !== undefined;
+  const uploadOpen = !!opened && album.canUpload && !album.uploadsClosed && opened.viewer === expectedViewer;
+  // Revocation destroys this upload session. Rejoining never revives an old selection.
+  if (opened && !uploadOpen) setOpened(undefined);
   function toggleUpload(open: boolean) {
-    setOpened(open ? album.version : undefined);
+    setOpened(open && album.canUpload ? { version: album.version, viewer: expectedViewer } : undefined);
     retry(false);
     post(false);
   }
-  const uploadVersion = retryVersion ? album.version : (opened ?? album.version);
+  const uploadVersion = retryVersion ? album.version : (opened?.version ?? album.version);
+  function rejectUpload(cause: unknown) {
+    const { code, message } = errorDetail(cause);
+    if (code === 'CONFLICT') {
+      retry(true);
+      changed();
+    } else if (
+      ['FORBIDDEN', 'NOT_FOUND', 'UNAUTHENTICATED', 'ACCOUNT_DISABLED', 'SESSION_CHANGED'].includes(code)
+    ) {
+      toggleUpload(false);
+      changed();
+      notify('error', message);
+    }
+  }
+  async function beforeUpload(signal: AbortSignal) {
+    try {
+      await checkActivityUpload(album, signal);
+    } catch (cause) {
+      if (!signal.aborted) rejectUpload(cause);
+      throw cause;
+    }
+  }
   async function submitPhotos(items: { name: string; url: string }[], requestId: string) {
     try {
-      await apiWrite('albums/upload', { id: album.id, version: uploadVersion, photos: items }, requestId);
+      await apiWrite(
+        'albums/upload',
+        { id: album.id, version: uploadVersion, photos: items, expectedViewer },
+        requestId
+      );
       toggleUpload(false);
       notify('success', '已上传 ' + items.length + ' 张照片');
       turn(Math.ceil((album.count + items.length) / 24));
       changed();
     } catch (e) {
-      const { code } = errorDetail(e);
-      if (code === 'CONFLICT') retry(true);
-      if (['CONFLICT', 'FORBIDDEN', 'NOT_FOUND'].includes(code)) changed();
+      rejectUpload(e);
       throw e;
     }
   }
@@ -108,7 +138,7 @@ export default function AlbumPreviewDetail({
     try {
       await apiWrite(
         'albums/cover',
-        { id: album.id, photoId, version: album.version },
+        { id: album.id, photoId, version: album.version, expectedViewer },
         coverTicket.current.id
       );
       changed();
@@ -166,6 +196,7 @@ export default function AlbumPreviewDetail({
         'albums/remove',
         {
           id: album.id,
+          expectedViewer,
           version: ticket.current.version,
           photoIds,
           intent: moderate ? 'moderate' : 'delete',
@@ -223,7 +254,14 @@ export default function AlbumPreviewDetail({
           <span>{album.creator}</span>
           <span>{album.date}创建</span>
           <span>{album.count} 张照片</span>
-          {activityTitle && <span>关联活动 · {activityTitle}</span>}
+          {linked && (
+            <span>
+              关联活动 ·{' '}
+              <RelatedLink source={'album:' + album.id} href={'/activities/' + linked.id}>
+                {activityLabel(linked)}
+              </RelatedLink>
+            </span>
+          )}
         </p>
         {album.description && <p className={styles.description}>{album.description}</p>}
         <dl className={styles.permissions}>
@@ -273,7 +311,7 @@ export default function AlbumPreviewDetail({
       />
       <PaperModal
         title="上传照片"
-        open={uploadOpen && album.canUpload}
+        open={uploadOpen}
         destroyOnHidden
         className={home.previewDialog}
         footer={null}
@@ -286,13 +324,14 @@ export default function AlbumPreviewDetail({
           if (!posting) toggleUpload(false);
         }}
       >
-        {uploadOpen && album.canUpload && (
+        {uploadOpen && (
           <>
             {album.visibility === 'PUBLIC' && (
               <p>照片预览图对访客公开，也可能入选首页。已保存的副本无法追回。</p>
             )}
             <AlbumUploadDashboard
               version={uploadVersion}
+              beforeUpload={album.activityId ? beforeUpload : undefined}
               onBusyChange={post}
               onCancel={() => toggleUpload(false)}
               onUpload={submitPhotos}

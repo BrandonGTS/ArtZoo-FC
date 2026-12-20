@@ -11,7 +11,7 @@ export type AlbumDraft = {
   uploadsClosed: boolean;
   activityId?: string;
 };
-export type AlbumSummary = Omit<AlbumDraft, 'description' | 'activityId'> & {
+export type AlbumSummary = Omit<AlbumDraft, 'description'> & {
   id: string;
   date: string;
   creator: string;
@@ -19,6 +19,9 @@ export type AlbumSummary = Omit<AlbumDraft, 'description' | 'activityId'> & {
   version: number;
   count: number;
   coverUrl?: string;
+  activityTitle?: string;
+  activityStartsAt?: string;
+  periodNumber?: number;
   coverPhotoId: string | null;
   color: string;
 };
@@ -32,7 +35,6 @@ export type Album = AlbumSummary &
     canFeature: boolean;
     hasContributors: boolean;
     uploadPermission: string;
-    activityTitle?: string;
   };
 export type AlbumPhoto = {
   id: string;
