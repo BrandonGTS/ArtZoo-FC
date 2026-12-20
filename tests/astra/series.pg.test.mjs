@@ -224,12 +224,7 @@ test('只有首期截止前可报名、换位和退出，后续期不得直接�
   await register(friend, second, 1, undefined, { status: 409 });
   await formation(host, second, 409);
   await effect(host, event.id, 'cancel', { status: 409 });
-  await write(
-    host,
-    'cancel',
-    { ...confirmationOf(first), expectedPoints: 0, agreed: true },
-    { status: 409 }
-  );
+  await write(host, 'cancel', { ...confirmationOf(first), expectedPoints: 0, agreed: true }, { status: 409 });
   await write(host, 'edit', seriesEdit(first, { requirements: '稍后集合' }), { status: 409 });
   await write(host, 'continue', confirmationOf(first), { status: 409, at: close });
   const joined = await register(friend, first, 1);
