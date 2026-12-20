@@ -16,6 +16,8 @@
 "DailyPost_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyPost"."seq"
 "DailyReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyReply"."seq"
 "Notification_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Notification"."seq"
+"WishReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "WishReply"."seq"
+"Wish_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Wish"."seq"
 
 ## 视图
 
@@ -358,6 +360,56 @@
   索引 CREATE INDEX "SmsCode_createdAt_idx" ON public."SmsCode" USING btree ("createdAt")
   索引 CREATE INDEX "SmsCode_invitationId_idx" ON public."SmsCode" USING btree ("invitationId")
   索引 CREATE INDEX "SmsCode_phoneHash_consumedAt_createdAt_idx" ON public."SmsCode" USING btree ("phoneHash", "consumedAt", "createdAt")
+
+### "Wish"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"Wish_seq_seq"'::regclass)
+  列 "authorId" uuid NOT NULL
+  列 "title" character varying(100) NOT NULL
+  列 "category" character varying(20) NOT NULL
+  列 "time" character varying(120) NOT NULL
+  列 "body" character varying(1000) NOT NULL
+  列 "coverUrl" text
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "updatedAt" timestamp(3) with time zone NOT NULL
+  列 "deletedAt" timestamp(3) with time zone
+  约束 "Wish_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Wish_fields" CHECK (char_length(title::text) > 0 AND char_length("time"::text) > 0 AND char_length(body::text) > 0 AND version > 0 AND (category::text = ANY (ARRAY['坐骑收集'::character varying, '高难挑战'::character varying, '生产采集'::character varying, '探索冒险'::character varying, '成就收集'::character varying, '其他心愿'::character varying]::text[])))
+  约束 "Wish_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "Wish_authorId_deletedAt_seq_idx" ON public."Wish" USING btree ("authorId", "deletedAt", seq)
+  索引 CREATE INDEX "Wish_deletedAt_seq_idx" ON public."Wish" USING btree ("deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "Wish_seq_key" ON public."Wish" USING btree (seq)
+
+### "WishInterest"
+  列 "accountId" uuid NOT NULL
+  列 "wishId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "WishInterest_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "WishInterest_pkey" PRIMARY KEY ("accountId", "wishId")
+  约束 "WishInterest_wishId_fkey" FOREIGN KEY ("wishId") REFERENCES "Wish"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "WishInterest_wishId_createdAt_accountId_idx" ON public."WishInterest" USING btree ("wishId", "createdAt", "accountId")
+
+### "WishReply"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"WishReply_seq_seq"'::regclass)
+  列 "authorId" uuid NOT NULL
+  列 "wishId" uuid NOT NULL
+  列 "parentId" uuid
+  列 "body" character varying(2000) NOT NULL
+  列 "images" text[] DEFAULT ARRAY[]::text[]
+  列 "mentionIds" uuid[] DEFAULT ARRAY[]::uuid[]
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "deletedAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "WishReply_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "WishReply_input" CHECK (cardinality(images) >= 0 AND cardinality(images) <= 10 AND cardinality("mentionIds") >= 0 AND cardinality("mentionIds") <= 20 AND (body::text <> ''::text OR cardinality(images) > 0) AND version > 0)
+  约束 "WishReply_parentId_wishId_fkey" FOREIGN KEY ("parentId", "wishId") REFERENCES "WishReply"(id, "wishId") ON DELETE RESTRICT
+  约束 "WishReply_pkey" PRIMARY KEY (id)
+  约束 "WishReply_wishId_fkey" FOREIGN KEY ("wishId") REFERENCES "Wish"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "WishReply_parentId_idx" ON public."WishReply" USING btree ("parentId")
+  索引 CREATE UNIQUE INDEX "WishReply_seq_key" ON public."WishReply" USING btree (seq)
+  索引 CREATE INDEX "WishReply_wishId_deletedAt_seq_idx" ON public."WishReply" USING btree ("wishId", "deletedAt", seq)
 
 ## 初始数据（迁移写入的行；随机 ID 和时间用占位符代替）
 

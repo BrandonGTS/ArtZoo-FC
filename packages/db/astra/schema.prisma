@@ -89,6 +89,9 @@ model Account {
   dailyReplies      DailyReply[]
   postLikes         DailyPostLike[]
   replyLikes        DailyReplyLike[]
+  wishes            Wish[]
+  wishReplies       WishReply[]
+  interests         WishInterest[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -413,4 +416,60 @@ model DailyReplyLike {
 
   @@id([accountId, replyId])
   @@index([replyId])
+}
+
+/// Wish_fields constrains title, convenient time, explanation and category.
+model Wish {
+  id        String         @id @default(uuid()) @db.Uuid
+  seq       BigInt         @unique @default(autoincrement())
+  authorId  String         @db.Uuid
+  author    Account        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  title     String         @db.VarChar(100)
+  category  String         @db.VarChar(20)
+  time      String         @db.VarChar(120)
+  body      String         @db.VarChar(1000)
+  coverUrl  String?
+  version   Int            @default(1)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime?      @db.Timestamptz(3)
+  interests WishInterest[]
+  replies   WishReply[]
+
+  @@index([deletedAt, seq])
+  @@index([authorId, deletedAt, seq])
+}
+
+model WishInterest {
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  wishId    String   @db.Uuid
+  wish      Wish     @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, wishId])
+  @@index([wishId, createdAt, accountId])
+}
+
+/// WishReply_input prevents empty replies and limits attachments and mentions.
+model WishReply {
+  id         String      @id @default(uuid()) @db.Uuid
+  seq        BigInt      @unique @default(autoincrement())
+  authorId   String      @db.Uuid
+  author     Account     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  wishId     String      @db.Uuid
+  wish       Wish        @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  parentId   String?     @db.Uuid
+  parent     WishReply?  @relation("wishThread", fields: [parentId, wishId], references: [id, wishId], onDelete: Restrict, onUpdate: NoAction)
+  children   WishReply[] @relation("wishThread")
+  body       String      @db.VarChar(2000)
+  images     String[]    @default([])
+  mentionIds String[]    @default([]) @db.Uuid
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?   @db.Timestamptz(3)
+  version    Int         @default(1)
+
+  @@unique([id, wishId])
+  @@index([wishId, deletedAt, seq])
+  @@index([parentId])
 }
