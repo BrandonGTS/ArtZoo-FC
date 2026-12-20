@@ -113,7 +113,7 @@ export default function MembersPage() {
     <div ref={root}>
       <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
         <div className={[home.pageContent, s.page, lotteryTheme.cssVar.key].join(' ')}>
-          <PreviewHeader announcement="暂无公告" />
+          <PreviewHeader />
           {!logged ? (
             <p>请先登录后再查看成员名册。</p>
           ) : (

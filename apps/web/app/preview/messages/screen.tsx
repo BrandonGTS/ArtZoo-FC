@@ -23,7 +23,7 @@ export default function MessagesPage() {
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={[home.pageContent, members.page, lotteryTheme.cssVar.key, s.center].join(' ')}>
-        <PreviewHeader announcement="暂无公告" />
+        <PreviewHeader />
         {access.signed ? <Inbox key={access.accountId} /> : <p>请先登录后再查看消息。</p>}
       </div>
     </ConfigProvider>

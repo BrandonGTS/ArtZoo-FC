@@ -57,7 +57,7 @@ export default function Profile({
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={embedded ? s.page : home.pageContent + ' ' + s.page}>
         {!embedded && (
-          <PreviewHeader announcement="暂无公告">
+          <PreviewHeader>
             <h1 className={home.visuallyHidden}>个人主页</h1>
           </PreviewHeader>
         )}

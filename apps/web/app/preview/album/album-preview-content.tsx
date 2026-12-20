@@ -76,7 +76,7 @@ export default function AlbumPreviewContent() {
       )}
       <div hidden={album !== undefined}>
         <ConfigProvider theme={artzooTheme}>
-          <PreviewHeader announcement="暂无公告">
+          <PreviewHeader>
             <div
               className={
                 home.hero +

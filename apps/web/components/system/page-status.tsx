@@ -1,4 +1,3 @@
-import { AuthFallbackBootstrap } from '../auth-server-snapshot';
 import { PageHeading } from '../page-heading';
 import styles from './page-status.module.css';
 
@@ -7,7 +6,6 @@ type Props = { title: string; message: string; retry?: () => void; standalone?: 
 export default function PageStatus({ title, message, retry, standalone = false }: Props) {
   return (
     <>
-      <AuthFallbackBootstrap />
       <>
         <meta name="robots" content="noindex, nofollow" />
         <main

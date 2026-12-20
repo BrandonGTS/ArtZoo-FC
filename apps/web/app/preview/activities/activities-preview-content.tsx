@@ -22,7 +22,7 @@ export default function ActivitiesPreviewContent() {
   if (target.kind === 'missing') return <MissingState target="活动" back={close} />;
   return (
     <div className={homeStyles.pageContent}>
-      <PreviewHeader announcement="暂无公告">
+      <PreviewHeader>
         <PreviewPageTitle section="Events" title="活动广场" />
       </PreviewHeader>
       {ready && (

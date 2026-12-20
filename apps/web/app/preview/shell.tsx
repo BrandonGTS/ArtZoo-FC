@@ -1,7 +1,6 @@
 import PreviewAccountDialog from './account/preview-account-dialog';
 import { PreviewIdentityProvider } from './profile/preview-identity';
 import { PreviewAccountProvider } from './profile/preview-account';
-import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import ActivitiesPreviewContent from './activities/activities-preview-content';
 import { PreviewActivityPlanningProvider } from './activities/preview-activity-planning';
@@ -13,9 +12,7 @@ import { GuestTicketProvider } from './lotteries/preview-tickets';
 import PreviewContent from './home/preview-content';
 import PreviewNavigation from './home/preview-navigation';
 
-export default function PreviewLayout({ children }: { children: ReactNode }) {
-  if (process.env.NODE_ENV !== 'development') notFound();
-
+export default function AstraShell({ children }: { children: ReactNode }) {
   const preview = (
     <PreviewActivityPlanningProvider>
       <PreviewNavigation

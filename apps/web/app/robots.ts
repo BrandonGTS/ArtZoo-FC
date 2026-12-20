@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
-// Only these two HTML URLs have explicit indexing approval. Keep the end anchors.
-const html = ['/$', '/resources$'];
+// Only the home page is indexable.
+const html = ['/$'];
 // Rendering dependencies only; these namespaces contain shipped UI assets, never uploaded media.
 const assets = [
   '/_next/static/*.js$',

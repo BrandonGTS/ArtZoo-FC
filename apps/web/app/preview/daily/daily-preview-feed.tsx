@@ -656,7 +656,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
 
   const heading = (
     <>
-      <PreviewHeader announcement="暂无公告">
+      <PreviewHeader>
         <div className={homeStyles.hero + ' ' + styles.hero}>
           <h1 className={homeStyles.visuallyHidden}>公会日常</h1>
           <div

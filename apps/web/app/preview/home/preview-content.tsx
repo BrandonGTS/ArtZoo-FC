@@ -8,7 +8,7 @@ import LotteryPreview from './lottery-preview';
 export default function PreviewContent({ empty, incoming }: { empty?: string; incoming?: boolean }) {
   return (
     <div className={styles.content}>
-      <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
+      <PreviewHeader>
         <div className={styles.hero}>
           <h1 className={styles.visuallyHidden}>公会手记</h1>
           <div className={styles.titleGroup}>
