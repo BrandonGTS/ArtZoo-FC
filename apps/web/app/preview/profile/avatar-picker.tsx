@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PreviewImage from '../preview-image';
 import { Slider } from 'antd';
 import { AVATAR_RULES } from '@artzoo/domain';
-import { decodeAvatar } from '../../../components/members/avatar-source';
+import { avatarUpload, readProfileImage, type ProfileUpload } from './profile-draft';
 import {
   cropPixels,
   initialCrop,
@@ -15,24 +15,27 @@ import { Icon } from './preview-account';
 import { profileDialog } from './profile-dialog';
 import s from './profile-editor.module.css';
 
+export type AvatarChoice = { preview: string; upload: ProfileUpload };
+
 type Props = {
+  owner: string;
   src: string;
   busy: boolean;
   preparing(value: boolean): void;
-  onChange(url: string): void;
+  onChange(choice: AvatarChoice): void;
 };
 
-export default function AvatarPicker({ src, busy, preparing, onChange }: Props) {
+export default function AvatarPicker({ owner, src, busy, preparing, onChange }: Props) {
   const input = useRef<HTMLInputElement>(null);
-  const [bitmap, setBitmap] = useState<ImageBitmap>();
+  const [image, setImage] = useState<{ bitmap: ImageBitmap; file: File }>();
   const [error, fail] = useState('');
-  useEffect(() => () => bitmap?.close(), [bitmap]);
+  useEffect(() => () => image?.bitmap.close(), [image]);
   async function choose(file: File) {
     fail('');
     preparing(true);
     try {
-      const source = await decodeAvatar(file);
-      if (input.current) setBitmap(source);
+      const source = await readProfileImage(file);
+      if (input.current) setImage({ bitmap: source, file });
       else source.close();
     } catch (e) {
       fail(e instanceof Error ? e.message : '图片无法读取，请重新选择。');
@@ -71,12 +74,28 @@ export default function AvatarPicker({ src, busy, preparing, onChange }: Props) 
           {error}
         </span>
       )}
-      {bitmap && <Crop bitmap={bitmap} close={() => setBitmap(undefined)} apply={onChange} />}
+      {image && (
+        <Crop
+          bitmap={image.bitmap}
+          close={() => setImage(undefined)}
+          apply={(preview, view) =>
+            onChange({ preview, upload: avatarUpload(owner, image.file, image.bitmap, view) })
+          }
+        />
+      )}
     </div>
   );
 }
 
-function Crop({ bitmap, close, apply }: { bitmap: ImageBitmap; close(): void; apply(url: string): void }) {
+function Crop({
+  bitmap,
+  close,
+  apply
+}: {
+  bitmap: ImageBitmap;
+  close(): void;
+  apply(preview: string, view: ReturnType<typeof initialCrop>): void;
+}) {
   const [canvas, attach] = useState<HTMLCanvasElement | null>(null);
   const drag = useRef<{ id: number; x: number; y: number } | null>(null);
   const [view, change] = useState(() => initialCrop(bitmap));
@@ -120,7 +139,7 @@ function Crop({ bitmap, close, apply }: { bitmap: ImageBitmap; close(): void; ap
       okText="使用头像"
       onOk={() => {
         if (!canvas) return;
-        apply(canvas.toDataURL('image/png'));
+        apply(canvas.toDataURL('image/png'), view);
         setOpen(false);
       }}
     >
@@ -130,7 +149,7 @@ function Crop({ bitmap, close, apply }: { bitmap: ImageBitmap; close(): void; ap
           width={size}
           height={size}
           role="img"
-          aria-label="裁剪头像预览"
+          aria-label="裁剪头像预览，用方向键移动图片"
           tabIndex={0}
           onPointerDown={(e) => {
             if (!e.isPrimary || e.button !== 0) return;
@@ -158,7 +177,7 @@ function Crop({ bitmap, close, apply }: { bitmap: ImageBitmap; close(): void; ap
             change((v) => panCrop(bitmap, v, dx, dy, clientWidth, clientHeight));
           }}
         />
-        <p>拖动调整位置，用滚轮或滑块缩放。</p>
+        <p>拖动或用方向键移动图片，用滚轮或滑块缩放。</p>
         <Slider
           min={1}
           max={4}

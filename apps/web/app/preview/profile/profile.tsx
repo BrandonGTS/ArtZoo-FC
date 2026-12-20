@@ -1,15 +1,17 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import { ConfigProvider } from 'antd';
-import PaperModal from '../../../components/ui/paper-modal';
+import { useAstra } from '../client';
+import type { DirectoryMember } from '../members/directory';
 import ProfileContent from './profile-content';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import { JOBS } from '../../../components/members/job-catalog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
-import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
+import CoverEditor from './cover-editor';
+import { objectPosition } from './profile-draft';
 import PreviewHeader from '../preview-header';
 import { ErrorState, LoadingState, MissingState } from '../page-state';
 import { Icon, usePreviewAccount } from './preview-account';
@@ -30,26 +32,22 @@ export default function Profile({
   back?(): void;
   embedded?: boolean;
 }) {
-  const {
-    logged,
-    viewerId,
-    person: self,
-    directory,
-    directoryState,
-    community,
-    conversation
-  } = usePreviewAccount();
+  const { logged, viewerId, person: self, conversation } = usePreviewAccount();
   const id = memberId ?? viewerId;
   const visitor = viewerId !== id;
-  const person = visitor ? directory.find((entry) => entry.id === id) : self;
-  const available = community.some((entry) => entry.id === id && entry.active);
+  const detail = useAstra<DirectoryMember>(
+    logged && visitor ? 'members/profile?id=' + encodeURIComponent(id) : null,
+    viewerId,
+    30000
+  );
+  const person = visitor ? detail.data : self;
   const { exchange, setExchange } = conversation(viewerId, id);
   const [floating, setFloating] = useState<Greeting>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();
   if (!embedded && logged && visitor && !person) {
-    if (directoryState.loading) return <LoadingState />;
-    if (directoryState.error) return <ErrorState reset={directoryState.refresh} />;
+    if (detail.loading) return <LoadingState />;
+    if (detail.error && detail.code !== 'NOT_FOUND') return <ErrorState reset={detail.refresh} />;
     return <MissingState target="成员主页" back={back} />;
   }
 
@@ -65,14 +63,27 @@ export default function Profile({
           <p role="status">
             {!logged
               ? '请先登录后再查看个人主页。'
-              : directoryState.loading
+              : detail.loading
                 ? '正在加载成员资料…'
-                : directoryState.error || '找不到这位成员。'}
+                : detail.code === 'NOT_FOUND'
+                  ? '找不到这位成员。'
+                  : detail.error || '成员资料暂时无法查看。'}
+            {logged && !detail.loading && !!detail.error && detail.code !== 'NOT_FOUND' && (
+              <button type="button" onClick={detail.refresh}>
+                重试
+              </button>
+            )}
           </p>
         ) : (
           <>
             <div className={s.cover} ref={coverRef}>
-              <PreviewImage priority fill src={person.cover} alt="个人封面" />
+              <PreviewImage
+                priority
+                fill
+                src={person.cover}
+                alt="个人封面"
+                style={{ objectPosition: objectPosition(person) }}
+              />
               {back && (
                 <button type="button" className={s.back} data-directory-back="" onClick={back}>
                   ← 返回名册
@@ -125,7 +136,7 @@ export default function Profile({
                 </div>
               </div>
               {visitor ? (
-                !available ? null : exchange ? (
+                exchange ? (
                   <button
                     type="button"
                     className={s.sent}
@@ -178,82 +189,13 @@ export default function Profile({
               <ProfileContent visitor={visitor} memberId={id} embedded={embedded} />
               <TicketBook visitor={visitor} memberId={id} />
             </div>
-            {editor === 'profile' && <ProfileEditor close={() => setEditor(undefined)} />}
-            {editor === 'cover' && <CoverEditor cover={coverRef} close={() => setEditor(undefined)} />}
+            {!visitor && editor === 'profile' && <ProfileEditor close={() => setEditor(undefined)} />}
+            {!visitor && editor === 'cover' && (
+              <CoverEditor cover={coverRef} close={() => setEditor(undefined)} />
+            )}
           </>
         )}
       </div>
     </ConfigProvider>
-  );
-}
-
-function CoverEditor({ cover, close }: { cover: RefObject<HTMLDivElement | null>; close(): void }) {
-  const { person } = usePreviewAccount();
-  const [draft, change] = useState(person.cover);
-  const [error, fail] = useState(''),
-    [busy, setBusy] = useState(false);
-  const [ratio, setRatio] = useState<number>();
-
-  // The height cap makes the crop depend on the actual width of the profile.
-  useLayoutEffect(() => {
-    const banner = cover.current;
-    if (!banner) return;
-    const sync = () => {
-      const { width, height } = banner.getBoundingClientRect();
-      if (height) setRatio(width / height);
-    };
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(banner);
-    return () => observer.disconnect();
-  }, [cover]);
-  return (
-    <PaperModal
-      open
-      title="更换封面"
-      onCancel={close}
-      okText="保存"
-      cancelText="取消"
-      okButtonProps={{ disabled: true }}
-    >
-      <div className={s.form}>
-        <Image
-          unoptimized
-          width={460}
-          height={155}
-          src={draft}
-          alt="图片预览"
-          className={s.banner}
-          style={{ aspectRatio: ratio }}
-        />
-        <div className={s.upload}>
-          <PreviewCoverInput
-            label="选择封面"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (!file || busy) return;
-              e.target.value = '';
-              fail('');
-              setBusy(true);
-              try {
-                if (
-                  !['image/png', 'image/jpeg', 'image/webp'].includes(file.type) ||
-                  file.size > 10 * 1024 * 1024
-                )
-                  throw new Error();
-                const data = await readPreviewImage(file);
-                change(data);
-              } catch {
-                fail('请选择不超过 10 MB 的有效 JPG、PNG 或 WebP 图片。');
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-        </div>
-        {error && <span role="alert">{error}</span>}
-        <small>可预览新封面，暂时无法保存。</small>
-      </div>
-    </PaperModal>
   );
 }

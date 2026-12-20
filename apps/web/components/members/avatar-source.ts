@@ -34,8 +34,11 @@ function jpegDimensions(bytes: Uint8Array, view: DataView): [number, number] {
   throw new Error('无法读取图片尺寸，请选择完整有效的 JPG 图片');
 }
 /** Inspect compressed headers before allocating decoded pixels. Server decoding remains authoritative. */
-export async function decodeAvatar(file: File): Promise<ImageBitmap> {
-  if (!file.size || file.size > AVATAR_RULES.maxBytes) throw new Error('请选择不超过 10 MB 的图片');
+export async function decodeAvatar(
+  file: File,
+  maxBytes: number = AVATAR_RULES.maxBytes
+): Promise<ImageBitmap> {
+  if (!file.size || file.size > maxBytes) throw new Error('请选择不超过 10 MB 的图片');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   const png = bytes.length >= 24 && bytes[0] === 137 && ascii(bytes, 1, 3) === 'PNG';

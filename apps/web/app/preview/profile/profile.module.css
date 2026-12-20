@@ -184,6 +184,22 @@
   height: 3rem;
   --cover: var(--artzoo-heading);
 }
+.position {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3.5em;
+  gap: 0.75rem;
+  align-items: center;
+}
+.position input {
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--artzoo-heading);
+}
+.position span {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
 .upload span {
   display: flex;
   align-items: center;
