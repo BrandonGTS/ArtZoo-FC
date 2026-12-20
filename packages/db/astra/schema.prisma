@@ -53,6 +53,9 @@ enum AdminRole {
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
+  checkins          Checkin[]
+  lotteries         Lottery[]
+  lotteryEntries    LotteryEntry[]
   transitions       AccountTransition[]
   coverX            Int                 @default(50)
   coverY            Int                 @default(50)
@@ -785,4 +788,75 @@ model AccountTransition {
 
   @@unique([accountId, version])
   @@index([accountId, at, seq])
+}
+
+/// Checkin_day ties the business day to the signed instant in Beijing.
+/// Checkin_append prevents editing attendance after the fact.
+model Checkin {
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  day       String   @db.Char(10)
+  at        DateTime @db.Timestamptz(3)
+  requestId String   @db.Uuid
+
+  @@id([accountId, day])
+  @@unique([accountId, requestId])
+  @@index([day, accountId])
+}
+
+/// Lottery_rules protects the mode, audience, publication time and status.
+/// Lottery_published allows only a single cancellation or draw and a separate moderation mark.
+model Lottery {
+  id            String         @id @default(uuid()) @db.Uuid
+  creatorId     String         @db.Uuid
+  creator       Account        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  publicationId String         @db.Uuid
+  signature     String         @db.Char(64)
+  revision      Int            @default(1)
+  title         String         @db.VarChar(80)
+  kind          String         @db.VarChar(10)
+  mode          String         @db.VarChar(8)
+  audience      String         @db.VarChar(16)
+  month         String?        @db.Char(7)
+  minDays       Int?
+  claim         String         @default("") @db.VarChar(500)
+  drawAt        DateTime       @db.Timestamptz(3)
+  createdAt     DateTime       @db.Timestamptz(3)
+  state         String         @default("OPEN") @db.VarChar(10)
+  canceledAt    DateTime?      @db.Timestamptz(3)
+  removedAt     DateTime?      @db.Timestamptz(3)
+  prizes        LotteryPrize[]
+  entries       LotteryEntry[]
+
+  @@unique([creatorId, publicationId])
+  @@index([removedAt, state, drawAt, id])
+  @@index([month, drawAt])
+}
+
+/// LotteryPrize_fields keeps the printed position, name and number of units valid.
+/// LotteryPrize_append protects the published prize definition from changes and deletion.
+model LotteryPrize {
+  id        String  @id @default(uuid()) @db.Uuid
+  lotteryId String  @db.Uuid
+  lottery   Lottery @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  position  Int
+  name      String  @db.VarChar(80)
+  quantity  Int
+  imageUrl  String?
+
+  @@unique([lotteryId, position])
+}
+
+/// LotteryEntry_state pairs each withdrawal with the latest entry.
+model LotteryEntry {
+  lotteryId String    @db.Uuid
+  lottery   Lottery   @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  accountId String    @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version   Int       @default(1)
+  joinedAt  DateTime  @db.Timestamptz(3)
+  leftAt    DateTime? @db.Timestamptz(3)
+
+  @@id([lotteryId, accountId])
+  @@index([accountId, lotteryId])
 }

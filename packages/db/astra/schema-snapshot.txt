@@ -22,6 +22,23 @@ BEGIN
 END;
 $function$
 
+### astra_lottery_guard()
+CREATE OR REPLACE FUNCTION public.astra_lottery_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD."removedAt" IS NULL AND NEW."revision" = OLD."revision" + 1 AND
+     (to_jsonb(OLD) - ARRAY['revision','state','canceledAt','removedAt']) =
+     (to_jsonb(NEW) - ARRAY['revision','state','canceledAt','removedAt']) AND
+     ((NEW."removedAt" IS NOT NULL AND NEW."state" = OLD."state" AND NEW."canceledAt" IS NOT DISTINCT FROM OLD."canceledAt") OR
+      (NEW."removedAt" IS NULL AND OLD."state" = 'OPEN' AND NEW."state" IN ('DRAWN','CANCELLED'))) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Published lottery is immutable' USING ERRCODE = '23514';
+END;
+$function$
+
 ## 序列
 "AccountTransition_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AccountTransition"."seq"
 "AlbumPhoto_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AlbumPhoto"."seq"
@@ -282,6 +299,18 @@ $function$
   索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
   触发器 CREATE TRIGGER "Audit_append" BEFORE DELETE OR UPDATE ON "Audit" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
 
+### "Checkin"
+  列 "accountId" uuid NOT NULL
+  列 "day" character(10) NOT NULL
+  列 "at" timestamp(3) with time zone NOT NULL
+  列 "requestId" uuid NOT NULL
+  约束 "Checkin_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Checkin_day" CHECK (day::text = to_char((at AT TIME ZONE 'Asia/Shanghai'::text), 'YYYY-MM-DD'::text))
+  约束 "Checkin_pkey" PRIMARY KEY ("accountId", day)
+  索引 CREATE UNIQUE INDEX "Checkin_accountId_requestId_key" ON public."Checkin" USING btree ("accountId", "requestId")
+  索引 CREATE INDEX "Checkin_day_accountId_idx" ON public."Checkin" USING btree (day, "accountId")
+  触发器 CREATE TRIGGER "Checkin_append" BEFORE DELETE OR UPDATE ON "Checkin" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+
 ### "Contact"
   列 "id" uuid NOT NULL
   列 "qqCipher" text NOT NULL
@@ -416,6 +445,57 @@ $function$
   约束 "InvitationUse_pkey" PRIMARY KEY (id)
   索引 CREATE UNIQUE INDEX "InvitationUse_accountId_key" ON public."InvitationUse" USING btree ("accountId")
   索引 CREATE INDEX "InvitationUse_invitationId_createdAt_idx" ON public."InvitationUse" USING btree ("invitationId", "createdAt")
+
+### "Lottery"
+  列 "id" uuid NOT NULL
+  列 "creatorId" uuid NOT NULL
+  列 "publicationId" uuid NOT NULL
+  列 "signature" character(64) NOT NULL
+  列 "revision" integer NOT NULL DEFAULT 1
+  列 "title" character varying(80) NOT NULL
+  列 "kind" character varying(10) NOT NULL
+  列 "mode" character varying(8) NOT NULL
+  列 "audience" character varying(16) NOT NULL
+  列 "month" character(7)
+  列 "minDays" integer
+  列 "claim" character varying(500) NOT NULL DEFAULT ''::character varying
+  列 "drawAt" timestamp(3) with time zone NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL
+  列 "state" character varying(10) NOT NULL DEFAULT 'OPEN'::character varying
+  列 "canceledAt" timestamp(3) with time zone
+  列 "removedAt" timestamp(3) with time zone
+  约束 "Lottery_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Lottery_pkey" PRIMARY KEY (id)
+  约束 "Lottery_rules" CHECK (revision > 0 AND length(TRIM(BOTH FROM title)) > 0 AND "drawAt" > "createdAt" AND (audience::text = ANY (ARRAY['MEMBER'::character varying, 'MEMBER_FRIEND'::character varying]::text[])) AND (kind::text = 'ORDINARY'::text AND mode::text = 'MANUAL'::text AND month IS NULL AND "minDays" IS NULL OR kind::text = 'MONTHLY'::text AND mode::text = 'AUTO'::text AND month IS NOT NULL AND month ~ '^[0-9]{4}-(0[1-9]|1[012])$'::text AND "minDays" IS NOT NULL AND "minDays" >= 1 AND "minDays" <= 31) AND ((state::text = ANY (ARRAY['OPEN'::character varying, 'DRAWN'::character varying]::text[])) AND "canceledAt" IS NULL OR state::text = 'CANCELLED'::text AND "canceledAt" IS NOT NULL AND "canceledAt" < "drawAt"))
+  索引 CREATE UNIQUE INDEX "Lottery_creatorId_publicationId_key" ON public."Lottery" USING btree ("creatorId", "publicationId")
+  索引 CREATE INDEX "Lottery_month_drawAt_idx" ON public."Lottery" USING btree (month, "drawAt")
+  索引 CREATE INDEX "Lottery_removedAt_state_drawAt_id_idx" ON public."Lottery" USING btree ("removedAt", state, "drawAt", id)
+  触发器 CREATE TRIGGER "Lottery_published" BEFORE DELETE OR UPDATE ON "Lottery" FOR EACH ROW EXECUTE FUNCTION astra_lottery_guard()
+
+### "LotteryEntry"
+  列 "lotteryId" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "joinedAt" timestamp(3) with time zone NOT NULL
+  列 "leftAt" timestamp(3) with time zone
+  约束 "LotteryEntry_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryEntry_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "Lottery"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryEntry_pkey" PRIMARY KEY ("lotteryId", "accountId")
+  约束 "LotteryEntry_state" CHECK (version > 0 AND ("leftAt" IS NULL OR "leftAt" >= "joinedAt"))
+  索引 CREATE INDEX "LotteryEntry_accountId_lotteryId_idx" ON public."LotteryEntry" USING btree ("accountId", "lotteryId")
+
+### "LotteryPrize"
+  列 "id" uuid NOT NULL
+  列 "lotteryId" uuid NOT NULL
+  列 "position" integer NOT NULL
+  列 "name" character varying(80) NOT NULL
+  列 "quantity" integer NOT NULL
+  列 "imageUrl" text
+  约束 "LotteryPrize_fields" CHECK ("position" >= 1 AND "position" <= 20 AND quantity >= 1 AND quantity <= 1000 AND length(TRIM(BOTH FROM name)) > 0)
+  约束 "LotteryPrize_lotteryId_fkey" FOREIGN KEY ("lotteryId") REFERENCES "Lottery"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "LotteryPrize_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "LotteryPrize_lotteryId_position_key" ON public."LotteryPrize" USING btree ("lotteryId", "position")
+  触发器 CREATE TRIGGER "LotteryPrize_append" BEFORE DELETE OR UPDATE ON "LotteryPrize" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
 
 ### "MediaAsset"
   列 "id" uuid NOT NULL
