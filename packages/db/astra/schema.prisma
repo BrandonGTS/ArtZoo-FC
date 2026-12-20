@@ -1,0 +1,40 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/astra"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Seeded by migration. AstraSystem_one restricts this table to the single, versioned readiness marker.
+model AstraSystem {
+  marker  String @id
+  version Int    @default(1)
+}
+
+/// Only non-sensitive projections are replayed. Scope binds command and authenticated principal.
+model RequestReceipt {
+  id          String   @id @default(uuid()) @db.Uuid
+  scope       String   @db.VarChar(200)
+  requestId   String   @db.Uuid
+  fingerprint String   @db.Char(64)
+  result      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@unique([scope, requestId])
+  @@index([expiresAt, id])
+}
+
+model RateSample {
+  id        String   @id @default(uuid()) @db.Uuid
+  bucket    String   @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([bucket, createdAt])
+  @@index([createdAt, id])
+}

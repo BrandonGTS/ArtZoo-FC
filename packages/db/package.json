@@ -15,12 +15,16 @@
     "./transaction-retry": {
       "types": "./dist/transaction-retry.d.ts",
       "import": "./dist/transaction-retry.js"
+    },
+    "./astra": {
+      "types": "./dist/astra.d.ts",
+      "import": "./dist/astra.js"
     }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "generate": "prisma generate"
+    "generate": "prisma generate && prisma generate --config ./astra.config.ts"
   },
   "dependencies": {
     "@prisma/client": "7.10.1",
