@@ -1,3 +1,4 @@
+import { contacts } from './management/contacts';
 import { announcements } from './management/announcements';
 import { greetings } from './greetings';
 import { notificationCommands } from './messages/service';
@@ -11,6 +12,7 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...contacts,
   ...announcements,
   ...greetings,
   ...notificationCommands,

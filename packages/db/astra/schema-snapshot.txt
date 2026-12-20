@@ -86,6 +86,20 @@
   索引 CREATE INDEX "Audit_actorId_createdAt_idx" ON public."Audit" USING btree ("actorId", "createdAt")
   索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
 
+### "Contact"
+  列 "id" uuid NOT NULL
+  列 "qqCipher" text NOT NULL
+  列 "message" character varying(500) NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "processedAt" timestamp(3) with time zone
+  列 "processorId" uuid
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "Contact_pkey" PRIMARY KEY (id)
+  约束 "Contact_processing" CHECK (("processorId" IS NULL) = ("processedAt" IS NULL) AND version > 0)
+  约束 "Contact_processorId_fkey" FOREIGN KEY ("processorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "Contact_createdAt_id_idx" ON public."Contact" USING btree ("createdAt", id)
+  索引 CREATE INDEX "Contact_processedAt_id_idx" ON public."Contact" USING btree ("processedAt", id)
+
 ### "Greeting"
   列 "id" uuid NOT NULL
   列 "senderId" uuid NOT NULL

@@ -1,7 +1,17 @@
 import type { getDatabase } from '@artzoo/db/astra';
 
 type Database = ReturnType<typeof getDatabase>;
-const steps = ['receipts', 'rateSamples', 'sessions', 'codes', 'media', 'activity', 'lottery', 'qq'] as const;
+const steps = [
+  'receipts',
+  'rateSamples',
+  'sessions',
+  'codes',
+  'contacts',
+  'media',
+  'activity',
+  'lottery',
+  'qq'
+] as const;
 type Step = (typeof steps)[number];
 
 export type Job = (context: {
@@ -46,6 +56,16 @@ export const maintenance: Tasks = {
   async media({ each, now }) {
     const { reclaimable, reclaim } = await import('@artzoo/media/astra/reclaim');
     await each(await reclaimable(now), ({ id }) => reclaim(id, now));
+  },
+  async contacts({ db, now, each }) {
+    const processedAt = { lte: new Date(now.getTime() - 90 * day) };
+    const rows = await db.contact.findMany({
+      where: { processedAt },
+      select: { id: true },
+      orderBy: [{ processedAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.contact.deleteMany({ where: { id, processedAt } }));
   },
   async sessions({ db, now, each }) {
     const cutoff = beforeRetention(now);

@@ -84,6 +84,7 @@ model Account {
   greetingsSent     Greeting[]     @relation("greetingSender")
   greetingsReceived Greeting[]     @relation("greetingRecipient")
   announcements     Announcement[]
+  handledContacts   Contact[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -326,4 +327,19 @@ model AnnouncementBoard {
   currentId String?       @unique @db.Uuid
   current   Announcement? @relation(fields: [currentId], references: [id], onDelete: Restrict)
   version   Int           @default(0)
+}
+
+/// Contact_processing records who handled a contact and when as one operation.
+model Contact {
+  id          String    @id @default(uuid()) @db.Uuid
+  qqCipher    String
+  message     String    @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+  processorId String?   @db.Uuid
+  processor   Account?  @relation(fields: [processorId], references: [id], onDelete: Restrict)
+  version     Int       @default(1)
+
+  @@index([processedAt, id])
+  @@index([createdAt, id])
 }

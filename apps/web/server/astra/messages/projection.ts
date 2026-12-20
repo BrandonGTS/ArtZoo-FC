@@ -1,3 +1,4 @@
+import { contactPreview } from '../management/contacts';
 import { greetingPreview } from '../greetings';
 import type { Prisma, Tx } from '@artzoo/db/astra';
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
@@ -26,6 +27,8 @@ type Content = {
   subjectId?: string;
   stickerLabel?: string;
   canRespond?: boolean;
+  target?: string;
+  processed?: boolean;
   answer?: string;
 };
 type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content | null>;
@@ -33,6 +36,7 @@ type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content |
 // Each resolver must re-read its source and check current access before returning
 // any names, image URLs or navigation ids. Null also covers a missing source.
 const sources = new Map<string, Resolver>([
+  ['contact', contactPreview],
   ['greeting', greetingPreview],
   ['greeting-reply', greetingPreview],
   ['system', async () => ({ name: '系统通知', text: '你收到了一条系统消息。', icon: 'bell' })]
