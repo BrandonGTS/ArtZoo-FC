@@ -60,7 +60,11 @@ const fullRound = [
   'media',
   'media-delete',
   'activity',
-  'activity-check'
+  'activity-check',
+  'settlements',
+  'settlements-check',
+  'decay',
+  'decay-check'
 ];
 test('one healthy tick runs only the configured Astra jobs and disconnects exactly once', () => {
   const result = run('normal');
@@ -70,14 +74,26 @@ test('one healthy tick runs only the configured Astra jobs and disconnects exact
   assert.deepEqual(result.errors, []);
 });
 
-for (const step of ['receipts', 'rateSamples', 'sessions', 'codes', 'contacts', 'media', 'activity']) {
+for (const step of [
+  'receipts',
+  'rateSamples',
+  'sessions',
+  'codes',
+  'contacts',
+  'media',
+  'activity',
+  'settlements',
+  'decay'
+]) {
   test('failure in ' + step + ' preserves DB health and all independent work', () => {
     const result = run(step);
     assert.equal(result.status, 1);
     assert.equal(result.beats[0].database, 'ok');
     assert.deepEqual(result.beats[0].failedSteps, [step]);
     assert.deepEqual(result.notes, [
-      ...fullRound.filter((item) => item !== step + (step === 'activity' ? '-check' : '-delete')),
+      ...fullRound.filter(
+        (item) => item !== step + (['activity', 'settlements', 'decay'].includes(step) ? '-check' : '-delete')
+      ),
       'disconnected'
     ]);
     assert.deepEqual(result.errors, [{ step, name: 'Error', code: 'P2024' }]);
@@ -97,7 +113,16 @@ for (const step of ['receipts', 'rateSamples', 'sessions', 'codes', 'contacts', 
           : {
               id:
                 '00000000-0000-4000-8000-00000000000' +
-                { receipts: 1, rateSamples: 2, codes: 4, media: 5, contacts: 6, activity: 7 }[step]
+                {
+                  receipts: 1,
+                  rateSamples: 2,
+                  codes: 4,
+                  media: 5,
+                  contacts: 6,
+                  activity: 7,
+                  settlements: 8,
+                  decay: 9
+                }[step]
             }),
         name: 'Error',
         code: 'P2024'

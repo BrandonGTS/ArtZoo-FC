@@ -9,6 +9,8 @@ const steps = [
   'contacts',
   'media',
   'activity',
+  'settlements',
+  'decay',
   'lottery',
   'qq'
 ] as const;
@@ -62,6 +64,29 @@ export const maintenance: Tasks = {
       take: batchSize
     });
     await each(rows, ({ id }) => db.$transaction((tx) => checkStart(tx, id, now)));
+  },
+  async settlements({ db, each, now }) {
+    const { dueSettlements, settleActivity } = await import('@artzoo/db/astra');
+    const rows = await db.activity.findMany({
+      where: dueSettlements(now),
+      select: { id: true },
+      orderBy: [{ endsAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.$transaction((tx) => settleActivity(tx, id, now)));
+  },
+  async decay({ db, each, now }) {
+    const { decayAccount } = await import('@artzoo/db/astra');
+    const rows = await db.standing.findMany({
+      where: { nextDecayAt: { lte: now } },
+      select: { accountId: true },
+      orderBy: [{ nextDecayAt: 'asc' }, { accountId: 'asc' }],
+      take: batchSize
+    });
+    await each(
+      rows.map(({ accountId }) => ({ id: accountId })),
+      ({ id }) => db.$transaction((tx) => decayAccount(tx, id, now))
+    );
   },
   async media({ each, now }) {
     const { reclaimable, reclaim } = await import('@artzoo/media/astra/reclaim');

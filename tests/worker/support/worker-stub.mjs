@@ -72,7 +72,19 @@ export function getDatabase() {
     session: table('sessions', '00000000-0000-4000-8000-000000000003'),
     smsCode: table('codes', '00000000-0000-4000-8000-000000000004'),
     contact: table('contacts', '00000000-0000-4000-8000-000000000006'),
-    activity: table('activity', '00000000-0000-4000-8000-000000000007'),
+    activity: {
+      findMany: ({ where }) =>
+        where.settledAt === null
+          ? table('settlements', '00000000-0000-4000-8000-000000000008').findMany()
+          : table('activity', '00000000-0000-4000-8000-000000000007').findMany()
+    },
+    standing: {
+      async findMany({ where }) {
+        if (!(where.nextDecayAt.lte instanceof Date)) throw new Error('Invalid cutoff');
+        await table('decay').findMany();
+        return [{ accountId: '00000000-0000-4000-8000-000000000009' }];
+      }
+    },
     $transaction: (work) => work({ stub: true })
   };
 }
@@ -100,4 +112,21 @@ export async function checkStart(tx, id, now) {
     throw new Error('Invalid activity check');
   note('activity-check');
   if (scenario === 'activity-item') throw fault();
+}
+
+export function dueSettlements(now) {
+  if (!(now instanceof Date)) throw new Error('Invalid settlement time');
+  return { settledAt: null };
+}
+export async function settleActivity(tx, id, now) {
+  if (!tx.stub || !(now instanceof Date) || id !== '00000000-0000-4000-8000-000000000008')
+    throw new Error('Invalid settlement');
+  note('settlements-check');
+  if (scenario === 'settlements-item') throw fault();
+}
+export async function decayAccount(tx, id, now) {
+  if (!tx.stub || !(now instanceof Date) || id !== '00000000-0000-4000-8000-000000000009')
+    throw new Error('Invalid decay');
+  note('decay-check');
+  if (scenario === 'decay-item') throw fault();
 }
