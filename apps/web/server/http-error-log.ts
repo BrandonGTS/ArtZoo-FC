@@ -1,6 +1,7 @@
 /** HTTP error logs contain classifications only, never caller-owned text. */
 const routes = new Set([
   'next/request',
+  'astra/http',
   'auth/http',
   'activities/http',
   'activities/attendance-http',
