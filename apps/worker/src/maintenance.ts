@@ -53,6 +53,16 @@ export const requestCleanup: Tasks = {
 const beforeRetention = (now: Date) => ({ lt: new Date(now.getTime() - 7 * day) });
 export const maintenance: Tasks = {
   ...requestCleanup,
+  async activity({ db, each, now }) {
+    const { checkStart } = await import('@artzoo/db/astra');
+    const rows = await db.activity.findMany({
+      where: { checkedAt: null, canceledAt: null, startsAt: { lte: now } },
+      select: { id: true },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.$transaction((tx) => checkStart(tx, id, now)));
+  },
   async media({ each, now }) {
     const { reclaimable, reclaim } = await import('@artzoo/media/astra/reclaim');
     await each(await reclaimable(now), ({ id }) => reclaim(id, now));

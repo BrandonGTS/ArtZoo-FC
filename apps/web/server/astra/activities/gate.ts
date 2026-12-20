@@ -1,10 +1,10 @@
-import { lock, lockShared, type Tx } from '@artzoo/db/astra';
+import { calendarKey, lock, lockShared, type Tx } from '@artzoo/db/astra';
 import { reject, type Context } from '../contract';
 import { readIdentity } from '../session';
 
 // Order matters: requester account, request receipt, calendar, associated
 // content and finally recipients. Inbox projection never takes this lock.
-export const calendarKey = 'activity-calendar';
+export { calendarKey };
 export async function calendar(tx: Tx, ctx: Context, write = false) {
   await (write ? lock : lockShared)(tx, calendarKey);
   const previous = ctx.actor?.id;
