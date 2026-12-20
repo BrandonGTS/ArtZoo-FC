@@ -482,12 +482,15 @@ model WishReply {
 }
 
 /// Album_settings restricts category, visibility, upload permission and positive version.
+/// Album_activity enforces the upload policy for a linked period and limits ordinary names to 100 characters.
 model Album {
+  activityId    String?      @unique @db.Uuid
+  activity      Activity?    @relation(fields: [activityId], references: [id], onDelete: Restrict)
   id            String       @id @default(uuid()) @db.Uuid
   seq           BigInt       @unique @default(autoincrement())
   creatorId     String       @db.Uuid
   creator       Account      @relation(fields: [creatorId], references: [id], onDelete: Restrict)
-  name          String       @db.VarChar(100)
+  name          String       @db.VarChar(107)
   description   String       @default("") @db.VarChar(2000)
   category      String       @db.VarChar(10)
   visibility    String       @default("MEMBERS") @db.VarChar(10)
@@ -541,6 +544,7 @@ model FeaturedBoard {
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
 /// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
+  album                Album?
   wishLink             WishActivity?
   id                   String          @id @default(uuid()) @db.Uuid
   creatorId            String          @db.Uuid

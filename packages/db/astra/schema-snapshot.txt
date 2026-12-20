@@ -122,7 +122,7 @@
   列 "id" uuid NOT NULL
   列 "seq" bigint NOT NULL DEFAULT nextval('"Album_seq_seq"'::regclass)
   列 "creatorId" uuid NOT NULL
-  列 "name" character varying(100) NOT NULL
+  列 "name" character varying(107) NOT NULL
   列 "description" character varying(2000) NOT NULL DEFAULT ''::character varying
   列 "category" character varying(10) NOT NULL
   列 "visibility" character varying(10) NOT NULL DEFAULT 'MEMBERS'::character varying
@@ -133,10 +133,14 @@
   列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
   列 "updatedAt" timestamp(3) with time zone NOT NULL
   列 "deletedAt" timestamp(3) with time zone
+  列 "activityId" uuid
+  约束 "Album_activity" CHECK ("activityId" IS NULL AND "uploadMode"::text <> 'activity'::text AND char_length(name::text) <= 100 OR "activityId" IS NOT NULL AND "uploadMode"::text = 'activity'::text AND (category::text = ANY (ARRAY['活动'::character varying, '线下'::character varying]::text[])) AND (char_length(name::text) <= 100 OR name::text ~~ '活动关联 - %'::text))
+  约束 "Album_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Album_coverPhotoId_id_fkey" FOREIGN KEY ("coverPhotoId", id) REFERENCES "AlbumPhoto"(id, "albumId") ON DELETE RESTRICT
   约束 "Album_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Album_pkey" PRIMARY KEY (id)
-  约束 "Album_settings" CHECK (char_length(name::text) > 0 AND version > 0 AND (category::text = ANY (ARRAY['活动'::character varying, '摄影'::character varying, '日常'::character varying, '线下'::character varying]::text[])) AND (visibility::text = ANY (ARRAY['PUBLIC'::character varying, 'MEMBERS'::character varying]::text[])) AND ("uploadMode"::text = ANY (ARRAY['creator'::character varying, 'community'::character varying, 'activity'::character varying]::text[])))
+  约束 "Album_settings" CHECK (char_length(name::text) > 0 AND version > 0 AND (category::text = ANY (ARRAY['活动'::character varying::text, '摄影'::character varying::text, '日常'::character varying::text, '线下'::character varying::text])) AND (visibility::text = ANY (ARRAY['PUBLIC'::character varying::text, 'MEMBERS'::character varying::text])) AND ("uploadMode"::text = ANY (ARRAY['creator'::character varying::text, 'community'::character varying::text, 'activity'::character varying::text])))
+  索引 CREATE UNIQUE INDEX "Album_activityId_key" ON public."Album" USING btree ("activityId")
   索引 CREATE UNIQUE INDEX "Album_coverPhotoId_id_key" ON public."Album" USING btree ("coverPhotoId", id)
   索引 CREATE INDEX "Album_creatorId_deletedAt_idx" ON public."Album" USING btree ("creatorId", "deletedAt")
   索引 CREATE INDEX "Album_deletedAt_seq_idx" ON public."Album" USING btree ("deletedAt", seq)
