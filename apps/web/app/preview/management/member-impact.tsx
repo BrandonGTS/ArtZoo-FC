@@ -67,12 +67,22 @@ export function MemberImpactDetails({
   const [requested, go] = useState(1);
   const { page, totalPages, rows, total, reversed, first } = impactPage(impact, requested);
   if (impact.disabled)
-    return <p>恢复后需重新登录。原会话、已取消的活动和原报名不会恢复，可按当前规则重新报名。</p>;
+    return (
+      <p>
+        恢复后需重新登录并重新绑定 QQ 群身份。原会话、已取消的活动和原报名不会恢复，可按当前规则重新报名。
+      </p>
+    );
   return (
     <section className={s.memberImpact} aria-label={history ? '当时影响' : '停用影响'}>
       <strong>
         退出 {impact.sessions} 个有效会话，影响其他成员 {impact.affected} 人
       </strong>
+      {(!!impact.qqBindings || !!impact.qqCodes) && (
+        <p>
+          解除 {impact.qqBindings ?? 0} 个 QQ 群绑定，作废 {impact.qqCodes ?? 0}{' '}
+          个未用密钥。恢复后需重新绑定。
+        </p>
+      )}
       <p>
         取消发起的活动 {impact.hosted.length} 场，退出在其他活动中的报名 {impact.joined.length}{' '}
         场。同一人只计一次。

@@ -21,6 +21,8 @@ export type ImpactActivity = {
 };
 export type MemberImpact = Target & {
   sessions: number;
+  qqBindings?: number;
+  qqCodes?: number;
   affected: number;
   hosted: ImpactActivity[];
   joined: ImpactActivity[];
@@ -56,13 +58,22 @@ export function validImpact(target: Target, impact?: MemberImpact): impact is Me
     impact.version !== target.version ||
     impact.disabled !== target.disabled ||
     !count(impact.sessions) ||
+    (impact.qqBindings !== undefined && !count(impact.qqBindings)) ||
+    (impact.qqCodes !== undefined && !count(impact.qqCodes)) ||
     !count(impact.affected) ||
     !Array.isArray(impact.hosted) ||
     !Array.isArray(impact.joined)
   )
     return false;
   if (impact.disabled)
-    return !impact.sessions && !impact.affected && !impact.hosted.length && !impact.joined.length;
+    return (
+      !impact.sessions &&
+      !impact.qqBindings &&
+      !impact.qqCodes &&
+      !impact.affected &&
+      !impact.hosted.length &&
+      !impact.joined.length
+    );
   const people = new Set<string>();
   const activities = new Set<string>();
   for (const [index, row] of [...impact.hosted, ...impact.joined].entries()) {

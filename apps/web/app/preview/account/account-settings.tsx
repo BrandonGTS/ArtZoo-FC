@@ -12,6 +12,7 @@ import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { profileDialog } from '../profile/profile-dialog';
 import AccountForm, { Mark, maskedPhone, useCodeRequests } from './account-form';
+import QqSettings, { useQqGroups } from './qq-settings';
 import s from './account-settings.module.css';
 
 const titles = {
@@ -23,9 +24,9 @@ const titles = {
 type View = { screen: 'main' | 'password' | 'done' | 'groups' };
 type Exit = 'close' | 'login';
 
-function Overview({ show }: { show(view: View): void }) {
+function Overview({ show, query }: { show(view: View): void; query: ReturnType<typeof useQqGroups> }) {
   const { viewer, settings } = usePreviewAccount();
-  const bound: string[] = [];
+  const bound = query.data?.groups.filter((group) => group.binding).map((group) => group.name) ?? [];
   return (
     <>
       <div className={s.profile}>
@@ -68,14 +69,22 @@ function Overview({ show }: { show(view: View): void }) {
           type={bound.length ? 'default' : 'primary'}
           onClick={() => show({ screen: 'groups' })}
         >
-          {bound.length ? '管理绑定' : '绑定 QQ'}
+          {bound.length || query.data?.pending ? '管理绑定' : '绑定 QQ'}
         </Button>
         <p>
-          {bound.length === 1
-            ? '已绑定 · ' + bound[0]
-            : bound.length
-              ? '已绑定 ' + bound.length + ' 个 QQ 群'
-              : '绑定后，可通过群机器人报名活动。'}
+          {query.error
+            ? '暂时无法读取绑定，点此重试。'
+            : !query.data
+              ? '正在读取群身份…'
+              : query.data.pending
+                ? '有一项绑定正在等待确认。'
+                : bound.length === 1
+                  ? '已绑定 · ' + bound[0]
+                  : bound.length
+                    ? '已绑定 ' + bound.length + ' 个 QQ 群'
+                    : query.data.mode === 'off'
+                      ? '群机器人暂未启用。'
+                      : '绑定后，可通过群机器人报名活动。'}
         </p>
       </div>
     </>
@@ -83,7 +92,7 @@ function Overview({ show }: { show(view: View): void }) {
 }
 
 export default function AccountSettings({ onClose }: { onClose(action: Exit): void }) {
-  const { settings } = usePreviewAccount();
+  const { settings, access } = usePreviewAccount();
   const { passwordChanged, changed } = usePreviewIdentity();
   const requests = useCodeRequests();
   const [view, show] = useState<View>({ screen: changed ? 'done' : 'main' });
@@ -91,6 +100,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
   const [pending, setPending] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const { screen } = view;
+  const groups = useQqGroups(access.accountId, exit ? 'closed' : screen);
   const nested = screen !== 'main' && screen !== 'done';
 
   useLayoutEffect(() => {
@@ -135,7 +145,7 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
         }}
       >
         <div className={s.content} data-pause-page-wheel="" ref={panel} tabIndex={-1}>
-          {screen === 'main' && <Overview show={show} />}
+          {screen === 'main' && <Overview show={show} query={groups} />}
           {screen === 'password' && (
             <AccountForm
               mode="change"
@@ -163,7 +173,15 @@ export default function AccountSettings({ onClose }: { onClose(action: Exit): vo
               </div>
             </>
           )}
-          {screen === 'groups' && <p role="status">暂无可绑定的 QQ 群。</p>}
+          {screen === 'groups' && !exit && (
+            <QqSettings
+              key={access.accountId}
+              viewer={access.accountId}
+              query={groups}
+              busy={pending}
+              pending={setPending}
+            />
+          )}
         </div>
       </PaperModal>
     </ConfigProvider>
