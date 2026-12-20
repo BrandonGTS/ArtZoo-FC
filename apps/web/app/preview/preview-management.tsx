@@ -21,14 +21,14 @@ export function PreviewManagementMenu({
   canModerate
 }: {
   label: string;
-  onRequestDelete(): void;
+  onRequestDelete(reason?: string): void;
   menuDisabled: boolean;
   canDelete: boolean;
   canModerate?: boolean;
 }) {
   const { access, viewer } = usePreviewAccount();
   const [moderating, setModerating] = useState<typeof viewer>();
-  const moderate = access.admin && (canModerate ?? true);
+  const moderate = !canDelete && access.admin && (canModerate ?? true);
   if (moderating && (!moderate || moderating !== viewer)) setModerating(undefined);
   if (!access.signed || (!canDelete && !moderate)) return null;
   return (
@@ -58,7 +58,7 @@ export function PreviewModerationReason({
   limit = 1000
 }: {
   onClose(): void;
-  onNext(): void;
+  onNext(reason: string): void;
   limit?: number;
 }) {
   const [reason, setReason] = useState('');
@@ -77,7 +77,7 @@ export function PreviewModerationReason({
       onOk={() => {
         if (!reason.trim()) return;
         onClose();
-        onNext();
+        onNext(reason.trim());
       }}
     >
       <Input.TextArea
@@ -98,12 +98,14 @@ export function PreviewDeleteDialog({
   open,
   onCancel,
   onConfirm,
+  busy = false,
   afterClose
 }: {
   kind: '心愿' | '分享' | '回复';
   open: boolean;
   onCancel(): void;
   onConfirm(): void;
+  busy?: boolean;
   afterClose?(): void;
 }) {
   return (
@@ -112,12 +114,17 @@ export function PreviewDeleteDialog({
       width={440}
       zIndex={1100}
       open={open}
-      onCancel={onCancel}
+      confirmLoading={busy}
+      closable={!busy}
+      keyboard={!busy}
+      onCancel={() => {
+        if (!busy) onCancel();
+      }}
       onOk={onConfirm}
       afterClose={afterClose}
       focusable={{ focusTriggerAfterClose: false }}
       cancelText="取消"
-      cancelButtonProps={{ autoFocus: true }}
+      cancelButtonProps={{ autoFocus: true, disabled: busy }}
       okText="删除"
       okButtonProps={{ danger: true, className: styles.confirmDeleteButton }}
       destroyOnHidden

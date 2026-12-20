@@ -12,7 +12,7 @@ export default function DailyPreviewComposer({
   variant = 'share'
 }: {
   active?: boolean;
-  onPublish?(submission: DailyPreviewSubmission): void;
+  onPublish?(submission: DailyPreviewSubmission): Promise<void>;
   variant?: 'share' | 'reply';
 }) {
   const { logged, loginFor } = usePreviewIdentity();
@@ -45,9 +45,9 @@ export default function DailyPreviewComposer({
     setExpanded(false);
   }
 
-  function publish(submission: DailyPreviewSubmission) {
+  async function publish(submission: DailyPreviewSubmission) {
     if (!onPublish) return;
-    onPublish(submission);
+    await onPublish(submission);
     discardAndClose();
   }
 
@@ -65,6 +65,7 @@ export default function DailyPreviewComposer({
     };
 
     const closeOnOutside = (event: MouseEvent) => {
+      if (container.querySelector('form[aria-busy=true]')) return;
       const press = outsidePress;
       outsidePress = null;
       if (

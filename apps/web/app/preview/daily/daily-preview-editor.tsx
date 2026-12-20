@@ -1,5 +1,7 @@
 'use client';
 
+import { dailyDraft, type DailyPreviewSubmission } from './daily-publish';
+import { errorDetail } from '../client';
 import { useOffline, offlineDraft } from '../use-offline';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -23,7 +25,7 @@ const InlineStickerInput = dynamic(() => import('../../../components/stickers/in
 type Attachment = LocalPhoto & { file: File; ready: boolean };
 const photoTypes = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.avif,.mpo';
 
-export type DailyPreviewSubmission = { body: string; files: File[]; mentions: string[] };
+export type { DailyPreviewSubmission } from './daily-publish';
 
 function MemberPicker({ choose }: { choose: (id: string, label: string) => void }) {
   const { community, access } = usePreviewAccount();
@@ -70,7 +72,7 @@ export default function DailyPreviewEditor({
   active: boolean;
   variant?: 'share' | 'reply';
   onCancel(): void;
-  onPublish?(submission: DailyPreviewSubmission): void;
+  onPublish?(submission: DailyPreviewSubmission): Promise<void>;
 }) {
   const [body, setBody] = useState('');
   const offline = useOffline();
@@ -85,29 +87,58 @@ export default function DailyPreviewEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isReply = variant === 'reply';
-  const ready = attachments.every((photo) => photo.ready);
+  const { access, community } = usePreviewAccount();
+  const ownerId = access.accountId;
+  const [prepare] = useState(() => dailyDraft(ownerId, isReply));
+  const [sending, stage] = useState('');
+  const busy = !!sending;
+  const operation = useRef<AbortController>(null);
+  useEffect(() => () => operation.current?.abort(), [ownerId]);
+  const ready = !busy && attachments.every((photo) => photo.ready);
   const canPublish = !!onPublish && ready && Boolean(body.trim() || attachments.length);
 
   useEffect(() => {
     if (active) editorRef.current?.focus();
   }, [active]);
 
-  function publish() {
+  async function publish() {
     if (!onPublish || !active || !ready || offline || published.current) return;
     const content = editorRef.current ? editorRef.current.read() : body;
-    if (content === null) return;
-    const hasText = Boolean(content.trim());
-    if (!hasText && !attachments.length) return;
+    if (content === null || (!content.trim() && !attachments.length)) return;
+    const limit = isReply ? 2000 : 5000;
+    if (Array.from(content.trim()).length > limit)
+      return setError((isReply ? '回复' : '分享') + '最多 ' + limit + ' 字。');
+    const selected = mentionOptions(community)
+      .filter((p) => mentions.includes(p.id) && content.includes('@' + p.label))
+      .map((p) => p.id);
+    if (selected.length > 20) return setError('一次最多提醒 20 位成员。');
+    const controller = new AbortController();
+    operation.current = controller;
     published.current = true;
+    setError('');
+    stage(attachments.length ? '正在上传图片…' : '正在发布…');
     try {
-      onPublish({
-        body: hasText ? content : '',
-        mentions,
-        files: attachments.map((attachment) => attachment.file)
-      });
-    } catch {
-      published.current = false;
-      setError('发布失败，内容已保留。请重试。');
+      const submission = await prepare(
+        ownerId,
+        content,
+        selected,
+        attachments.map((a) => a.file),
+        controller.signal,
+        (p) => {
+          stage('已上传 ' + p.completed + ' / ' + p.count + ' 张图片');
+        }
+      );
+      controller.signal.throwIfAborted();
+      stage('正在发布…');
+      await onPublish(submission);
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(errorDetail(reason).message + ' 内容已保留。');
+    } finally {
+      if (operation.current === controller) {
+        published.current = false;
+        operation.current = null;
+        stage('');
+      }
     }
   }
 
@@ -150,9 +181,10 @@ export default function DailyPreviewEditor({
       className={isReply ? styles.publisherEditor + ' ' + styles.replyEditor : styles.publisherEditor}
       aria-label={isReply ? '发布回复' : '发布分享'}
       method="post"
+      aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        publish();
+        void publish();
       }}
     >
       <div className={styles.publisherField}>
@@ -160,14 +192,15 @@ export default function DailyPreviewEditor({
           ref={editorRef}
           aria-label={isReply ? '回复内容' : '分享内容'}
           autoFocus={active}
-          disabled={!active}
+          disabled={!active || busy}
           value={body}
           onChange={setBody}
           maxLength={Number.POSITIVE_INFINITY}
           minRows={isReply ? 3 : 5}
         />
         <p id={attachmentFeedbackId} className={styles.attachmentFeedback} role="status">
-          {offline ? offlineDraft : error || (!onPublish && '暂时无法发布，草稿仅保留在当前页面。')}
+          {sending ||
+            (offline ? offlineDraft : error || (!onPublish && '暂时无法发布，草稿仅保留在当前页面。'))}
         </p>
       </div>
 
@@ -190,6 +223,7 @@ export default function DailyPreviewEditor({
               />
               <button
                 className={styles.removeAttachment}
+                disabled={busy}
                 type="button"
                 aria-label={'移除图片：' + file.name}
                 onClick={() => removePicture(id)}
@@ -206,6 +240,7 @@ export default function DailyPreviewEditor({
           <input
             ref={fileInputRef}
             type="file"
+            disabled={busy}
             accept={photoTypes}
             multiple
             hidden
@@ -215,6 +250,7 @@ export default function DailyPreviewEditor({
             className={styles.publisherTool}
             type="button"
             aria-label="添加图片"
+            disabled={busy}
             aria-describedby={error ? attachmentFeedbackId : undefined}
             onClick={() => {
               setError('');
@@ -227,6 +263,7 @@ export default function DailyPreviewEditor({
             className={styles.publisherTool}
             type="button"
             aria-label="@ 用户"
+            disabled={busy}
             aria-haspopup="dialog"
             aria-expanded={mentionOpen && active}
             onClick={() => setMentionOpen(true)}
@@ -236,14 +273,22 @@ export default function DailyPreviewEditor({
           <StickerPicker
             className={styles.publisherTool}
             compact
-            disabled={!active}
+            disabled={!active || busy}
             onSelect={(id) => editorRef.current?.insertSticker(id) ?? false}
             onClosed={restoreEditorFocus}
           />
         </div>
         <div className={styles.publisherActions}>
-          <button className={styles.cancelButton} type="button" onClick={onCancel}>
-            取消
+          <button
+            className={styles.cancelButton}
+            type="button"
+            disabled={sending === '正在发布…'}
+            onClick={() => {
+              if (busy) operation.current?.abort();
+              else onCancel();
+            }}
+          >
+            {busy && sending !== '正在发布…' ? '取消上传' : '取消'}
           </button>
           <button className={styles.publishButton} type="submit" disabled={!active || !canPublish || offline}>
             发布
