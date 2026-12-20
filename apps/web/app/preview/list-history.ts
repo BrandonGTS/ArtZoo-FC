@@ -7,6 +7,7 @@ type Visit = { path: string; account: string; fields: Map<string, unknown> };
 export const ListVisit = createContext<Visit | null>(null);
 
 const lists = new Set([
+  '/',
   '/wishes',
   '/daily',
   '/activities',

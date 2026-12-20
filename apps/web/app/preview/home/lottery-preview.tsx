@@ -2,8 +2,12 @@
 
 import { ConfigProvider } from 'antd';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
-import { deckRow, startDeck, turnDeck } from '../lotteries/lottery-deck';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { deckRow, turnDeck, type Deck } from '../lotteries/lottery-deck';
+import { useCheckin } from '../lotteries/checkin';
+import { useListState } from '../list-history';
+import { useHomeFocus } from './use-home-position';
+import { frontTicket, resumeDeck, homeTicketLocator, type TicketSpot } from './home-ticket';
 import { openDetail } from '../list-navigation';
 import { usePreviewAccount } from '../profile/preview-account';
 import { lotteryTheme, usePreviewTickets } from '../lotteries/preview-tickets';
@@ -27,24 +31,43 @@ const homePage = (page?: number) => (page ? { category: 'home' as const, page } 
 function TicketDeck() {
   const deck = useRef<HTMLDivElement>(null);
   const gesture = useRef({ x: 0, y: 0 });
-  const [position, turn] = useState(startDeck);
+  const [spot, remember] = useListState<TicketSpot | undefined>('home:ticket', undefined);
+  const [requested, turn] = useState(() => resumeDeck(spot));
+  const [locators] = useState(() => [homeTicketLocator(spot), homeTicketLocator()] as const);
   const [failed, fail] = useState(false);
-  const { swapped, page, standby, turns } = position;
-  const a = usePreviewTickets(homePage(swapped ? standby : page));
-  const b = usePreviewTickets(homePage(swapped ? page : standby));
+  const { swapped, page, standby, turns } = requested;
+  const a = usePreviewTickets(homePage(swapped ? standby : page), locators[0]);
+  const b = usePreviewTickets(homePage(swapped ? page : standby), locators[1]);
   const [list, adjacent] = swapped ? ([b, a] as const) : ([a, b] as const);
   const { data, notify } = list;
+  const { leaving, retry } = useHomeFocus('ticket', !list.loading);
+  const front = frontTicket(data, spot);
+  const position = { ...requested, index: front?.index ?? requested.index };
+  useLayoutEffect(() => {
+    const active = locators[swapped ? 1 : 0];
+    if (front) active.pin(front.id);
+    else active.clear();
+    locators[swapped ? 0 : 1].clear();
+  }, [locators, swapped, front]);
+  function move(next: Deck) {
+    if (!next.waiting) {
+      const target = next.swapped === swapped ? data : adjacent.data;
+      const id = target?.items[next.index]?.id;
+      if (target && id) remember({ id, index: next.index, page: target.page });
+    }
+    turn(next);
+  }
   const total = data?.total ?? 0;
   const reading = !!position.waiting && (list.loading || adjacent.loading);
   const landed =
     position.waiting && data && adjacent.data && !reading
       ? turnDeck(position, data, position.waiting, adjacent.data)
       : undefined;
-  if (landed && !landed.waiting) turn(landed);
+  if (landed && !landed.waiting) move(landed);
   else if (position.waiting && !reading && data) {
     fail(true);
     turn({ ...position, waiting: undefined });
-  }
+  } else if (spot !== front) remember(front);
   useEffect(() => {
     if (failed) notify('error', '未能继续读取抽奖券，请重新翻券。');
   }, [failed, notify]);
@@ -63,16 +86,20 @@ function TicketDeck() {
       if (adjacent.data) list.refresh();
     }
     fail(false);
-    turn(next);
+    move(next);
   }
 
   if (!total || !data)
     return (
-      <EmptyTicket loading={list.loading} retry={list.error && !list.loading ? list.refresh : undefined} />
+      <EmptyTicket
+        loading={list.loading}
+        retry={list.error && !list.loading ? () => retry(list.refresh) : undefined}
+      />
     );
   return (
     <div
       className={ticket.palette + ' ' + ticket.deck}
+      data-home-tickets=""
       ref={deck}
       data-ticket-stack={stacked || undefined}
       tabIndex={stacked ? 0 : undefined}
@@ -118,7 +145,10 @@ function TicketDeck() {
             busy={list.busy}
             blocked={list.offline || list.loading || reading}
             join={() => void list.change(row.id, 'join')}
-            open={() => openDetail('/lotteries/' + encodeURIComponent(row.id))}
+            open={() => {
+              leaving();
+              openDetail('/lotteries/' + encodeURIComponent(row.id));
+            }}
             revealed={false}
           />
         );
@@ -128,6 +158,8 @@ function TicketDeck() {
 }
 
 function EmptyTicket({ loading, retry }: { loading?: boolean; retry?(): void }) {
+  const { access } = usePreviewAccount();
+  const checkin = useCheckin();
   const status = retry ? '抽奖加载失败' : loading ? '正在加载抽奖…' : null;
   return (
     <article className={`${ticket.palette} ${ticket.ticket} ${ticket.homeTicket}`}>
@@ -138,15 +170,31 @@ function EmptyTicket({ loading, retry }: { loading?: boolean; retry?(): void }) 
           公会抽奖
         </div>
         <div className={ticket.homeText}>
-          <h2 role={retry ? 'alert' : undefined}>{status ?? '暂无进行中的抽奖'}</h2>
+          <h2 role={retry ? 'alert' : 'status'}>{status ?? '暂无进行中的抽奖'}</h2>
         </div>
       </div>
       <div className={ticket.end}>
         <span aria-hidden="true" className={ticket.homeIcon} />
-        {retry && <button onClick={retry}>重新加载</button>}
+        {retry && (
+          <button data-home-retry="ticket" type="button" onClick={retry}>
+            重新加载
+          </button>
+        )}
+        {status && access.signed && (
+          <button type="button" onClick={checkin.show}>
+            签到记录
+          </button>
+        )}
         {!status && <span className={ticket.homeLink}>历史抽奖 ↗</span>}
       </div>
-      {!status && <Link href="/lotteries?category=completed" className={ticket.open} aria-label="历史抽奖" />}
+      {!status && (
+        <Link
+          href="/lotteries?category=completed"
+          data-home-tickets=""
+          className={ticket.open}
+          aria-label="历史抽奖"
+        />
+      )}
     </article>
   );
 }

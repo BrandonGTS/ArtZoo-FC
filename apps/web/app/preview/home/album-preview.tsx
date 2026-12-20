@@ -7,9 +7,11 @@ import { featuredPath, slideKey, visibleSlides } from '../album/featured';
 import extra from '../album/featured-manager.module.css';
 import state from '../page-state.module.css';
 import Link from 'next/link';
+import { openDetail } from '../list-navigation';
+import { useHomeFocus, useHomeItem } from './use-home-position';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { usePreviewAlbums } from '../album/preview-albums';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import styles from './home-preview.module.css';
 
 const FeaturedManager = dynamic(() => import('../album/featured-manager'), { ssr: false });
@@ -29,25 +31,26 @@ function revealChoice(button: HTMLButtonElement | null) {
 
 export default function AlbumPreview({ empty }: { empty?: boolean }) {
   const { slides: featured, loading, error, refresh, revalidate } = usePreviewAlbums();
-  const slides = empty ? [] : featured;
+  const slides = useMemo(() => (empty ? [] : featured), [empty, featured]);
   const { access } = usePreviewAccount();
   const trigger = useRef<HTMLButtonElement>(null);
   const [editing, edit] = useState<string>();
   const managing = access.admin && editing === access.accountId;
   if (editing && !managing) edit(undefined);
-  const order = slides.map((s) => s.key).join('/');
-  const [previousOrder, remember] = useState(order);
-  const [{ activeSlide, previousSlide }, setSlides] = useState<{
-    activeSlide: number;
-    previousSlide: number | null;
-  }>({ activeSlide: 0, previousSlide: null });
-  if (previousOrder !== order) {
-    remember(order);
-    setSlides({ activeSlide: 0, previousSlide: null });
-  }
+  const keys = useMemo(() => slides.map((s) => s.key), [slides]);
+  const { index: activeSlide, select } = useHomeItem('photo', keys);
+  const [previous, transition] = useState<string>();
+  const old = previous ? keys.indexOf(previous) : -1;
+  const previousSlide = old < 0 ? null : old;
   const [failed, fail] = useState<string>();
   const currentAlbum = slides[activeSlide];
   const missing = !!currentAlbum && failed === currentAlbum.key;
+  const { leaving, retry } = useHomeFocus('photo', !loading);
+  function open(photo: boolean) {
+    if (!currentAlbum) return;
+    leaving(photo ? 'photo' : 'caption');
+    openDetail(featuredPath(currentAlbum, photo));
+  }
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [pointerPaused, setPointerPaused] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
@@ -65,6 +68,15 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
     !pointerPaused &&
     !focusPaused;
 
+  const showSlide = useCallback(
+    (slide: number) => {
+      if (slide === activeSlide) return;
+      transition(reduceMotion ? undefined : currentAlbum?.key);
+      select(slide);
+    },
+    [activeSlide, currentAlbum?.key, reduceMotion, select]
+  );
+
   useEffect(() => {
     if (!canRotate) return;
     let timer: number | undefined;
@@ -73,7 +85,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
       if (document.visibilityState !== 'visible') return;
       timer = window.setTimeout(() => {
         if (document.visibilityState !== 'visible') return;
-        setSlides({ activeSlide: (activeSlide + 1) % slides.length, previousSlide: activeSlide });
+        showSlide((activeSlide + 1) % slides.length);
       }, rotationInterval);
     };
 
@@ -83,15 +95,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', scheduleRotation);
     };
-  }, [activeSlide, canRotate, slides.length]);
-
-  function showSlide(slide: number) {
-    setSlides((current) =>
-      current.activeSlide === slide
-        ? current
-        : { activeSlide: slide, previousSlide: reduceMotion ? null : current.activeSlide }
-    );
-  }
+  }, [activeSlide, canRotate, slides.length, showSlide]);
 
   return (
     <section
@@ -131,14 +135,16 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
           {error ? (
             <>
               <span>精选照片暂时无法显示</span>
-              <Button onClick={refresh}>重试</Button>
+              <Button data-home-retry="photo" disabled={loading} onClick={() => retry(refresh)}>
+                重试
+              </Button>
             </>
           ) : (
             '正在读取精选照片…'
           )}
         </div>
       ) : !currentAlbum ? (
-        <Link className={styles.noFeatures} href="/album" prefetch={false}>
+        <Link data-home-photo="" className={styles.noFeatures} href="/album" prefetch={false}>
           <i className={state.mark} aria-hidden="true" />
           <span>暂无精选照片</span>
           查看公会相册 →
@@ -148,11 +154,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
           {missing ? (
             <div className={styles.noFeatures + ' ' + extra.missing} role="status">
               <span>精选照片暂时无法显示</span>
-              <Button
-                onClick={() => {
-                  fail(undefined);
-                }}
-              >
+              <Button data-home-retry="photo" onClick={() => retry(() => fail(undefined))}>
                 重试
               </Button>
             </div>
@@ -161,6 +163,11 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
               className={styles.albumViewport + ' ' + extra.photo}
               prefetch={false}
               href={featuredPath(currentAlbum, true)}
+              data-home-photo=""
+              onNavigate={(event) => {
+                event.preventDefault();
+                open(true);
+              }}
               aria-label={'查看精选照片 ' + currentAlbum.caption}
             >
               {visibleSlides(activeSlide, previousSlide, reduceMotion).map((index) => {
@@ -176,16 +183,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
                     aria-hidden={!active}
                     aria-roledescription="幻灯片"
                     aria-label={'第 ' + (index + 1) + ' 张，共 ' + slides.length + ' 张'}
-                    onAnimationEnd={
-                      active
-                        ? () =>
-                            setSlides((current) =>
-                              current.activeSlide === activeSlide
-                                ? { activeSlide, previousSlide: null }
-                                : current
-                            )
-                        : undefined
-                    }
+                    onAnimationEnd={active ? () => transition(undefined) : undefined}
                   >
                     <Image
                       unoptimized
@@ -209,7 +207,15 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
             </Link>
           )}
           <div className={styles.albumCaption + ' ' + extra.caption}>
-            <Link href={featuredPath(currentAlbum)} prefetch={false}>
+            <Link
+              href={featuredPath(currentAlbum)}
+              prefetch={false}
+              data-home-caption=""
+              onNavigate={(event) => {
+                event.preventDefault();
+                open(false);
+              }}
+            >
               精选相册 · {currentAlbum.count} 张照片
               <h2>
                 <span>{currentAlbum.name}</span>

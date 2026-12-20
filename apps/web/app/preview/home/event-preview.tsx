@@ -3,7 +3,8 @@
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 import PreviewImage from '../preview-image';
 import Link from 'next/link';
-import { Fragment, useCallback, useState, useLayoutEffect, useRef } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { useHomeFocus, useHomeItem } from './use-home-position';
 import { activityLocation } from '../activities/activities-preview-data';
 import { useActivityRead } from '../activities/activity-client';
 import type { ActivityList } from '../activities/activity-calendar';
@@ -16,30 +17,13 @@ import { formatPreviewDateTime } from '../preview-format';
 import styles from './home-preview.module.css';
 
 export default function EventPreview({ empty }: { empty?: boolean }) {
-  const { data, error, refresh } = useActivityRead<ActivityList>(empty ? null : 'activities/upcoming');
-  const items = data?.items.slice(0, 3) ?? [];
-  const [origin] = useState<{ id: string; top: number } | undefined>(() =>
-    typeof window !== 'undefined' && location.pathname === '/' ? history.state?.astraHomeEvent : undefined
+  const { data, error, loading, refresh } = useActivityRead<ActivityList>(
+    empty ? null : 'activities/upcoming'
   );
-  const trigger = useRef<HTMLDivElement>(null);
-  const fallback = useRef<HTMLAnchorElement>(null);
-  const first = Math.max(
-    0,
-    items.findIndex((item) => item.id === origin?.id)
-  );
-  useLayoutEffect(() => {
-    if (!data || !origin || history.state?.astraHomeEvent?.id !== origin.id || location.pathname !== '/')
-      return;
-    const frame = requestAnimationFrame(() => {
-      const button = trigger.current?.querySelector('button') ?? fallback.current;
-      const screen = button?.closest<HTMLElement>('[data-preview-page="home"]');
-      if (!screen || history.state?.astraHomeEvent?.id !== origin.id) return;
-      screen.scrollTop = origin.top;
-      button?.focus({ preventScroll: true });
-      history.replaceState({ ...history.state, astraHomeEvent: undefined }, '');
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [data, origin]);
+  const items = useMemo(() => data?.items.slice(0, 3) ?? [], [data]);
+  const ids = useMemo(() => items.map((item) => item.id), [items]);
+  const { index: first, select } = useHomeItem('event', ids);
+  const { leaving, retry } = useHomeFocus('event', !loading);
   const now = data?.now ?? 0;
   const { access } = usePreviewAccount();
   const [prepared, setPrepared] = useState(0);
@@ -50,8 +34,10 @@ export default function EventPreview({ empty }: { empty?: boolean }) {
     const markers = items.map((activity, i) => `显示第 ${i + 1} 场，${activity.title}`);
     return (
       <CardCarousel
+        key={ids.join('/')}
         wheel
         initialSlide={first}
+        onSlideChange={select}
         cardName="近期活动"
         onPrepareSlide={prepareSlide}
         slideClassName={styles.event}
@@ -78,15 +64,10 @@ export default function EventPreview({ empty }: { empty?: boolean }) {
                 <h2 title={activity.title}>{activity.title}</h2>
                 <div
                   className={styles.eventDetails}
-                  ref={index === first ? trigger : undefined}
+                  data-home-event={index === first ? '' : undefined}
                   onClickCapture={(event) => {
                     if (!(event.target instanceof Element) || !event.target.closest('button')) return;
-                    const screen = event.currentTarget.closest<HTMLElement>('[data-preview-page="home"]');
-                    if (screen)
-                      history.replaceState(
-                        { ...history.state, astraHomeEvent: { id: activity.id, top: screen.scrollTop } },
-                        ''
-                      );
+                    leaving();
                   }}
                 >
                   <span title={location}>
@@ -117,12 +98,12 @@ export default function EventPreview({ empty }: { empty?: boolean }) {
             {empty || data ? '暂无活动安排' : error ? '近期活动暂时无法显示' : '正在读取近期活动…'}
           </h2>
           {error && (
-            <button type="button" onClick={refresh}>
+            <button type="button" data-home-retry="event" disabled={loading} onClick={() => retry(refresh)}>
               重试
             </button>
           )}
         </div>
-        <Link href="/activities" ref={fallback} prefetch={false}>
+        <Link href="/activities" data-home-event="" prefetch={false}>
           活动日历 <span className={styles.arrow} aria-hidden="true" />
         </Link>
       </div>
