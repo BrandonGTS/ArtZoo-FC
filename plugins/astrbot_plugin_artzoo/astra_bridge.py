@@ -28,8 +28,8 @@ class Rejected(ValueError):
 
 
 class BridgeError(Rejected):
-    def __init__(self, status: int = 0):
-        self.status = status
+    def __init__(self, status: int = 0, *, confirmed=False):
+        self.status, self.confirmed = status, confirmed
         super().__init__("bridge_request_failed")
 
 
@@ -114,11 +114,11 @@ class HttpsTransport:
         try:
             connection.request("POST", path, body=body, headers=headers)
             response = connection.getresponse()
-            if response.status != 200:
+            if response.status not in (200, 400, 403, 404, 409, 429):
                 return response.status, b""
             if response.getheader("Content-Type", "").split(";", 1)[0].strip().lower() != "application/json":
-                raise BridgeError()
-            return 200, response.read(MAX_RESPONSE + 1)
+                return response.status, b""
+            return response.status, response.read(MAX_RESPONSE + 1)
         finally:
             connection.close()
 
@@ -143,6 +143,21 @@ def _shape(value, *keys):
     if type(value) is not dict or set(value) != set(keys):
         raise BridgeError()
     return value
+
+
+def _denial(status, raw):
+    # A gateway status alone is not proof that Astra refused a begin or closed an ACK.
+    codes = {400: "VALIDATION_ERROR", 403: "FORBIDDEN", 404: "NOT_FOUND",
+             409: "CONFLICT", 429: "RATE_LIMITED"}
+    if status not in codes or type(raw) is not bytes or len(raw) > MAX_RESPONSE:
+        return False
+    try:
+        obj = json.loads(raw.decode("utf-8"), object_pairs_hook=_object, parse_constant=_invalid_number)
+        return (type(obj) is dict and obj.get("ok") is False and type(obj.get("error")) is dict
+                and obj["error"].get("code") == codes[status]
+                and type(obj["error"].get("message")) is str)
+    except (ValueError, RecursionError):
+        return False
 
 
 def _ticket(client_id, item_id, fence):
@@ -182,7 +197,7 @@ class Bridge:
             if type(status) is not int or not 100 <= status <= 599:
                 raise BridgeError()
             if status != 200:
-                raise BridgeError(status)
+                raise BridgeError(status, confirmed=_denial(status, raw))
             if type(raw) is not bytes or len(raw) > MAX_RESPONSE:
                 raise BridgeError()
             envelope = json.loads(raw.decode("utf-8"), object_pairs_hook=_object,
