@@ -41,7 +41,7 @@ type BoardPage = { announcement: string; title: string };
 
 export default function WishBoard(page: BoardPage) {
   const path = usePathname();
-  const [, , id, action] = path.split('/');
+  const [, , id, action] = path.startsWith('/wishes/') ? path.split('/') : [];
   if (id && id !== 'new' && (action || !wishList().some((item) => item.id === id))) {
     const target = action === 'activity' ? '关联活动' : action === 'edit' ? '心愿编辑' : '心愿';
     return <MissingState target={target} back={() => closeDetail('/wishes')} />;

@@ -11,13 +11,12 @@ import AlbumPreviewContent from './album/album-preview-content';
 import ActivitiesPreviewContent from './activities/activities-preview-content';
 import PreviewOtherLanding from './other/preview-other-landing';
 
-const options = { loading: () => <LoadingState /> };
-const Profile = dynamic(() => import('./profile/profile'), options);
-const Members = dynamic(() => import('./members/screen'), options);
-const Messages = dynamic(() => import('./messages/screen'), options);
-const MyActivities = dynamic(() => import('./my-activities/screen'), options);
-const Penalties = dynamic(() => import('./activity-penalties/screen'), options);
-const Management = dynamic(() => import('./management/screen'), options);
+const Profile = dynamic(() => import('./profile/profile'), { loading: LoadingState });
+const Members = dynamic(() => import('./members/screen'), { loading: LoadingState });
+const Messages = dynamic(() => import('./messages/screen'), { loading: LoadingState });
+const MyActivities = dynamic(() => import('./my-activities/screen'), { loading: LoadingState });
+const Penalties = dynamic(() => import('./activity-penalties/screen'), { loading: LoadingState });
+const Management = dynamic(() => import('./management/screen'), { loading: LoadingState });
 
 export default function Screen() {
   const path = usePathname();

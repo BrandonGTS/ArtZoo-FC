@@ -3,7 +3,7 @@
 import { Button } from 'antd';
 import PreviewImage from '../preview-image';
 import { useCallback, useState, type KeyboardEvent } from 'react';
-import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-preview';
+import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-canvas';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
 import { previewPhotoName, type PreviewPhoto } from './album-preview-data';
