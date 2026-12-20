@@ -1,3 +1,4 @@
+import { deskPage } from './desk';
 import { lock, lockShared, type Tx } from '@artzoo/db/astra';
 import {
   assertVersion,
@@ -14,20 +15,24 @@ import {
 const key = 'site';
 const fields = { id: true, text: true, createdAt: true } as const;
 
-async function read(tx: Tx, history = false) {
+async function read(tx: Tx, ctx?: Context) {
   await lockShared(tx, 'announcement:' + key);
   const { version, current } = await tx.announcementBoard.findUniqueOrThrow({
     where: { key },
     select: { version: true, current: { select: fields } }
   });
   const board = { version, current: current && { ...current, createdAt: current.createdAt.getTime() } };
-  if (!history) return board;
+  if (!ctx) return board;
+  const total = await tx.announcement.count();
+  const { page, range } = deskPage(ctx, total);
   const rows = await tx.announcement.findMany({
+    ...range,
     select: { ...fields, author: { select: { name: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }]
   });
   return {
     ...board,
+    ...(ctx.query.has('page') && { page, total }),
     items: rows.map((row) => ({ ...row, createdAt: row.createdAt.getTime(), author: row.author.name }))
   };
 }
@@ -72,7 +77,7 @@ async function change(tx: Tx, ctx: Context, publish: boolean) {
 
 export const announcements: Registry = {
   announcement: { access: 'public', run: (tx) => read(tx) },
-  'management/announcements': { access: 'admin', run: (tx) => read(tx, true) },
+  'management/announcements': { access: 'admin', run: (tx, ctx) => read(tx, ctx) },
   'management/announcements/publish': {
     access: 'admin',
     write: true,

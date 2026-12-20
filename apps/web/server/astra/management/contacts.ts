@@ -1,3 +1,4 @@
+import { deskViewer, deskPage, queueStatus } from './desk';
 import { randomUUID } from 'node:crypto';
 import { lock, lockShared, type Contact, type Tx } from '@artzoo/db/astra';
 import {
@@ -96,6 +97,20 @@ async function summaries(tx: Tx, recipientId: string, rows: Entry[]) {
 }
 
 async function list(tx: Tx, ctx: Context) {
+  const viewer = deskViewer(ctx);
+  if (ctx.query.has('page') || ctx.query.has('status')) {
+    const done = queueStatus(ctx);
+    const waiting = await tx.contact.count({ where: { processedAt: null } });
+    const handled = await tx.contact.count({ where: { processedAt: { not: null } } });
+    const result = deskPage(ctx, done ? handled : waiting);
+    const records = await tx.contact.findMany({
+      where: { processedAt: done ? { not: null } : null },
+      ...result.range,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select
+    });
+    return { page: result.page, waiting, handled, items: await summaries(tx, viewer.id, records) };
+  }
   const paging = page(ctx.query);
   const rows = await tx.contact.findMany({
     ...paging,

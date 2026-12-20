@@ -1,3 +1,4 @@
+import { deskPage, queueStatus } from '../management/desk';
 import {
   activeCount,
   ledger,
@@ -15,7 +16,7 @@ import { appealInfo, batch, collection, recordInclude, recordView } from './read
 
 const identity = { select: { name: true, disabledAt: true } } as const;
 export const reviewInclude = {
-  applicant: identity,
+  applicant: { select: { ...identity.select, avatar: true } },
   handler: identity,
   event: { include: recordInclude },
   registration: { include: { activity: { include: activeCount }, attendance: true } }
@@ -75,6 +76,7 @@ function reviewView(row: Case, viewer: Actor, history: History, now: Date) {
   return {
     id: row.id,
     member: row.applicantId,
+    ...(mayReadOthers(viewer) && !row.applicant.disabledAt && { memberAvatar: row.applicant.avatar }),
     memberName: row.applicant.disabledAt ? '已停用成员' : row.applicant.name,
     record,
     appeal: appealInfo(row),
@@ -93,16 +95,38 @@ async function review(tx: Tx, ctx: Context) {
     include: reviewInclude
   });
   if (!row) missing();
-  return reviewView(row, actor, row.decidedAt ? [] : await ledger(tx, row.applicantId), now);
+  const info = reviewView(row, actor, row.decidedAt ? [] : await ledger(tx, row.applicantId), now);
+  if (ctx.query.get('previous') !== '1' || !mayReadOthers(actor)) return info;
+  const previous = await tx.appeal.findFirst({
+    where: {
+      applicantId: row.applicantId,
+      registrationId: row.registrationId,
+      eventId: row.eventId,
+      seq: { lt: row.seq }
+    },
+    orderBy: { seq: 'desc' }
+  });
+  return previous ? { ...info, earlier: appealInfo(previous) } : info;
 }
 async function reviews(tx: Tx, ctx: Context) {
   const now = await calendar(tx, ctx);
   const scope = choice(ctx.query.get('scope'), ['mine', 'admin'] as const, 'scope');
   const actor = signed(ctx);
   if (scope === 'admin') authorize(ctx, 'admin');
+  let section;
+  if (scope === 'admin' && (ctx.query.has('page') || ctx.query.has('status'))) {
+    const done = queueStatus(ctx);
+    const waiting = await tx.appeal.count({ where: { status: 'PENDING' } });
+    const handled = await tx.appeal.count({ where: { status: { not: 'PENDING' } } });
+    section = { done, waiting, handled, ...deskPage(ctx, done ? handled : waiting) };
+  }
   const rows = await tx.appeal.findMany({
-    where: scope === 'admin' ? {} : { applicantId: actor.id },
-    ...batch(ctx),
+    where: section
+      ? { status: section.done ? { not: 'PENDING' } : 'PENDING' }
+      : scope === 'admin'
+        ? {}
+        : { applicantId: actor.id },
+    ...(section ? { ...section.range, orderBy: { seq: 'desc' as const } } : batch(ctx)),
     include: reviewInclude
   });
   const page = rows.slice(0, 50);
@@ -120,10 +144,10 @@ async function reviews(tx: Tx, ctx: Context) {
       histories.set(accountId, items);
     }
   }
-  return collection(
-    page.map((row) => reviewView(row, actor, histories.get(row.applicantId) ?? [], now)),
-    rows.length > 50
-  );
+  const items = page.map((row) => reviewView(row, actor, histories.get(row.applicantId) ?? [], now));
+  return section
+    ? { items, waiting: section.waiting, handled: section.handled, page: section.page }
+    : collection(items, rows.length > 50);
 }
 
 export const reviewReads: Registry = {
