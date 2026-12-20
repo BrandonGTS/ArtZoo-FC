@@ -6,35 +6,12 @@ import { processImage, type Crop } from '@artzoo/media/astra/processor';
 import { withUploadSlot } from '../../media/upload-gate';
 import { choice, id, integer, missing, reject, signed, type Context } from '../contract';
 import { failure, newContext, responseHeaders, validateOrigin } from '../http';
-import { charge, writeLimit } from '../service';
+import { declaredBytes, readBytes } from '../request-body';
+import { beginParsing, charge, writeLimit } from '../service';
 import { readIdentity } from '../session';
 import { imageResult, kinds, type Variant } from './references';
 
 const mib = 1024 * 1024;
-async function bytes(request: Request, limit: number) {
-  const tooLarge = () => reject('PAYLOAD_TOO_LARGE', '图片超过大小限制。', 413);
-  const reader = request.body?.getReader();
-  if (!reader) reject('VALIDATION_ERROR', '文件不能为空。');
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    if (Number(request.headers.get('content-length')) > limit) tooLarge();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        tooLarge();
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  if (!size) reject('VALIDATION_ERROR', '文件不能为空。');
-  return Buffer.concat(chunks, size);
-}
 function square(query: URLSearchParams): Crop | undefined {
   const parts = ['left', 'top', 'size'];
   if (!parts.some((p) => query.has(p))) return;
@@ -55,7 +32,8 @@ async function accept(request: Request, ctx: Context, ownerId: string) {
   const requestId = id(request.headers.get('x-astra-request-id'), 'requestId');
   const crop = square(ctx.query);
   const profile = kind === 'avatar' || kind === 'cover';
-  const input = await bytes(request, (profile ? 10 : 30) * mib);
+  const input = await readBytes(request, (profile ? 10 : 30) * mib, 90_000);
+  await writeLimit(ctx.source, ownerId);
   const fingerprint = createHash('sha256')
     .update(JSON.stringify([kind, ext, crop]))
     .update(input)
@@ -83,12 +61,17 @@ export async function upload(request: Request) {
     if (request.headers.get('content-type') !== 'application/octet-stream')
       reject('VALIDATION_ERROR', '请上传图片文件。', 415);
     const ctx = newContext(request);
-    await transaction((tx) => readIdentity(tx, ctx));
-    const ownerId = signed(ctx).id;
-    const expected = request.headers.get('x-astra-viewer');
-    if (expected !== null && expected !== ownerId)
-      reject('SESSION_CHANGED', '账号已切换，请重新选择图片。', 409);
-    await writeLimit(ctx.source, ownerId);
+    const kind = ctx.query.get('kind');
+    declaredBytes(request, (kind === 'avatar' || kind === 'cover' ? 10 : 30) * mib);
+    const ownerId = await transaction(async (tx) => {
+      await readIdentity(tx, ctx);
+      const owner = signed(ctx).id;
+      const expected = request.headers.get('x-astra-viewer');
+      if (expected !== null && expected !== owner)
+        reject('SESSION_CHANGED', '账号已切换，请重新选择图片。', 409);
+      await beginParsing(tx, ctx.source, owner);
+      return owner;
+    });
     const data = await withUploadSlot(() => accept(request, ctx, ownerId));
     return Response.json({ ok: true, data }, { headers: ctx.headers });
   } catch (error) {

@@ -16,12 +16,11 @@ export async function charge(limits: Limit[]) {
   return transaction((tx) => chargeIn(tx, limits));
 }
 
-export async function chargeIn(tx: Tx, limits: Limit[]) {
-  const windows = limits.map((rule) => ({ ...rule, bucket: fingerprint('quota:' + rule.key) }));
-  await lockAll(
-    tx,
-    windows.map((item) => 'quota:' + item.bucket)
-  );
+function rateWindows(limits: Limit[]) {
+  return limits.map((rule) => ({ ...rule, bucket: fingerprint('quota:' + rule.key) }));
+}
+
+async function checkLimits(tx: Tx, windows: ReturnType<typeof rateWindows>) {
   const now = Date.now();
   for (const { bucket, seconds, limit } of windows) {
     const where = { bucket, createdAt: { gt: new Date(now - seconds * 1000) } };
@@ -36,17 +35,37 @@ export async function chargeIn(tx: Tx, limits: Limit[]) {
       throw new AccountError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429, undefined, retry);
     }
   }
+  return now;
+}
+
+export async function chargeIn(tx: Tx, limits: Limit[]) {
+  const windows = rateWindows(limits);
+  await lockAll(
+    tx,
+    windows.map((item) => 'quota:' + item.bucket)
+  );
+  const now = await checkLimits(tx, windows);
   await tx.rateSample.createMany({
     data: windows.map(({ bucket }) => ({ bucket, createdAt: new Date(now) }))
   });
 }
-export function writeLimit(source: string, account?: string) {
+function writeRules(source: string, account?: string) {
   const rules = [
     { key: 'write', limit: 10000, seconds: 900 },
     { key: 'write:source:' + source, limit: 300, seconds: 900 }
   ];
   if (account) rules.push({ key: 'write:account:' + account, limit: 60, seconds: 900 });
-  return charge(rules);
+  return rules;
+}
+
+// Preflight only. Race winners are determined by chargeIn after a bounded, valid body.
+export async function beginParsing(tx: Tx, source: string, account?: string, booking = false) {
+  await checkLimits(tx, rateWindows(writeRules(source, booking ? undefined : account)));
+  await chargeIn(tx, [{ key: 'parse:' + source + ':' + (account ?? 'anonymous'), limit: 300, seconds: 900 }]);
+}
+
+export function writeLimit(source: string, account?: string) {
+  return charge(writeRules(source, account));
 }
 function stable(value: unknown, depth = 0): unknown {
   if (depth > 24) reject('VALIDATION_ERROR', '请求结构过于复杂。');

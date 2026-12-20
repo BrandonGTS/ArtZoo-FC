@@ -1,7 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { transaction } from '@artzoo/db/astra';
 import { resolveRequestSource } from '../../auth/request-source';
-import { failure, jsonObject, readBytes, responseHeaders } from '../http';
+import { failure, jsonObject, responseHeaders } from '../http';
+import { readBytes } from '../request-body';
 import { conflict, forbidden, missing, reject } from '../contract';
 import { charge, secret } from '../service';
 import { enabled, groupScope } from './scope';

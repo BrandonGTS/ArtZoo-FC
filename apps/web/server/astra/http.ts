@@ -4,7 +4,8 @@ import { logUnexpectedHttpError } from '../http-error-log';
 import { resolveRequestSource } from '../auth/request-source';
 import { securityPolicy } from '../auth/security';
 import { authorize, id, missing, reject, type Context, type Input, type Registry } from './contract';
-import { once, writeLimit } from './service';
+import { declaredBytes, readBytes } from './request-body';
+import { beginParsing, once, writeLimit } from './service';
 import { readIdentity } from './session';
 import { endpoints } from './routes';
 
@@ -26,30 +27,6 @@ export function validateOrigin(request: Request, media = false) {
   ) {
     reject('FORBIDDEN', '请求来源或格式无效。', 403);
   }
-}
-
-export async function readBytes(request: Request, max: number) {
-  const tooLarge = () => reject('PAYLOAD_TOO_LARGE', '请求内容过大。', 413);
-  if (Number(request.headers.get('content-length')) > max) tooLarge();
-  const reader = request.body?.getReader();
-  if (!reader) return reject('VALIDATION_ERROR', '请求内容不能为空。');
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > max) {
-        await reader.cancel();
-        tooLarge();
-      }
-      chunks.push(part.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks);
 }
 
 export async function readBody(request: Request, max = 96 * 1024): Promise<Input> {
@@ -124,15 +101,18 @@ export async function dispatch(request: Request, path: string, registry: Registr
     if (spec.write) validateOrigin(request);
     const ctx = newContext(request);
     if (spec.write) {
+      const max = path.startsWith('auth/') ? 8 * 1024 : 96 * 1024;
+      // Booking has a separate account quota charged once per accepted request.
+      const booking = path === 'activities/register' || path === 'activities/move';
       await transaction(async (tx) => {
         await readIdentity(tx, ctx);
         authorize(ctx, spec.access);
+        declaredBytes(request, max);
+        await beginParsing(tx, ctx.source, ctx.actor?.id, booking);
       });
-      // Booking has a separate account quota charged once per accepted request.
-      const booking = path === 'activities/register' || path === 'activities/move';
-      await writeLimit(ctx.source, booking ? undefined : ctx.actor?.id);
-      ctx.body = await readBody(request, path.startsWith('auth/') ? 8 * 1024 : undefined);
+      ctx.body = await readBody(request, max);
       ctx.requestId = id(ctx.body.requestId, 'requestId');
+      await writeLimit(ctx.source, booking ? undefined : ctx.actor?.id);
     }
     const prior = ctx.actor?.id;
     if (spec.prepare) ctx.prepared = await spec.prepare(ctx);
