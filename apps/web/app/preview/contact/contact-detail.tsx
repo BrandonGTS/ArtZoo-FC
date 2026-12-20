@@ -26,9 +26,10 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState<string>();
   const [confirmed, confirm] = useState<number>();
-  if (!entry) {
-    const loading = detail.loading;
-    const retry = !!detail.error && detail.code !== 'NOT_FOUND';
+  const [removed, setRemoved] = useState(false);
+  if (!entry || removed) {
+    const loading = !removed && detail.loading;
+    const retry = !removed && !!detail.error && detail.code !== 'NOT_FOUND';
     return (
       <ContactModal
         title="访客留言"
@@ -52,7 +53,11 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
           <p role="status">正在加载留言…</p>
         ) : (
           <p role="alert">
-            {offline ? '网络已断开，请联网后重试。' : (detail.error ?? '暂时无法查看这条留言。')}
+            {removed
+              ? '这条留言已移除。'
+              : offline
+                ? '网络已断开，请联网后重试。'
+                : (detail.error ?? '暂时无法查看这条留言。')}
           </p>
         )}
       </ContactModal>
@@ -77,6 +82,7 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
     } catch (reason) {
       const { code, message } = errorDetail(reason);
       fail(message);
+      if (code === 'NOT_FOUND') setRemoved(true);
       if (code === 'CONFLICT' || code === 'NOT_FOUND') {
         confirm(entry.version);
         refresh();

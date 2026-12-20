@@ -50,7 +50,8 @@ function summary(item: Summary): Summary {
     typeof item.message !== 'string' ||
     !Number.isSafeInteger(item.version) ||
     item.version < 0 ||
-    (item.noticeId !== undefined && (typeof item.noticeId !== 'string' || !isUuid(item.noticeId))) ||
+    (item.noticeId !== undefined &&
+      (typeof item.noticeId !== 'string' || !isUuid(item.noticeId) || item.noticeId === item.id)) ||
     (item.processed !== undefined &&
       (typeof item.processed?.name !== 'string' || !Number.isSafeInteger(item.processed.at)))
   )

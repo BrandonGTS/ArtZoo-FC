@@ -13,6 +13,7 @@ export default function Letters() {
   const { mark, now } = useInbox();
   const offline = useOffline();
   const [selected, open] = useState<string>();
+  if (selected && contacts.blocked) open(undefined);
   return (
     <>
       {contacts.data ? (

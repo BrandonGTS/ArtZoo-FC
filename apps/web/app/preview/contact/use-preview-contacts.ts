@@ -33,7 +33,11 @@ function useContactQuery<T>(
 ) {
   const { refresh: verify } = usePreviewIdentity();
   const [blocked, deny] = useState(false);
-  const query = useAstra(blocked ? null : path, viewer, 30000, read);
+  // Do not show a cached letter when returning to this tab or rechecking permissions.
+  const request = blocked ? null : path;
+  const [visit, setVisit] = useState({ request, revision: 0 });
+  if (visit.request !== request) setVisit({ request, revision: visit.revision + 1 });
+  const query = useAstra(request, viewer + ':' + visit.revision, 30000, read);
   const { refresh } = query;
   useEffect(() => {
     if (!path || blocked) return;

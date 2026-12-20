@@ -117,6 +117,7 @@ test('list rejects cursor loops and malformed rows, and never publishes a partia
     { items: [row], next: id },
     { items: [{ ...row, version: -1 }], next: null },
     { items: [{ ...row, noticeId: qq }], next: null },
+    { items: [{ ...row, noticeId: id }], next: null },
     {}
   ]) {
     let calls = 0;
