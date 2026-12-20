@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runMaintenance, failure } from '../../apps/worker/src/maintenance.ts';
+import { runMaintenance, failure, requestCleanup } from '../../apps/worker/src/maintenance.ts';
 
 const root = new URL('../../', import.meta.url);
 const runtime = process.env.REV_WORKER_COMPILED === '1' ? 'dist/index.js' : 'src/index.ts';
@@ -45,7 +45,17 @@ function run(scenario, flags = once) {
   };
 }
 
-const fullRound = ['probe', 'receipts', 'receipts-delete', 'rateSamples', 'rateSamples-delete'];
+const fullRound = [
+  'probe',
+  'receipts',
+  'receipts-delete',
+  'rateSamples',
+  'rateSamples-delete',
+  'sessions',
+  'sessions-delete',
+  'codes',
+  'codes-delete'
+];
 test('one healthy tick runs only the configured Astra jobs and disconnects exactly once', () => {
   const result = run('normal');
   assert.equal(result.status, 0);
@@ -54,7 +64,7 @@ test('one healthy tick runs only the configured Astra jobs and disconnects exact
   assert.deepEqual(result.errors, []);
 });
 
-for (const step of ['receipts', 'rateSamples']) {
+for (const step of ['receipts', 'rateSamples', 'sessions', 'codes']) {
   test('failure in ' + step + ' preserves DB health and all independent work', () => {
     const result = run(step);
     assert.equal(result.status, 1);
@@ -76,7 +86,9 @@ for (const step of ['receipts', 'rateSamples']) {
     assert.deepEqual(result.errors, [
       {
         step,
-        id: '00000000-0000-4000-8000-00000000000' + (step === 'receipts' ? '1' : '2'),
+        ...(step === 'sessions'
+          ? {}
+          : { id: '00000000-0000-4000-8000-00000000000' + { receipts: 1, rateSamples: 2, codes: 4 }[step] }),
         name: 'Error',
         code: 'P2024'
       }
@@ -185,7 +197,7 @@ test('both bounded sweeps select only ids in a stable order and recheck the same
     requestReceipt: table('expiresAt', { lte: now }),
     rateSample: table('createdAt', { lt: new Date('2026-02-28T04:00:00.123Z') })
   };
-  assert.deepEqual(await runMaintenance(db, new AbortController().signal, now), []);
+  assert.deepEqual(await runMaintenance(db, new AbortController().signal, now, requestCleanup), []);
   assert.deepEqual(calls, ['select expiresAt', 'delete expiresAt', 'select createdAt', 'delete createdAt']);
 });
 
@@ -201,7 +213,12 @@ test('empty batches never call deleteMany', async () => {
     }
   };
   assert.deepEqual(
-    await runMaintenance({ requestReceipt: table, rateSample: table }, new AbortController().signal, now),
+    await runMaintenance(
+      { requestReceipt: table, rateSample: table },
+      new AbortController().signal,
+      now,
+      requestCleanup
+    ),
     []
   );
   assert.equal(calls, 2);

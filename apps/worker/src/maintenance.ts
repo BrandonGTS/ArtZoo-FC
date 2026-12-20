@@ -1,10 +1,10 @@
 import type { getDatabase } from '@artzoo/db/astra';
 
 type Database = ReturnType<typeof getDatabase>;
-const steps = ['receipts', 'rateSamples', 'media', 'activity', 'lottery', 'qq'] as const;
+const steps = ['receipts', 'rateSamples', 'sessions', 'codes', 'media', 'activity', 'lottery', 'qq'] as const;
 type Step = (typeof steps)[number];
 
-type Job = (context: {
+export type Job = (context: {
   db: Database;
   now: Date;
   signal: AbortSignal;
@@ -17,7 +17,7 @@ const day = 24 * 60 * 60 * 1000;
 
 // An expiry can be extended or another worker can delete a row after selection.
 // A zero-row delete is a harmless race. Never remove an entry using its id alone.
-export const maintenance: Tasks = {
+export const requestCleanup: Tasks = {
   async receipts({ db, now, each }) {
     const expiresAt = { lte: now };
     const rows = await db.requestReceipt.findMany({
@@ -37,6 +37,37 @@ export const maintenance: Tasks = {
       take: batchSize
     });
     await each(rows, ({ id }) => db.rateSample.deleteMany({ where: { id, createdAt } }));
+  }
+};
+
+const beforeRetention = (now: Date) => ({ lt: new Date(now.getTime() - 7 * day) });
+export const maintenance: Tasks = {
+  ...requestCleanup,
+  async sessions({ db, now, each }) {
+    const cutoff = beforeRetention(now);
+    const where = { OR: [{ expiresAt: cutoff }, { revokedAt: cutoff }] };
+    const rows = await db.session.findMany({
+      where,
+      select: { tokenHash: true },
+      orderBy: [{ expiresAt: 'asc' }, { tokenHash: 'asc' }],
+      take: batchSize
+    });
+    // The opaque digest never enters a job diagnostic.
+    await each(
+      rows.map(({ tokenHash }) => ({ id: '', tokenHash })),
+      ({ tokenHash }) => db.session.deleteMany({ where: { ...where, tokenHash } })
+    );
+  },
+  async codes({ db, now, each }) {
+    const cutoff = beforeRetention(now);
+    const where = { OR: [{ expiresAt: cutoff }, { consumedAt: cutoff }] };
+    const rows = await db.smsCode.findMany({
+      where,
+      select: { id: true },
+      orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.smsCode.deleteMany({ where: { ...where, id } }));
   }
 };
 

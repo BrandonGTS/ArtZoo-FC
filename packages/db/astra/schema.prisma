@@ -109,6 +109,7 @@ model Audit {
   @@index([actorId, createdAt])
 }
 
+/// Invitation_policy enforces positive version, future expiry and at most one use for single invites.
 model Invitation {
   id            String          @id @default(uuid()) @db.Uuid
   requestId     String          @unique @db.Uuid
@@ -143,6 +144,7 @@ model InvitationUse {
 }
 
 /// The sender receives the code only after the reservation commits. A delivery failure invalidates it.
+/// SmsCode_policy binds registration to its invitation and caps failed attempts at five.
 model SmsCode {
   id           String      @id @default(uuid()) @db.Uuid
   phoneHash    String      @db.Char(64)

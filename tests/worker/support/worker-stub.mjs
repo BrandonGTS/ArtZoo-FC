@@ -43,7 +43,7 @@ function table(step, id) {
     async findMany() {
       note(step);
       if (scenario === step) throw fault();
-      return [{ id }];
+      return [step === 'sessions' ? { tokenHash: 'secret' } : { id }];
     },
     async deleteMany() {
       note(step + '-delete');
@@ -67,7 +67,9 @@ function table(step, id) {
 export function getDatabase() {
   return {
     requestReceipt: table('receipts', '00000000-0000-4000-8000-000000000001'),
-    rateSample: table('rateSamples', '00000000-0000-4000-8000-000000000002')
+    rateSample: table('rateSamples', '00000000-0000-4000-8000-000000000002'),
+    session: table('sessions', '00000000-0000-4000-8000-000000000003'),
+    smsCode: table('codes', '00000000-0000-4000-8000-000000000004')
   };
 }
 
