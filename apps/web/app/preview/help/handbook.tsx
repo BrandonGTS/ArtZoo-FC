@@ -6,7 +6,8 @@ import { profileDialog } from '../profile/profile-dialog';
 import MenuIcon from '../profile/menu-icon';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import daily from '../daily/daily-preview.module.css';
-import { helpTopics, type Lesson } from './lessons';
+import { usePreviewAccount } from '../profile/preview-account';
+import { helpTopics, helpTopicId, type Lesson } from './lessons';
 import Walkthrough from './walkthrough';
 import s from './handbook.module.css';
 
@@ -15,7 +16,8 @@ export default function Handbook({ current, close }: { current?: string; close()
   const [query, search] = useState('');
   const [expanded, expand] = useState(false);
   const [closing, hide] = useState(false);
-  const { featured, rows } = helpTopics(current, query, expanded);
+  const { role } = usePreviewAccount();
+  const { featured, rows } = helpTopics(helpTopicId(current ?? '/'), query, expanded, role);
   const searching = !!query.trim();
 
   function leave() {

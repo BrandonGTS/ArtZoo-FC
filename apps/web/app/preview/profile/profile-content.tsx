@@ -38,13 +38,24 @@ export default function ProfileContent({
       return '活动';
     return params.get('tab') === 'photos' ? '照片' : '心愿';
   });
+  function choose(next: string) {
+    select(next);
+    if (embedded) return;
+    const photos = next === '照片';
+    if (photos === (params.get('tab') === 'photos')) return;
+    const url = new URL(location.href);
+    if (photos) url.searchParams.set('tab', 'photos');
+    else url.searchParams.delete('tab');
+    const { astraList, astraDetail } = history.state ?? {};
+    history.replaceState({ astraList, astraDetail }, '', url);
+  }
   return (
     <section className={s.content} ref={content}>
       <CollectionTabs
         className={album.categories + ' ' + s.tabs}
         tabs={visitor ? tabs.filter(({ key }) => key !== '活动') : tabs}
         activeKey={tab}
-        onTabChange={select}
+        onTabChange={choose}
       />
       <div hidden={tab !== '心愿'}>
         <WishPapers memberId={memberId} cardTemplate={<WishCard />} />

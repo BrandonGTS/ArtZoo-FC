@@ -58,7 +58,13 @@ export const targets = {
   portrait: '更换头像',
   jobs: '擅长的职业',
   group: '选择目标群',
-  issue: '生成一次性密钥'
+  issue: '生成一次性密钥',
+  tasks: '我的待办',
+  reviews: '申诉处理',
+  letters: '访客留言',
+  publishNotice: '公告管理',
+  invitations: '成员与邀请',
+  delivery: 'QQ 机器人'
 };
 
 const openers = new Set<keyof typeof targets>([
@@ -216,7 +222,44 @@ export const lessons = [
   ])
 ];
 
-export function searchLessons(query: string) {
+type HelpRole = 'NONE' | 'ADMIN' | 'SUPER_ADMIN';
+function topics(role: HelpRole) {
+  if (role === 'NONE') return lessons;
+  const steps: Step[] = [
+    ['tasks', '先看我的待办', '数字只算你能处理的事项。点申诉或留言可以直接进入对应栏目。'],
+    [
+      'reviews',
+      '核对申诉记录',
+      '先查看当时的活动和变更后的点数。如果是你自己的申诉，或原记录由你登记，请交给其他管理员。'
+    ],
+    [
+      'letters',
+      '处理访客留言',
+      '打开留言查看联系信息。处理完再标记为已处理，之后可在「已处理」里查看。请勿转发联系方式。'
+    ],
+    ['publishNotice', '核对公告内容', '新公告发布后立即展示。可停止展示，也可以从发布历史中重新展示。']
+  ];
+  if (role === 'SUPER_ADMIN')
+    steps.push(
+      [
+        'invitations',
+        '管理成员与邀请',
+        '核对账号后再调整身份或权限。停用前请逐项查看影响。邀请链接只交给受邀人。'
+      ],
+      [
+        'delivery',
+        '核实群消息',
+        '先核对群内是否已收到消息，再选已送达或关闭记录，填写依据并确认。两种处理都不会再次发送。'
+      ]
+    );
+  return [...lessons, lesson('management', 'shield', '处理管理待办', '管理中心 审核', steps)];
+}
+
+export function helpTopicId(path: string) {
+  if (path === '/activities/new' || /^\/activities\/[^/]+\/edit$/.test(path)) return 'host';
+  return (getStandalonePage(path) ?? getPreviewPage(path))?.id;
+}
+export function searchLessons(query: string, source: Lesson[] = lessons) {
   const normalize = (s: string) => s.toLowerCase().replace(/\s/g, '');
   const text = normalize(query)
     .replace(/^(怎么|如何|怎样|我要|我想)(?=.)/, '')
@@ -227,15 +270,21 @@ export function searchLessons(query: string) {
     const page = getStandalonePage(path) ?? getPreviewPage(path);
     return [title, page?.label ?? '', ...aliases.split(' ')].some(matches);
   };
-  const rows = lessons.filter(
+  const rows = source.filter(
     (item) => primary(item) || item.steps.some(([, title, body]) => matches(title) || matches(body))
   );
   return rows.sort((a, b) => Number(primary(b)) - Number(primary(a)));
 }
 
-export function helpTopics(current: string | undefined, query: string, expanded: boolean) {
-  const featured = lessons.find((topic) => topic.id === current) ?? lessons[0]!;
-  const others = lessons.filter((topic) => topic !== featured);
-  const rows = query.trim() ? searchLessons(query) : expanded ? others : others.slice(0, 6);
+export function helpTopics(
+  current: string | undefined,
+  query: string,
+  expanded: boolean,
+  role: HelpRole = 'NONE'
+) {
+  const available = topics(role);
+  const featured = available.find((topic) => topic.id === current) ?? lessons[0]!;
+  const others = available.filter((topic) => topic !== featured);
+  const rows = query.trim() ? searchLessons(query, available) : expanded ? others : others.slice(0, 6);
   return { featured, rows };
 }
