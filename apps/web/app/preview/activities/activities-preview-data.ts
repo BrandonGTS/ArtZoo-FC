@@ -1,10 +1,20 @@
-import { type DutyGroupKey, type DutyType, type SeatRequirement } from '@artzoo/domain';
+import {
+  type PartyComposition,
+  type DutyGroupKey,
+  type DutyType,
+  type SeatRequirement
+} from '@artzoo/domain';
 
 type PreviewActivityDetails = {
   id: string;
   title: string;
   location: string;
   artwork?: string;
+  scheduleVersion?: number;
+  rosterVersion?: number;
+  registrationLeadMinutes?: number;
+  dutyId?: string;
+  composition?: PartyComposition;
   registeredCount: number;
   startsAt: string;
   durationMinutes: number;
@@ -18,6 +28,7 @@ type PreviewActivityDetails = {
 type PreviewActivityPeriod = { seriesId: string; number: number; total: number };
 
 export type PreviewActivitySeat = {
+  id?: string;
   groupKey?: DutyGroupKey | null;
   requirement: SeatRequirement;
   occupied: boolean;
