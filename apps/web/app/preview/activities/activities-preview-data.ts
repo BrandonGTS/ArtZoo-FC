@@ -12,6 +12,10 @@ type PreviewActivityDetails = {
   artwork?: string;
   scheduleVersion?: number;
   rosterVersion?: number;
+  registration?: PreviewRegistration & { id: string; version: number };
+  wasRegistered?: boolean;
+  withdrawn?: boolean;
+  freeWithdrawal?: boolean;
   registrationLeadMinutes?: number;
   dutyId?: string;
   composition?: PartyComposition;

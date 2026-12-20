@@ -120,7 +120,9 @@ export async function dispatch(request: Request, path: string, registry: Registr
         await readIdentity(tx, ctx);
         authorize(ctx, spec.access);
       });
-      await writeLimit(ctx.source, ctx.actor?.id);
+      // Booking has a separate account quota charged once per accepted request.
+      const booking = path === 'activities/register' || path === 'activities/move';
+      await writeLimit(ctx.source, booking ? undefined : ctx.actor?.id);
       ctx.body = await readBody(request, path.startsWith('auth/') ? 8 * 1024 : undefined);
       ctx.requestId = id(ctx.body.requestId, 'requestId');
     }

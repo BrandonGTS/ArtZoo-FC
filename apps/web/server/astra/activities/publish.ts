@@ -1,4 +1,12 @@
-import { type Activity, type Tx } from '@artzoo/db/astra';
+import {
+  activityNotice,
+  cancelActivity,
+  deliverNotices,
+  enrolled,
+  type Delivery,
+  type Activity,
+  type Tx
+} from '@artzoo/db/astra';
 import {
   assertVersion,
   conflict,
@@ -13,6 +21,8 @@ import {
 import { setImages } from '../media/references';
 import { chargeIn } from '../service';
 import { parseDraft, schedule, type Plan } from './draft';
+import { jobMeetsSeat } from '@artzoo/domain';
+import { checkRequester, bookingReceipt, checkEstimate } from './booking';
 import { calendar } from './gate';
 
 async function attach(tx: Tx, activity: Activity) {
@@ -78,7 +88,7 @@ async function create(tx: Tx, ctx: Context) {
 export async function hostActivity(tx: Tx, ctx: Context) {
   const key = id(ctx.body.id);
   const now = await calendar(tx, ctx, true);
-  const actor = signed(ctx);
+  const actor = checkRequester(ctx);
   const previous = await tx.activity.findUnique({ where: { id: key } });
   if (!previous) missing();
   if (previous.creatorId !== actor.id) forbidden();
@@ -100,6 +110,26 @@ async function edit(tx: Tx, ctx: Context) {
     if (timing.startsAt <= ctx.now || timing.registrationClosesAt <= ctx.now)
       reject('VALIDATION_ERROR', '请为报名留出时间。', 400, 'startsAt');
   }
+  const participants = await tx.registration.findMany({
+    where: enrolled(previous.id),
+    select: { accountId: true, seatNumber: true, job: true }
+  });
+  if (plan.data.capacity !== null && participants.length > plan.data.capacity)
+    conflict('人数上限不能低于已报名人数。');
+  for (const participant of participants) {
+    if (participant.seatNumber === null) continue;
+    const slot = plan.seats[participant.seatNumber - 1];
+    if (!slot || (participant.job && !jobMeetsSeat(slot.requirement, participant.job)))
+      conflict('请保留已有人报名的席位和与职业相符的要求。');
+  }
+  if (changesStart && participants.length && previous.kind !== 'offline') {
+    if (previous.startsAt.getTime() - ctx.now.getTime() < 4 * 3600000)
+      conflict('距离原开场不足 4 小时，已有报名时不能改期。');
+    await tx.registration.updateMany({
+      where: enrolled(previous.id),
+      data: { freeWithdrawal: true, version: { increment: 1 } }
+    });
+  }
   const saved = await tx.activity.update({
     where: { id: previous.id },
     data: {
@@ -111,9 +141,51 @@ async function edit(tx: Tx, ctx: Context) {
   });
   await writeSeats(tx, previous.id, plan, true);
   if (previous.coverUrl !== saved.coverUrl) await attach(tx, saved);
+  if (
+    changesStart ||
+    changesClose ||
+    previous.endsAt.getTime() !== saved.endsAt.getTime() ||
+    previous.address !== saved.address ||
+    previous.meeting !== saved.meeting
+  ) {
+    await deliverNotices(
+      tx,
+      participants.map(({ accountId }) =>
+        activityNotice(saved, 'activity-updated', accountId, ctx.now, saved.creatorId)
+      )
+    );
+  }
   return receipt(saved);
 }
+async function cancel(tx: Tx, ctx: Context) {
+  const row = await hostActivity(tx, ctx);
+  assertVersion(ctx.body.rosterVersion, row.rosterVersion);
+  checkEstimate(ctx, null);
+  const pending: Delivery[] = [];
+  const saved = await cancelActivity(tx, row, ctx.now, 'HOST', pending, row.creatorId);
+  await deliverNotices(tx, pending);
+  return bookingReceipt(saved);
+}
+async function continueHosting(tx: Tx, ctx: Context) {
+  const row = await hostActivity(tx, ctx);
+  assertVersion(ctx.body.rosterVersion, row.rosterVersion);
+  if (
+    row.kind === 'offline' ||
+    row.capacity === null ||
+    row.continuedAt ||
+    row.registrationClosesAt > ctx.now ||
+    (await tx.registration.count({ where: enrolled(row.id) })) >= row.capacity
+  )
+    conflict('仅可在报名截止后、尚未满员时确认继续一次。');
+  const saved = await tx.activity.update({
+    where: { id: row.id },
+    data: { continuedAt: ctx.now, scheduleVersion: { increment: 1 } }
+  });
+  return bookingReceipt(saved);
+}
 export const activityPublishing: Registry = {
+  'activities/cancel': { access: 'member', write: true, run: cancel },
+  'activities/continue': { access: 'member', write: true, run: continueHosting },
   'activities/create': { access: 'member', write: true, run: create },
   'activities/edit': { access: 'member', write: true, run: edit }
 };

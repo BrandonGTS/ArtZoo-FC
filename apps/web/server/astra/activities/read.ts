@@ -1,93 +1,72 @@
-import type { Activity, Tx } from '@artzoo/db/astra';
-import { id, missing, type Actor, type Context, type Registry } from '../contract';
+import { activeCount, enrolled, type Tx } from '@artzoo/db/astra';
+import { id, missing, type Context, type Registry } from '../contract';
+import { latest, ownRecord, participantFields, occupant } from './personal';
 import { calendar } from './gate';
-import { minute, windowFor } from './draft';
+import { describe } from './projection';
+import { windowFor } from './draft';
 
 export const order = [{ startsAt: 'asc' as const }, { id: 'asc' as const }];
 
-export function describe(row: Activity, actor: Actor | null, registeredCount = 0) {
-  const {
-    id,
-    title,
-    kind,
-    startsAt,
-    endsAt,
-    registrationClosesAt,
-    scheduleVersion,
-    rosterVersion,
-    capacity,
-    canceledAt,
-    continuedAt
-  } = row;
-  const offline = kind === 'offline';
-  const privateDetails = actor
-    ? {
-        creatorId: row.creatorId,
-        owned: actor.membership === 'MEMBER' && actor.id === row.creatorId,
-        ...(offline ? { location: row.address, meetingInstructions: row.meeting } : {})
-      }
-    : {};
-  return {
-    id,
-    title,
-    scheduleVersion,
-    rosterVersion,
-    registeredCount,
-    startsAt: startsAt.toISOString(),
-    durationMinutes: (endsAt.getTime() - startsAt.getTime()) / minute,
-    registrationClosesAt: registrationClosesAt.toISOString(),
-    registrationLeadMinutes: (startsAt.getTime() - registrationClosesAt.getTime()) / minute,
-    scene: offline ? 'OFFLINE' : 'GAME',
-    mode: 'SINGLE',
-    capacity,
-    canceled: !!canceledAt,
-    continued: !!continuedAt,
-    agenda: row.agenda,
-    requirements: row.requirements,
-    ...privateDetails,
-    ...(!offline ? { location: row.dutyName ?? '游戏内' } : {}),
-    ...(row.dutyType
-      ? {
-          dutyType: row.dutyType,
-          composition: row.composition,
-          ...(row.dutyId ? { dutyId: row.dutyId } : {})
-        }
-      : {}),
-    ...(row.coverUrl ? { artwork: row.coverUrl } : {})
-  };
-}
 async function list(tx: Tx, ctx: Context, upcoming: boolean) {
   const range = upcoming ? null : windowFor(ctx.query);
   const now = await calendar(tx, ctx);
-  const rows = await tx.activity.findMany({
-    where: range
-      ? { startsAt: { lt: range.end }, endsAt: { gt: range.start } }
-      : {
-          startsAt: { gt: now },
-          registrationClosesAt: { gt: now },
-          canceledAt: null
-        },
-    orderBy: order,
-    ...(upcoming && { take: 3 })
-  });
-  return { items: rows.map((row) => describe(row, ctx.actor)), now: now.getTime() };
+  // A full activity cannot crowd an open one out of the first three.
+  // Scan in bounded batches, using the same snapshot under the calendar lock.
+  const items: ReturnType<typeof describe>[] = [];
+  let after: string | undefined;
+  do {
+    const rows = await tx.activity.findMany({
+      where: range
+        ? { startsAt: { lt: range.end }, endsAt: { gt: range.start } }
+        : { startsAt: { gt: now }, registrationClosesAt: { gt: now }, canceledAt: null },
+      include: activeCount,
+      orderBy: order,
+      ...(after ? { cursor: { id: after }, skip: 1 } : {}),
+      take: 64
+    });
+    for (const row of rows) {
+      const count = row._count.registrations;
+      if (upcoming && row.capacity !== null && row.capacity <= count) continue;
+      items.push(describe(row, ctx.actor, count));
+      if (upcoming && items.length === 3) break;
+    }
+    after = rows.length === 64 ? rows.at(-1)?.id : undefined;
+  } while (after && (!upcoming || items.length < 3));
+  return { items, now: now.getTime() };
 }
 async function detail(tx: Tx, ctx: Context) {
   const key = id(ctx.query.get('id'));
   await calendar(tx, ctx);
   const row = await tx.activity.findUnique({
     where: { id: key },
-    include: { seats: { where: { active: true }, orderBy: { number: 'asc' } } }
+    include: { ...activeCount, seats: { where: { active: true }, orderBy: { number: 'asc' } } }
   });
   if (!row) missing();
-  const activity = describe(row, ctx.actor);
+  const personal = ctx.actor
+    ? await tx.registration.findFirst({
+        ...latest(ctx.actor.id),
+        where: { accountId: ctx.actor.id, activityId: key }
+      })
+    : undefined;
+  const activity = {
+    ...describe(row, ctx.actor, row._count.registrations),
+    ...(ctx.actor ? ownRecord(personal ?? undefined) : {})
+  };
   if (row.kind === 'offline') return activity;
-  const registrationSeats = row.seats.map((seat) => ({
-    ...(ctx.actor ? { id: seat.id } : {}),
-    groupKey: seat.groupKey,
-    requirement: seat.requirement,
-    occupied: false
-  }));
+  const registrations = await tx.registration.findMany({
+    where: enrolled(key),
+    select: { seatId: true, job: true, account: ctx.actor ? participantFields : false }
+  });
+  const occupied = new Map(registrations.map((r) => [r.seatId, r]));
+  const registrationSeats = row.seats.map((seat) => {
+    const entry = occupied.get(seat.id);
+    return {
+      ...(ctx.actor ? { id: seat.id, ...(entry?.account ? { member: occupant(entry) } : {}) } : {}),
+      groupKey: seat.groupKey,
+      requirement: seat.requirement,
+      occupied: Boolean(entry)
+    };
+  });
   return { ...activity, registrationSeats };
 }
 export const activityReads: Registry = {
