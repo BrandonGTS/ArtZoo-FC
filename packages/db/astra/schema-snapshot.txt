@@ -183,6 +183,34 @@ BEGIN
 END;
 $function$
 
+### enforce_qq_transition()
+CREATE OR REPLACE FUNCTION public.enforce_qq_transition()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+  IF TG_OP = 'DELETE' OR
+    (OLD."id", OLD."groupId", OLD."activityId", OLD."scheduleVersion", OLD."generation", OLD."kind", OLD."dueAt", OLD."expiresAt")
+    IS DISTINCT FROM
+    (NEW."id", NEW."groupId", NEW."activityId", NEW."scheduleVersion", NEW."generation", NEW."kind", NEW."dueAt", NEW."expiresAt")
+    OR NEW."fence" <> OLD."fence" + (CASE WHEN NEW."state" = 'CLAIMED' THEN 1 ELSE 0 END)
+    OR (OLD."state" IN ('CLAIMED','DISPATCHING','UNKNOWN') AND NEW."clientId" IS NOT NULL AND OLD."clientId" IS DISTINCT FROM NEW."clientId")
+    OR (OLD."startedAt" IS NOT NULL AND OLD."startedAt" IS DISTINCT FROM NEW."startedAt")
+    OR NOT (
+       (OLD."state" = 'PENDING' AND NEW."state" IN ('CLAIMED','VOID'))
+       OR (OLD."state" = 'CLAIMED' AND NEW."state" IN ('PENDING','VOID','DISPATCHING'))
+       OR (OLD."state" = 'DISPATCHING' AND NEW."state" IN ('UNKNOWN','SENT','FAILED'))
+       OR (OLD."state" = 'UNKNOWN' AND (
+          (OLD."ack" IS NULL AND NEW."ack" IS NOT NULL AND NEW."state" IN ('UNKNOWN','SENT','FAILED'))
+          OR (NEW."resolvedAt" IS NOT NULL AND NEW."state" IN ('SENT','CLOSED') AND NEW."ack" IS NOT DISTINCT FROM OLD."ack")
+       ))
+    ) THEN
+      RAISE EXCEPTION 'invalid QQ delivery transition' USING ERRCODE='23514';
+  END IF;
+  RETURN NEW;
+END;
+$function$
+
 ## 序列
 "AccountTransition_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AccountTransition"."seq"
 "AlbumPhoto_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AlbumPhoto"."seq"
@@ -865,6 +893,37 @@ $function$
   索引 CREATE INDEX "QqCode_groupId_generation_idx" ON public."QqCode" USING btree ("groupId", generation)
   索引 CREATE UNIQUE INDEX "QqCode_pending" ON public."QqCode" USING btree ("accountId") WHERE (("usedAt" IS NULL) AND ("canceledAt" IS NULL))
 
+### "QqDelivery"
+  列 "id" uuid NOT NULL
+  列 "groupId" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "scheduleVersion" integer NOT NULL
+  列 "generation" integer NOT NULL
+  列 "kind" character varying(16) NOT NULL
+  列 "dueAt" timestamp(3) with time zone NOT NULL
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  列 "state" character varying(12) NOT NULL DEFAULT 'PENDING'::character varying
+  列 "clientId" uuid
+  列 "fence" integer NOT NULL DEFAULT 0
+  列 "leaseUntil" timestamp(3) with time zone
+  列 "startedAt" timestamp(3) with time zone
+  列 "finishedAt" timestamp(3) with time zone
+  列 "messageHash" character(64)
+  列 "ack" character varying(8)
+  列 "resolvedAt" timestamp(3) with time zone
+  约束 "QqDelivery_pkey" PRIMARY KEY (id)
+  约束 "QqDelivery_progress" CHECK (("leaseUntil" IS NOT NULL) = (state::text = ANY (ARRAY['CLAIMED'::character varying, 'DISPATCHING'::character varying]::text[])) AND ("startedAt" IS NOT NULL) = (state::text = ANY (ARRAY['DISPATCHING'::character varying, 'UNKNOWN'::character varying, 'SENT'::character varying, 'FAILED'::character varying, 'CLOSED'::character varying]::text[])) AND ("finishedAt" IS NOT NULL) = (state::text = ANY (ARRAY['UNKNOWN'::character varying, 'SENT'::character varying, 'FAILED'::character varying, 'CLOSED'::character varying, 'VOID'::character varying]::text[])) AND ("clientId" IS NOT NULL) = (state::text <> ALL (ARRAY['PENDING'::character varying, 'VOID'::character varying]::text[])) AND ("clientId" IS NULL OR fence > 0) AND ("startedAt" IS NULL OR "startedAt" >= "dueAt" AND "startedAt" < "expiresAt") AND (state::text <> 'PENDING'::text OR fence < 3) AND (ack IS NULL OR (ack::text = ANY (ARRAY['SENT'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying]::text[]))) AND ("messageHash" IS NOT NULL) = (NOT ack::text IS DISTINCT FROM 'SENT'::text) AND ((state::text = ANY (ARRAY['PENDING'::character varying, 'CLAIMED'::character varying, 'DISPATCHING'::character varying, 'VOID'::character varying]::text[])) AND "resolvedAt" IS NULL AND ack IS NULL OR state::text = 'UNKNOWN'::text AND "resolvedAt" IS NULL AND (ack IS NULL OR ack::text = 'UNKNOWN'::text) OR (state::text = ANY (ARRAY['SENT'::character varying, 'FAILED'::character varying]::text[])) AND "resolvedAt" IS NULL AND NOT ack::text IS DISTINCT FROM state::text OR (state::text = ANY (ARRAY['SENT'::character varying, 'CLOSED'::character varying]::text[])) AND "resolvedAt" IS NOT NULL AND (ack IS NULL OR ack::text = 'UNKNOWN'::text)))
+  约束 "QqDelivery_schedule_fk" FOREIGN KEY ("groupId", "activityId", "scheduleVersion", generation) REFERENCES "QqListing"("groupId", "activityId", "scheduleVersion", generation) ON UPDATE RESTRICT ON DELETE RESTRICT
+  约束 "QqDelivery_window" CHECK ((kind::text = ANY (ARRAY['PUBLISHED'::character varying, 'CHANGED'::character varying, 'CANCELED'::character varying, 'REMIND_120'::character varying, 'REMIND_60'::character varying]::text[])) AND "expiresAt" > "dueAt" AND fence >= 0 AND fence <= 3)
+  索引 CREATE INDEX "QqDelivery_activityId_state_idx" ON public."QqDelivery" USING btree ("activityId", state)
+  索引 CREATE UNIQUE INDEX "QqDelivery_groupId_messageHash_key" ON public."QqDelivery" USING btree ("groupId", "messageHash")
+  索引 CREATE INDEX "QqDelivery_groupId_startedAt_idx" ON public."QqDelivery" USING btree ("groupId", "startedAt")
+  索引 CREATE INDEX "QqDelivery_groupId_state_dueAt_id_idx" ON public."QqDelivery" USING btree ("groupId", state, "dueAt", id)
+  索引 CREATE UNIQUE INDEX "QqDelivery_kind" ON public."QqDelivery" USING btree ("groupId", "activityId", "scheduleVersion", kind)
+  索引 CREATE INDEX "QqDelivery_state_expiresAt_idx" ON public."QqDelivery" USING btree (state, "expiresAt")
+  索引 CREATE INDEX "QqDelivery_state_leaseUntil_idx" ON public."QqDelivery" USING btree (state, "leaseUntil")
+  触发器 CREATE TRIGGER "QqDelivery_transition" BEFORE DELETE OR UPDATE ON "QqDelivery" FOR EACH ROW EXECUTE FUNCTION enforce_qq_transition()
+
 ### "QqEvent"
   列 "id" uuid NOT NULL
   列 "groupId" uuid NOT NULL
@@ -895,6 +954,21 @@ $function$
   约束 "QqGroup_state" CHECK (version > 0 AND generation > 0 AND (enabled OR NOT notify) AND length(TRIM(BOTH FROM name)) > 0)
   索引 CREATE UNIQUE INDEX "QqGroup_appHash_name_key" ON public."QqGroup" USING btree ("appHash", name)
   索引 CREATE UNIQUE INDEX "QqGroup_scope_key" ON public."QqGroup" USING btree (scope)
+
+### "QqListing"
+  列 "id" uuid NOT NULL
+  列 "groupId" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "scheduleVersion" integer NOT NULL
+  列 "generation" integer NOT NULL
+  列 "code" character(8) NOT NULL
+  约束 "QqListing_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqListing_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES "QqGroup"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqListing_pkey" PRIMARY KEY (id)
+  约束 "QqListing_scope" CHECK (code ~ '^[0-9]{8}$'::text AND "scheduleVersion" > 0 AND generation > 0)
+  索引 CREATE INDEX "QqListing_activityId_scheduleVersion_idx" ON public."QqListing" USING btree ("activityId", "scheduleVersion")
+  索引 CREATE UNIQUE INDEX "QqListing_groupId_code_key" ON public."QqListing" USING btree ("groupId", code)
+  索引 CREATE UNIQUE INDEX "QqListing_schedule" ON public."QqListing" USING btree ("groupId", "activityId", "scheduleVersion", generation)
 
 ### "QqNonce"
   列 "nonce" character(32) NOT NULL

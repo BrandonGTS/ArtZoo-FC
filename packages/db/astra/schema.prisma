@@ -562,6 +562,7 @@ model FeaturedBoard {
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
 /// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
+  qqListings           QqListing[]
   scoreEvents          ScoreEvent[]
   settledAt            DateTime?       @db.Timestamptz(3)
   album                Album?
@@ -972,6 +973,7 @@ model LotterySlot {
 
 /// QqGroup_state requires a valid revision and forbids proactive notices in a closed group.
 model QqGroup {
+  listings   QqListing[]
   id         String      @id @default(uuid()) @db.Uuid
   scope      String      @unique @db.Char(64)
   appHash    String      @db.Char(64)
@@ -1048,4 +1050,53 @@ model QqEvent {
   @@unique([groupId, eventHash])
   @@index([groupId, at])
   @@index([groupId, memberHash, at])
+}
+
+/// QqListing_scope enforces an eight-digit group-local reference for a single schedule and group generation.
+model QqListing {
+  id              String       @id @default(uuid()) @db.Uuid
+  groupId         String       @db.Uuid
+  group           QqGroup      @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  activityId      String       @db.Uuid
+  activity        Activity     @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  scheduleVersion Int
+  generation      Int
+  code            String       @db.Char(8)
+  deliveries      QqDelivery[]
+
+  @@unique([groupId, code])
+  @@unique([groupId, activityId, scheduleVersion, generation], map: "QqListing_schedule")
+  @@index([activityId, scheduleVersion])
+}
+
+/// QqDelivery_window enforces nonempty send windows and finite pre-send attempts.
+/// QqDelivery_progress constrains the lease, holder, start, completion and acknowledgement for each state.
+/// QqDelivery_transition prevents re-sending started work and changing confirmed outcomes.
+model QqDelivery {
+  id              String    @id @default(uuid()) @db.Uuid
+  groupId         String    @db.Uuid
+  activityId      String    @db.Uuid
+  scheduleVersion Int
+  generation      Int
+  listing         QqListing @relation(fields: [groupId, activityId, scheduleVersion, generation], references: [groupId, activityId, scheduleVersion, generation], onDelete: Restrict, onUpdate: Restrict, map: "QqDelivery_schedule_fk")
+  kind            String    @db.VarChar(16)
+  dueAt           DateTime  @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+  state           String    @default("PENDING") @db.VarChar(12)
+  clientId        String?   @db.Uuid
+  fence           Int       @default(0)
+  leaseUntil      DateTime? @db.Timestamptz(3)
+  startedAt       DateTime? @db.Timestamptz(3)
+  finishedAt      DateTime? @db.Timestamptz(3)
+  messageHash     String?   @db.Char(64)
+  ack             String?   @db.VarChar(8)
+  resolvedAt      DateTime? @db.Timestamptz(3)
+
+  @@unique([groupId, activityId, scheduleVersion, kind], map: "QqDelivery_kind")
+  @@unique([groupId, messageHash])
+  @@index([groupId, state, dueAt, id])
+  @@index([groupId, startedAt])
+  @@index([activityId, state])
+  @@index([state, leaseUntil])
+  @@index([state, expiresAt])
 }
