@@ -6,7 +6,10 @@ import { siteSecurityHeaders } from './security-headers';
 const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: fileURLToPath(new URL('../..', import.meta.url)),
-  outputFileTracingIncludes: { '/*': ['../../packages/media/dist/bitmap-worker.mjs'] },
+  // The bitmap worker resolves its native dependency from the media package.
+  outputFileTracingIncludes: {
+    '/*': ['../../packages/media/dist/bitmap-worker.mjs', '../../packages/media/node_modules/sharp/**/*']
+  },
   // Runtime data and private test/server configuration must never enter a build artifact.
   outputFileTracingExcludes: {
     '/*': ['../../.local/**/*', '**/.local/**/*', '**/.env', '**/.env.*', '**/secrets/**/*']
