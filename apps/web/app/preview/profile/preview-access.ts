@@ -1,4 +1,5 @@
 import { canAdminister, type AdminRole, type Membership } from '@artzoo/domain';
+import { getStandalonePage, managementPath } from '../preview-pages';
 import type { Viewer } from './preview-identity';
 
 // A displayed profile is never the authority for the current viewer.
@@ -28,3 +29,15 @@ export function previewAccess(
 }
 
 export type PreviewAccess = ReturnType<typeof previewAccess>;
+
+export function previewRestriction(
+  path: string,
+  access: PreviewAccess,
+  interruption?: 'expired' | 'disabled'
+) {
+  if (!access.signed && interruption) return interruption;
+  const wishForm = /^\/preview\/wishes\/(new|[^/]+\/(edit|activity))$/.test(path);
+  if (!access.signed && (getStandalonePage(path) || wishForm)) return 'login';
+  if (path === managementPath && !access.admin) return 'management';
+  if (wishForm && !access.canPublishWish) return 'wish';
+}

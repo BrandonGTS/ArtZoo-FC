@@ -6,6 +6,7 @@ import zhCN from 'antd/locale/zh_CN';
 import dayjs, { type Dayjs } from 'dayjs';
 import { beijingMonth, earliestMonthlyDrawAt, toBeijingPicker, type LotteryInput } from '@artzoo/domain';
 import { beijingPickerTimestamp } from '../../../components/beijing-picker';
+import { offlineDraft, useOffline } from '../use-offline';
 import { useLotteryPublication } from '../../../components/lottery/lottery-publisher';
 import LotteryPrizeUpload from '../../../components/lottery/lottery-prize-upload';
 import { PUBLICATION_UNKNOWN } from '../../../components/lottery/publication-recovery';
@@ -310,6 +311,7 @@ function Prizes({ model }: { model: Publication }) {
 }
 
 function Preview({ model }: { model: Publication }) {
+  const offline = useOffline();
   const {
     values,
     monthly,
@@ -374,6 +376,11 @@ function Preview({ model }: { model: Publication }) {
           </dd>
         </div>
       </dl>
+      {offline && (
+        <p role="status" className={styles.error}>
+          {offlineDraft}
+        </p>
+      )}
       {uncertain && (
         <p role="alert" className={styles.error}>
           {PUBLICATION_UNKNOWN}
@@ -382,7 +389,7 @@ function Preview({ model }: { model: Publication }) {
       <button
         type="button"
         onClick={publishForm}
-        disabled={publishDisabled || (!uncertain && winners > 1000)}
+        disabled={offline || publishDisabled || (!uncertain && winners > 1000)}
         className={detail.register + ' ' + activity.publish}
       >
         {busy
@@ -454,7 +461,9 @@ export default function CreateLotteryDialog({
             requiredMark={false}
             form={form}
             initialValues={startingValues}
-            onFinish={submit}
+            onFinish={(values) => {
+              if (navigator.onLine) return submit(values);
+            }}
             disabled={locked}
             scrollToFirstError={{ focus: true, block: 'center' }}
             className={activity.grid + ' ' + styles.grid}

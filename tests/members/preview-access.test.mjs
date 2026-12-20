@@ -5,7 +5,8 @@ import {
   previewActivities
 } from '../../apps/web/app/preview/activities/activities-preview-data.ts';
 import { personalActivityPage } from '../../apps/web/app/preview/my-activities/activity-list.ts';
-import { previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
+import { previewPages } from '../../apps/web/app/preview/preview-pages.ts';
+import { previewAccess, previewRestriction } from '../../apps/web/app/preview/profile/preview-access.ts';
 import {
   albumForViewer,
   createPreviewAlbums,
@@ -133,4 +134,45 @@ test('wishes stay readable, guest writes are ignored, and a friend can join the 
   assert.equal(board.list('anonymous', names)[0].count, 1);
   assert.equal(board.discussion('public', 'anonymous', names).replies[0].author, names.friend);
   assert.equal(board.discussion('public', 'friend', names).interested, true);
+});
+
+test('preview gates keep public pages readable, and private destinations require a signed-in viewer', () => {
+  for (const path of previewPages.map((page) => page.href)) {
+    assert.equal(previewRestriction(path, visitor), undefined);
+    assert.equal(previewRestriction(path, visitor, 'expired'), 'expired');
+    assert.equal(previewRestriction(path, visitor, 'disabled'), 'disabled');
+    assert.equal(previewRestriction(path, member, 'expired'), undefined);
+  }
+  for (const name of [
+    'profile',
+    'members',
+    'messages',
+    'my-activities',
+    'activity-penalties',
+    'management'
+  ]) {
+    const path = '/preview/' + name;
+    assert.equal(previewRestriction(path, visitor), 'login');
+    assert.equal(previewRestriction(path, visitor, 'disabled'), 'disabled');
+    for (const actor of [friend, member])
+      assert.equal(previewRestriction(path, actor), name === 'management' ? 'management' : undefined);
+  }
+});
+
+test('direct wish form links follow participation rights independently of management access', () => {
+  for (const role of ['NONE', 'ADMIN', 'SUPER_ADMIN']) {
+    const invited = previewAccess('owner', '其他亲友', role);
+    const signed = previewAccess('friend', '正式成员', role);
+    assert.equal(
+      previewRestriction('/preview/management', invited),
+      role === 'NONE' ? 'management' : undefined
+    );
+    for (const part of ['new', 'draft/edit', 'draft/activity']) {
+      const path = '/preview/wishes/' + part;
+      assert.equal(previewRestriction(path, visitor), 'login');
+      assert.equal(previewRestriction(path, invited), 'wish');
+      assert.equal(previewRestriction(path, signed), undefined);
+    }
+    assert.equal(previewRestriction('/preview/wishes', invited), undefined);
+  }
 });

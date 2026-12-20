@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useRef, useState } from 'react';
 import { ListPagination } from '../../../components/collection-controls';
 import AlbumPhotoViewer from '../album/album-photo-viewer';
@@ -37,7 +37,7 @@ export default function ProfilePhotos({ memberId }: { memberId: string }) {
                 show(true);
               }}
             >
-              <Image unoptimized fill src={photo.url} alt="" />
+              <PreviewImage fill src={photo.url} alt="" />
             </button>
             <small title={photo.albumName}>{photo.albumName}</small>
           </li>

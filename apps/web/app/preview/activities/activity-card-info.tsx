@@ -43,7 +43,9 @@ export default function ActivityCardInfo({
         </li>
         <li>
           <PublisherFactIcon kind="duty" />
-          <span>{activity.location}</span>
+          <span className={styles.location} title={activity.location}>
+            {activity.location}
+          </span>
         </li>
         <li>
           <PublisherFactIcon kind="duration" />

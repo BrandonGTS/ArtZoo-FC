@@ -1,8 +1,10 @@
 'use client';
 
+import { useOffline, offlineDraft } from '../use-offline';
 import dynamic from 'next/dynamic';
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { PHOTO_RULES } from '../../../server/media/photo-contract';
 import { CollectionSearch } from '../../../components/collection-controls';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -45,7 +47,7 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
         {options.map((p) => (
           <li key={p.id}>
             <button type="button" onClick={() => choose(p.id, p.label)}>
-              <Image unoptimized width={36} height={36} src={p.avatar} alt="" />
+              <PreviewImage avatarSize={36} src={p.avatar} alt="" />
               <span>
                 {p.name}
                 <small>{p.location}</small>
@@ -71,6 +73,8 @@ export default function DailyPreviewEditor({
   onPublish(submission: DailyPreviewSubmission): void;
 }) {
   const [body, setBody] = useState('');
+  const offline = useOffline();
+  const published = useRef(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState('');
   const [mentions, setMentions] = useState<string[]>([]);
@@ -89,16 +93,22 @@ export default function DailyPreviewEditor({
   }, [active]);
 
   function publish() {
-    if (!active || !ready) return;
+    if (!active || !ready || offline || published.current) return;
     const content = editorRef.current ? editorRef.current.read() : body;
     if (content === null) return;
     const hasText = Boolean(content.trim());
     if (!hasText && !attachments.length) return;
-    onPublish({
-      body: hasText ? content : '',
-      mentions,
-      files: attachments.map((attachment) => attachment.file)
-    });
+    published.current = true;
+    try {
+      onPublish({
+        body: hasText ? content : '',
+        mentions,
+        files: attachments.map((attachment) => attachment.file)
+      });
+    } catch {
+      published.current = false;
+      setError('发布失败，内容已保留。请重试。');
+    }
   }
 
   function addPictures(input: HTMLInputElement) {
@@ -157,7 +167,7 @@ export default function DailyPreviewEditor({
           minRows={isReply ? 3 : 5}
         />
         <p id={attachmentFeedbackId} className={styles.attachmentFeedback} role="status">
-          {error}
+          {offline ? offlineDraft : error}
         </p>
       </div>
 
@@ -235,7 +245,7 @@ export default function DailyPreviewEditor({
           <button className={styles.cancelButton} type="button" onClick={onCancel}>
             取消
           </button>
-          <button className={styles.publishButton} type="submit" disabled={!active || !canPublish}>
+          <button className={styles.publishButton} type="submit" disabled={!active || !canPublish || offline}>
             发布
           </button>
         </div>

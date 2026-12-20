@@ -1,3 +1,4 @@
+import { useOffline, offlineDraft } from '../use-offline';
 import { Button, Input, Switch, type InputRef } from 'antd';
 import { useRef, useState } from 'react';
 import { Choices, Dialog } from '../management/controls';
@@ -37,6 +38,8 @@ export default function AlbumEditor({
       uploadsClosed: false
     }
   );
+  const offline = useOffline();
+  const saved = useRef(false);
   const [error, fail] = useState('');
   const nameInput = useRef<InputRef>(null);
   function patch(fields: Partial<AlbumDraft>) {
@@ -44,11 +47,15 @@ export default function AlbumEditor({
     fail('');
   }
   function save() {
+    if (offline || saved.current) return;
     const result = saveAlbum(albums, access, viewer.name, draft, activities, Date.now(), album?.id);
     if (typeof result === 'string') {
       fail(result);
       nameInput.current?.focus();
-    } else done(result);
+    } else {
+      saved.current = true;
+      done(result);
+    }
   }
   const options = linkableActivities(activities, albums, access);
   const linked = activities.find((a) => a.id === draft.activityId);
@@ -59,7 +66,7 @@ export default function AlbumEditor({
       actions={
         <>
           <Button onClick={close}>取消</Button>
-          <Button type="primary" disabled={!draft.name.trim()} onClick={save}>
+          <Button type="primary" disabled={offline || !draft.name.trim()} onClick={save}>
             {album ? '保存' : '创建相册'}
           </Button>
         </>
@@ -79,6 +86,7 @@ export default function AlbumEditor({
           onChange={(e) => patch({ name: e.target.value })}
           placeholder="给相册起个名字"
         />
+        {offline && <p role="status">{offlineDraft}</p>}
         {error && <p role="alert">{error}</p>}
       </section>
       <section>

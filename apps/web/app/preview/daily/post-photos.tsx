@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useRef, useState } from 'react';
 import AlbumPhotoViewer from '../album/album-photo-viewer';
 import type { LocalPhoto } from '../preview-photos';
@@ -24,7 +24,7 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
                 show(true);
               }}
             >
-              <Image unoptimized fill src={photo.url} alt="" />
+              <PreviewImage fill src={photo.url} alt="" />
               {compact && i === 1 && photos.length > 2 && <b>+{photos.length - 2}</b>}
             </button>
           </span>

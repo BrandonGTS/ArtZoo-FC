@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { ConfigProvider } from 'antd';
 import PaperModal from '../../../components/ui/paper-modal';
 import ProfileContent from './profile-content';
@@ -52,7 +53,7 @@ export default function Profile({
         ) : (
           <>
             <div className={s.cover} ref={coverRef}>
-              <Image unoptimized priority fill src={person.cover} alt="个人封面" />
+              <PreviewImage priority fill src={person.cover} alt="个人封面" />
               {back && (
                 <button type="button" className={s.back} data-directory-back="" onClick={back}>
                   ← 返回名册
@@ -67,13 +68,7 @@ export default function Profile({
             </div>
             <section className={s.person}>
               <div className={s.avatar}>
-                <Image
-                  unoptimized
-                  src={person.avatar}
-                  alt={person.name + '的头像'}
-                  width={200}
-                  height={200}
-                />
+                <PreviewImage avatarSize={200} src={person.avatar} alt={person.name + '的头像'} />
                 {visitor && floating && (
                   <Image
                     className={s.float}
@@ -95,7 +90,7 @@ export default function Profile({
                     {person.location.join(' · ')}
                   </span>
                 </div>
-                <p>{person.bio}</p>
+                <p>{person.bio?.trim() || '还没有填写个人简介'}</p>
                 <div className={s.jobs}>
                   {JOBS.filter((job) => person.jobs.includes(job.name)).map((job) => (
                     <Image

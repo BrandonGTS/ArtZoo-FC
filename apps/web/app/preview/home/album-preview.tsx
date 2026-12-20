@@ -1,6 +1,7 @@
 'use client';
 
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
+import state from '../page-state.module.css';
 import Link from 'next/link';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import FeaturedManager from '../album/featured-manager';
@@ -22,8 +23,9 @@ function revealChoice(button: HTMLButtonElement | null) {
   if (button && strip) strip.scrollLeft = button.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2;
 }
 
-export default function AlbumPreview() {
-  const { slides } = usePreviewAlbums();
+export default function AlbumPreview({ empty }: { empty?: boolean }) {
+  const { slides: featured } = usePreviewAlbums();
+  const slides = empty ? [] : featured;
   const { access } = usePreviewAccount();
   const trigger = useRef<HTMLButtonElement>(null);
   const [editing, edit] = useState<string>();
@@ -107,6 +109,7 @@ export default function AlbumPreview() {
       )}
       {!currentAlbum ? (
         <Link className={styles.noFeatures} href="/preview/album">
+          <i className={state.mark} aria-hidden="true" />
           <span>暂无精选照片</span>
           查看公会相册 →
         </Link>
@@ -134,11 +137,10 @@ export default function AlbumPreview() {
                   )
                 }
               >
-                <Image
+                <PreviewImage
                   src={currentAlbum.artwork}
                   alt=""
                   fill
-                  unoptimized
                   loading="eager"
                   fetchPriority={activeSlide === 0 ? 'high' : undefined}
                 />
@@ -147,7 +149,7 @@ export default function AlbumPreview() {
           </div>
           <Link
             className={styles.albumCaption}
-            href={`/preview/album?album=${encodeURIComponent(currentAlbum.name)}`}
+            href={`/preview/album?albumId=${encodeURIComponent(currentAlbum.albumId)}`}
           >
             精选相册 · {currentAlbum.count} 张照片
             <h2>

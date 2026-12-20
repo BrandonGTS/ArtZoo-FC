@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { attendanceLabels, reviewOutcome, type Review } from '../activity-penalties/reviews';
 import { formatPreviewDateTime } from '../preview-format';
 import MenuIcon from '../profile/menu-icon';
@@ -50,7 +51,7 @@ export default function Appeals() {
                 <span className={s.line}>
                   {person && (
                     <span className={s.applicant}>
-                      <Image unoptimized src={person.avatar} width={23} height={23} alt="" />
+                      <PreviewImage avatarSize={23} src={person.avatar} alt="" />
                       {person.name}
                     </span>
                   )}

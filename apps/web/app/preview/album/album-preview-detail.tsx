@@ -176,7 +176,7 @@ export default function AlbumPreviewDetail({
       />
       <PaperModal
         title="上传照片"
-        open={uploadOpen}
+        open={uploadOpen && album.canUpload}
         destroyOnHidden
         className={home.previewDialog}
         footer={null}
@@ -184,16 +184,17 @@ export default function AlbumPreviewDetail({
         styles={{ container: { background: 'var(--cream)' }, header: { background: 'transparent' } }}
         onCancel={() => setUploadOpen(false)}
       >
-        <AlbumUploadDashboard
-          open={uploadOpen}
-          onCancel={() => setUploadOpen(false)}
-          onUpload={(files) => {
-            if (!album.canUpload || !files.length) return;
-            onUpload(files);
-            setUploadOpen(false);
-            notify('success', `已上传 ${files.length} 张照片`);
-          }}
-        />
+        {uploadOpen && album.canUpload && (
+          <AlbumUploadDashboard
+            onCancel={() => setUploadOpen(false)}
+            onUpload={(files) => {
+              if (!album.canUpload || !files.length) return;
+              onUpload(files);
+              setUploadOpen(false);
+              notify('success', `已上传 ${files.length} 张照片`);
+            }}
+          />
+        )}
       </PaperModal>
       {pending && album.canModerate && (
         <PreviewModerationReason

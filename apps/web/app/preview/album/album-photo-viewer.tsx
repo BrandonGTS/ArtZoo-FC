@@ -1,8 +1,8 @@
 'use client';
 
 import { Button } from 'antd';
-import Image from 'next/image';
-import { useCallback, type KeyboardEvent } from 'react';
+import PreviewImage from '../preview-image';
+import { useCallback, useState, type KeyboardEvent } from 'react';
 import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-preview';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
@@ -27,6 +27,8 @@ export default function AlbumPhotoViewer({
   afterClose: () => void;
 }) {
   const photo = album.photos[index];
+  const [failed, setFailed] = useState<string>();
+  const [attempt, retry] = useState(0);
   const last = album.photos.length - 1;
   const revealThumbnail = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
@@ -75,14 +77,38 @@ export default function AlbumPhotoViewer({
       focusable={{ focusTriggerAfterClose: false }}
       wrapProps={{ onKeyDown }}
     >
-      <div className={`album-photo-viewer ${styles.viewerPanel}`}>
+      <div
+        className={`album-photo-viewer ${styles.viewerPanel}`}
+        onErrorCapture={({ target }) => {
+          if (target instanceof HTMLImageElement && target.closest('.album-photo-canvas'))
+            setFailed(photo.id);
+        }}
+        onLoadCapture={({ target }) => {
+          if (target instanceof HTMLImageElement && target.closest('.album-photo-canvas'))
+            setFailed(undefined);
+        }}
+      >
         <div className="album-photo-topbar">
           <Button type="text" onClick={onClose} icon={<ToolIcon kind="back" />}>
             返回{origin}
           </Button>
         </div>
+        {failed === photo.id && (
+          <div className={styles.retryPhoto}>
+            <span role="status">这张照片暂时无法显示</span>
+            <Button
+              shape="round"
+              onClick={() => {
+                setFailed(undefined);
+                retry(attempt + 1);
+              }}
+            >
+              重新加载
+            </Button>
+          </div>
+        )}
         <PhotoCanvas
-          key={photo.id}
+          key={photo.id + ':' + attempt}
           photo={canvasPhoto}
           navigation={
             <div className="album-photo-navigation">
@@ -125,7 +151,7 @@ export default function AlbumPhotoViewer({
               onClick={() => onChange(position)}
             >
               {'url' in item ? (
-                <Image src={item.url} alt="" fill unoptimized />
+                <PreviewImage src={item.url} alt="" fill />
               ) : (
                 <span className={styles.sampleThumbnail} style={{ backgroundColor: item.color }} />
               )}

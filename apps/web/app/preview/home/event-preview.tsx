@@ -1,7 +1,7 @@
 'use client';
 
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import Link from 'next/link';
 import { Fragment, useCallback, useState } from 'react';
 import { previewToday } from '../activities/activities-preview-data';
@@ -40,7 +40,7 @@ export default function EventPreview({ empty }: { empty: boolean }) {
             <Fragment key={activity.id}>
               <div className={styles.eventArt} aria-hidden="true">
                 {artwork && index <= prepared && (
-                  <Image src={artwork} alt="" fill unoptimized loading="eager" />
+                  <PreviewImage hasBackdrop src={artwork} alt="" fill loading="eager" />
                 )}
               </div>
               <div className={styles.eventInfo}>

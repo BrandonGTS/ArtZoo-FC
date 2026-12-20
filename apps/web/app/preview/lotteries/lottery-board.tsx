@@ -16,6 +16,7 @@ import { lotteryTheme, usePreviewTickets } from './preview-tickets';
 import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
+import { EmptyList } from '../page-state';
 import PreviewHeader from '../preview-header';
 import { publishedSample } from './sample-tickets';
 import Ticket from './ticket';
@@ -70,10 +71,6 @@ function Catalog() {
   const [search, setSearch] = useListState('search', '');
   const [page, setPage] = useListState('page', 1);
   const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
-  useEffect(() => {
-    if (creating && !canCreate) closeCreator();
-    if (!loading && !creating && params.has('category')) replaceListParam('category', null);
-  }, [loading, creating, canCreate, params]);
   const [pinned, setPinned] = useState<string[]>([]);
   const [target, setTarget] = useState<string>();
   const ongoing = category === 'ongoing';
@@ -90,6 +87,13 @@ function Catalog() {
   const tickets = usePreviewTickets(scratching ? null : path, ongoing);
   const { data, error: listError, loading: fetching, revision, reload, examples, draw } = tickets;
   const { busy, change, notify, contextHolder, seen } = tickets;
+  useEffect(() => {
+    if (creating && !canCreate && new URL(location.href).searchParams.has('create')) {
+      notify('warning', logged ? '只有正式成员和管理员能发起抽奖。' : '请先登录后再发起抽奖。');
+      closeCreator();
+    }
+    if (!loading && !creating && params.has('category')) replaceListParam('category', null);
+  }, [loading, creating, canCreate, params, logged, notify]);
   const draws = useLotteryResource<{ id: string; title: string }[]>(
     '/api/lotteries?view=my-draws',
     false,
@@ -237,7 +241,16 @@ function Catalog() {
           </ul>
         )
       ) : (
-        <p role="status" className={styles.empty}>
+        <EmptyList
+          clear={
+            search
+              ? () => {
+                  setQuery('');
+                  filter('');
+                }
+              : undefined
+          }
+        >
           {search
             ? '没有找到匹配的抽奖。'
             : scratching
@@ -245,7 +258,7 @@ function Catalog() {
               : ongoing
                 ? '暂无进行中的抽奖。'
                 : '暂无历史抽奖。'}
-        </p>
+        </EmptyList>
       )}
       {current && !problem && (
         <div className={styles.pagination}>

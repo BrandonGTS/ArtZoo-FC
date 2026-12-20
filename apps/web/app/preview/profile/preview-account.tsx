@@ -12,6 +12,7 @@ import {
 } from 'react';
 import type { AdminRole, Membership, Identity } from '@artzoo/domain';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import type { PreviewCode } from '../account/preview-code';
@@ -21,6 +22,7 @@ import { sendAdjustment, useEnrolledMember } from '../management/preview-invitat
 import { bindingFor, type Bindings } from '../account/preview-binding';
 import { canManageContacts, type PreviewLogin } from '../contact/preview-contact';
 import { directorySamples, dailyWriters, memberDirectory } from '../members/directory';
+import { canNavigate } from '../use-offline';
 import { PreviewRoles } from './preview-comparison';
 import { previewAccess } from './preview-access';
 import { useInboxClock, usePreviewContacts } from '../contact/use-preview-contacts';
@@ -171,7 +173,7 @@ function useDemoAccount() {
     if (next.disabled && logged && id === accountId) {
       setSettingsAt(undefined);
       setLogged(false);
-      if (getStandalonePage(window.location.pathname)) router.replace('/preview/home');
+      router.replace('/preview/home?state=disabled');
     }
   });
   const registered = (phone: string) => memberIds.find((id) => members[id].hasProfile(phone));
@@ -516,7 +518,7 @@ export function NoticePhoto({ item }: { item: Pick<Notice, 'icon' | 'avatar'> })
   const { icon, avatar } = item;
   return (
     <span className={s.photo}>
-      {avatar && <Image unoptimized src={avatar} width={44} height={44} alt="" />}
+      {avatar && <PreviewImage avatarSize={44} src={avatar} alt="" />}
       {icon &&
         (avatar ? (
           <i data-kind={icon}>
@@ -617,8 +619,10 @@ function MessageList({
           >
             <NoticePhoto item={item} />
             <span>
-              <strong>{item.name}</strong> {item.text}
-              {item.summary && ' · ' + item.summary}
+              <span className={s.excerpt} title={item.summary}>
+                <strong>{item.name}</strong> {item.text}
+                {item.summary && ' · ' + item.summary}
+              </span>
               <small>{item.respond ? '回个招呼' : (item.answer ?? item.time)}</small>
             </span>
             {item.sticker && (
@@ -636,7 +640,7 @@ function MessageList({
         tabIndex={-1}
         onClick={() => {
           close();
-          router.push(inboxPath);
+          if (canNavigate(inbox.feedback.notify)) router.push(inboxPath);
         }}
       >
         <MenuIcon name="eye" />
@@ -653,6 +657,9 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
     { hasUnread } = inbox;
   const router = useRouter(),
     path = usePathname();
+  function navigate(path: string) {
+    if (canNavigate(inbox.feedback.notify)) router.push(path);
+  }
   if (!logged)
     return (
       <>
@@ -670,7 +677,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
         </button>
       </>
     );
-  const avatar = <Image unoptimized src={person.avatar} width={32} height={32} alt="" />;
+  const avatar = <PreviewImage avatarSize={32} src={person.avatar} alt="" />;
   return (
     <div className={s.account} data-pause-page-wheel={settings.open ? '' : undefined}>
       {inbox.feedback.contextHolder}
@@ -713,7 +720,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               tabIndex={-1}
               onClick={() => {
                 close();
-                router.push(visiting ? '/preview/profile' : myProfile);
+                navigate(visiting ? '/preview/profile' : myProfile);
               }}
             >
               <MenuIcon name="profile" />
@@ -726,7 +733,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               aria-current={path === myActivitiesPath ? 'page' : undefined}
               onClick={() => {
                 close();
-                router.push(myActivitiesPath);
+                navigate(myActivitiesPath);
               }}
             >
               <MenuIcon name="activities" />
@@ -739,7 +746,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               aria-current={path === penaltiesPath ? 'page' : undefined}
               onClick={() => {
                 close();
-                if (path !== penaltiesPath) router.push(penaltiesPath);
+                if (path !== penaltiesPath) navigate(penaltiesPath);
               }}
             >
               <MenuIcon name="shield" />
@@ -751,7 +758,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               tabIndex={-1}
               onClick={() => {
                 close();
-                router.push('/preview/members');
+                navigate('/preview/members');
               }}
             >
               <MenuIcon name="members" />
@@ -765,7 +772,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
                 aria-current={path === managementPath ? 'page' : undefined}
                 onClick={() => {
                   close();
-                  if (path !== managementPath) router.push(managementPath);
+                  if (path !== managementPath) navigate(managementPath);
                 }}
               >
                 <MenuIcon name="rules" />
@@ -794,7 +801,7 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
                 onClick={() => {
                   close();
                   setLogged(false);
-                  if (getStandalonePage(path)) router.replace('/preview/home');
+                  if (getStandalonePage(path) && navigator.onLine) router.replace('/preview/home');
                 }}
               >
                 <MenuIcon name="logout" />

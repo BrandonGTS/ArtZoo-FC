@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import PaperModal from '../../../components/ui/paper-modal';
 import { lotteryTheme } from '../lotteries/preview-tickets';
+import InkTitle from '../ink-title';
 import { usePreviewIdentity, type AccountEntry } from '../profile/preview-identity';
 import home from '../home/home-preview.module.css';
 import AccountForm, { type FormMode } from './account-form';
@@ -127,15 +128,7 @@ function AccountDialog({ entry, token, reason }: { entry: AccountEntry; token?: 
         <div className={s.art} aria-hidden="true" style={{ backgroundImage: 'url(' + welcome + ')' }} />
         <div className={s.panel} ref={panel} data-pause-page-wheel="">
           <div className={s.page} data-mode={screen}>
-            <div lang="en" className={s.title} aria-hidden="true">
-              {title}{' '}
-              <em>
-                {accent}
-                <svg viewBox="0 0 140 13" preserveAspectRatio="none">
-                  <path d="M1 11C30 3 83-2 122 4l16 4-15-.5 4 1C78 5 46 9 7 12l5-1.8Z" />
-                </svg>
-              </em>
-            </div>
+            <InkTitle title={title} accent={accent} />
             <h2 tabIndex={-1}>
               {label}
               {screen === 'register' && <span className={s.badge}>{membership}</span>}

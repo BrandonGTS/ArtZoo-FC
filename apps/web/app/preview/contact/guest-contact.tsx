@@ -1,5 +1,6 @@
 'use client';
 
+import { useOffline, offlineDraft } from '../use-offline';
 import { Button, Input } from 'antd';
 import { useEffect, useId, useState } from 'react';
 import MenuIcon from '../profile/menu-icon';
@@ -36,6 +37,7 @@ function fitKeyboard(form: HTMLFormElement | null) {
 }
 
 export default function GuestContact() {
+  const offline = useOffline();
   const { dialog, closeAccount } = usePreviewIdentity();
   const {
     contacts: { submit }
@@ -52,6 +54,7 @@ export default function GuestContact() {
   useEffect(() => {
     if (!open || !busy || !submit) return;
     const timer = window.setTimeout(() => {
+      if (!navigator.onLine) return change('ready');
       const error = submit({ qq: qq.trim(), message: message.trim() });
       if (error) {
         fail({ form: error });
@@ -86,7 +89,7 @@ export default function GuestContact() {
             <Button disabled={busy} onClick={closeAccount}>
               取消
             </Button>
-            <Button type="primary" htmlType="submit" form={id} disabled={busy}>
+            <Button type="primary" htmlType="submit" form={id} disabled={busy || offline}>
               {busy ? '提交中…' : errors.form ? '重新提交' : '提交留言'}
             </Button>
           </>
@@ -109,7 +112,7 @@ export default function GuestContact() {
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (busy || !submit) return;
+            if (offline || busy || !submit) return;
             const errors = validateContact({ qq, message });
             fail(errors);
             if (errors.qq || errors.message) {
@@ -177,7 +180,8 @@ export default function GuestContact() {
             <Icon name="lock" />
             仅管理员可见
           </div>
-          {errors.form && (
+          {offline && <p role="status">{offlineDraft}</p>}
+          {!offline && errors.form && (
             <div className={s.error} role="alert">
               {errors.form}
             </div>

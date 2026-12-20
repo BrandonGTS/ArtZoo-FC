@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { Slider } from 'antd';
 import { AVATAR_RULES } from '@artzoo/domain';
 import { decodeAvatar } from '../../../components/members/avatar-source';
@@ -60,7 +60,7 @@ export default function AvatarPicker({ src, busy, preparing, onChange }: Props) 
         disabled={busy}
         onClick={() => input.current?.click()}
       >
-        <Image unoptimized width={200} height={200} src={src} alt="头像预览" />
+        <PreviewImage avatarSize={200} src={src} alt="头像预览" />
         <span>
           <Icon name="camera" />
         </span>

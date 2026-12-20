@@ -2,6 +2,7 @@
 
 import { Button, Input, Select } from 'antd';
 import { useId, useRef, useState } from 'react';
+import { useOffline, offlineDraft } from '../use-offline';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import activity from '../activities/create-activity-dialog.module.css';
 import styles from './wish-board.module.css';
@@ -19,6 +20,10 @@ export default function WishComposer({
   const [category, setCategory] = useState('坐骑收集');
   const [cover, setCover] = useState('');
   const [error, setError] = useState('');
+  const offline = useOffline();
+  const [sending, setSending] = useState(false);
+  const submitting = useRef(false);
+  const [sendError, setSendError] = useState('');
   const [reading, setReading] = useState(false);
   const rev = useRef(0);
   const id = useId();
@@ -48,20 +53,28 @@ export default function WishComposer({
                 field.reportValidity();
                 return;
               }
-            if (
-              !reading &&
-              (await onPublish({
+            if (reading || offline || submitting.current) return;
+            setSendError('');
+            submitting.current = true;
+            setSending(true);
+            try {
+              const published = await onPublish({
                 title: get('title'),
                 body: get('body'),
                 time: get('time'),
                 category,
                 coverUrl: cover
-              }))
-            ) {
+              });
+              if (!published) return setSendError('心愿还没贴上，请稍后重试。');
               setDraftVersion((version) => version + 1);
               setCategory('坐骑收集');
               setCover('');
               setError('');
+            } catch {
+              setSendError('未能发布，已保留内容。请重试。');
+            } finally {
+              submitting.current = false;
+              setSending(false);
             }
           }}
           onInput={(event) => {
@@ -151,11 +164,12 @@ export default function WishComposer({
                 </Button>
               )}
             </div>
+            {(offline || sendError) && <p role="alert">{offline ? offlineDraft : sendError}</p>}
             <div className="wb-compose-actions">
               <Button shape="round" onClick={onCancel}>
                 取消
               </Button>
-              <Button shape="round" type="primary" htmlType="submit" disabled={reading}>
+              <Button shape="round" type="primary" htmlType="submit" disabled={offline || sending || reading}>
                 贴上心愿板
               </Button>
             </div>

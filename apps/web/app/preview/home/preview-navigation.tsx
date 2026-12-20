@@ -18,6 +18,9 @@ import {
   type PreviewPage,
   previewPages
 } from '../preview-pages';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { canNavigate } from '../use-offline';
+import { PreviewPageBody } from '../page-state';
 import { cardWheelDelta } from './card-carousel';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
@@ -53,6 +56,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const pathname = usePathname();
   const notice = useSearchParams().get('notice');
   const router = useRouter();
+  const { notify, contextHolder } = useFeedbackMessage();
   const page = getPreviewPage(pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
@@ -106,6 +110,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const moveTo = useCallback(
     (destination: PreviewPage) => {
       if (navigation.current) return;
+      if (!canNavigate(notify)) return closeHint();
       const screen = screenRef.current;
       if (destination === page) {
         closeHint();
@@ -120,6 +125,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       }
 
       const rollback = window.setTimeout(() => {
+        notify('warning', '未能打开「' + destination.label + '」，请重试。');
         navigation.current = null;
         closeHint();
         setPresentation((current) => ({ ...current, destination: null }));
@@ -127,7 +133,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       navigation.current = { destination, rollback };
       setPresentation((current) => ({ ...current, destination }));
     },
-    [closeHint, detail, page, router]
+    [closeHint, detail, page, router, notify]
   );
 
   const next = presentation.destination;
@@ -142,6 +148,12 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const finish = () => {
       if (navigation.current?.destination === next) {
+        if (!canNavigate(notify)) {
+          window.clearTimeout(navigation.current.rollback);
+          navigation.current = null;
+          setPresentation((current) => ({ ...current, destination: null, revealed: false }));
+          return;
+        }
         router.push(next.href, { scroll: false });
       }
     };
@@ -180,7 +192,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     return () => {
       for (const animation of animations) animation.cancel();
     };
-  }, [next, page, pageIndex, router]);
+  }, [next, page, pageIndex, router, notify]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -305,6 +317,14 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     <div
       className={styles.preview}
       ref={rootRef}
+      onClickCapture={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('a[href^="/preview/"]:not([data-home-card-link])') &&
+          !canNavigate(notify)
+        )
+          event.preventDefault();
+      }}
       data-active-page={active}
       style={
         {
@@ -313,6 +333,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       }
       data-peeking={presentation.revealed ? edge : undefined}
     >
+      {contextHolder}
       <a className={styles.skipLink} href="#astra-content">
         跳至正文
       </a>
@@ -344,7 +365,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             <span className={styles.scrollHintProgress} aria-hidden="true" />
           </div>
         </div>
-        <div
+        <section
           key={standalone ? pathname + viewer + admin : pathname}
           id="astra-content"
           ref={screenRef}
@@ -353,7 +374,6 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           data-peek={presentation.revealed ? edge : undefined}
           inert={Boolean(next)}
           aria-label={standalone?.label ?? page.label}
-          role="region"
           tabIndex={0}
           onScroll={(event) => {
             const target = wheel.current.target;
@@ -367,9 +387,11 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             if (distance > 1) closeHint();
           }}
         >
-          <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
-          {notice && <MessageDialog key={viewer + notice} />}
-        </div>
+          <PreviewPageBody>
+            <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
+          </PreviewPageBody>
+          {notice && viewer !== 'anonymous' && <MessageDialog key={accountId + notice} notice={notice} />}
+        </section>
         {next && (
           <div className={screenClassName(next)} data-incoming={next.id} ref={incomingRef} inert>
             {pagePreviews[next.id] ??

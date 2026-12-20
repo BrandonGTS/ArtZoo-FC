@@ -2,6 +2,7 @@
 
 import { Button, ConfigProvider, Select } from 'antd';
 import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import PaperModal from '../../../components/ui/paper-modal';
@@ -40,7 +41,7 @@ function Overview({ show }: { show(view: View): void }) {
     <>
       <div className={s.profile}>
         <Image unoptimized fill src={viewer.cover} alt="" className={s.cover} />
-        <Image unoptimized width={52} height={52} src={viewer.avatar} alt="" className={s.avatar} />
+        <PreviewImage avatarSize={52} src={viewer.avatar} alt="" className={s.avatar} />
         <div>
           <div className={s.name}>
             <strong title={viewer.name}>{viewer.name}</strong>

@@ -117,3 +117,19 @@ test('a series shares the first roster but sends one formation receipt and links
   assert.equal(inbox(canceled, 'guest')[0].subjectId, second.id);
   assert.equal(inbox(canceled, 'guest').length, 3);
 });
+
+test('a late confirmation never overwrites an occupied seat or erases the original booking', () => {
+  const first = seat(4);
+  const target = seat(6);
+  const joined = join(initial(game), actor, first);
+  const taken = join(joined, invited, target);
+  const move = { action: 'move', from: first, selection: target };
+  assert.notEqual(taken, joined);
+  assert.equal(book(taken, game.id, actor, move, now), taken);
+  assert.equal(taken.roster[actor.id][game.id].selection, first);
+  assert.equal(taken.roster[invited.id][game.id].selection, target);
+  const left = book(taken, game.id, invited, { action: 'withdraw', selection: target }, now + 1);
+  const moved = book(left, game.id, actor, move, now + 2);
+  assert.equal(moved.roster[actor.id][game.id].selection, target);
+  assert.equal(book(moved, game.id, actor, { action: 'withdraw', selection: first }, now + 3), moved);
+});

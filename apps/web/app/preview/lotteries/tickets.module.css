@@ -56,11 +56,6 @@
   color: var(--ink);
   font: 700 0.8rem/1.35rem var(--artzoo-body-font);
 }
-.empty {
-  text-align: center;
-  color: var(--cover);
-  margin: 5rem 0;
-}
 .history {
   list-style: none;
   margin: 0;

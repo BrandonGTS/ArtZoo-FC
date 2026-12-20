@@ -3,6 +3,8 @@
 import { ACTIVITY_JOBS, jobMeetsSeat } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
 import { type FormEvent, useId, useRef, useState } from 'react';
+import { useOffline } from '../use-offline';
+import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
 import { artzooTheme } from '../../../components/providers';
@@ -35,6 +37,7 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
 function ActivityParticipation({ activity: source }: { activity: PreviewActivity }) {
   const { logged, loginFor } = usePreviewIdentity();
   const signIn = () => loginFor('「' + activity.title + '」');
+  const offline = useOffline();
   const confirmationId = useId();
   const confirmation = useRef<HTMLDialogElement>(null);
   const feedback = useRef<HTMLParagraphElement>(null);
@@ -108,11 +111,22 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
     if (!withdrawal.allowed) withdrawalNotice = withdrawal.reason;
     else if (previewRegistrationStatus(activity) === 'closed') withdrawalNotice = '报名已截止';
   }
-  const canConfirm = withdrawing
-    ? withdrawal.allowed && pending.registration === registration
-    : draft !== null &&
-      (moving ? canMove : status === 'open' && !blocked) &&
-      isPreviewRegistrationValid(activity, draft);
+  function confirmationError() {
+    if (!pending || viewing) return;
+    if (offline) return '网络已断开，请联网后再确认。';
+    if (withdrawing) {
+      if (!withdrawal.allowed || pending.registration !== registration)
+        return '报名状态已变化，请返回活动详情确认。';
+      return;
+    }
+    if (draft?.scene === 'GAME' && (!draftSeat || draftSeat.occupied))
+      return '这个席位已被占用或移除，请返回重选。';
+    if (moving) return canMove ? undefined : '当前不能换位，请返回活动详情。';
+    if (blocked) return '当前无法报名游戏活动。';
+    if (status !== 'open') return message;
+  }
+  const conflict = confirmationError();
+  const canConfirm = !conflict && (withdrawing || (!!draft && isPreviewRegistrationValid(activity, draft)));
 
   function chooseSeat(seatNumber: number, seat: (typeof seats)[number]) {
     if (seat.occupied || ownSeat?.seatNumber === seatNumber) {
@@ -304,6 +318,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
               ))}
             </fieldset>
           )}
+          {conflict && <p role="alert">{conflict}</p>}
           <div className={styles.registrationActions}>
             <button
               className={styles.cancelRegistration}
@@ -311,7 +326,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
               onClick={() => confirmation.current?.close()}
               autoFocus
             >
-              {viewing ? '关闭' : '取消'}
+              {viewing ? '关闭' : conflict ? '返回活动' : '取消'}
             </button>
             {viewing ? null : withdrawing ? (
               <Button
@@ -336,10 +351,10 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
 }
 
 export default function PreviewActivityParticipation({ activity }: { activity: PreviewActivity }) {
-  const { viewer } = usePreviewIdentity();
+  const { access } = usePreviewAccount();
   return (
     <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
-      <ActivityParticipation key={viewer} activity={activity} />
+      <ActivityParticipation key={access.accountId} activity={activity} />
     </ConfigProvider>
   );
 }

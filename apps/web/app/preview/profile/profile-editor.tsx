@@ -1,3 +1,4 @@
+import { useOffline, offlineDraft } from '../use-offline';
 import { useId, useRef, useLayoutEffect, useState } from 'react';
 import { Input } from 'antd';
 import ServerPicker from './server-picker';
@@ -15,6 +16,7 @@ export default function ProfileEditor({ close }: { close(): void }) {
   const [busy, preparing] = useState(false);
   const [open, setOpen] = useState(true);
   const form = useRef<HTMLDivElement>(null);
+  const offline = useOffline();
   const errorId = useId();
   const [error, fail] = useState<{ field: string; message: string }>();
   useLayoutEffect(() => {
@@ -34,7 +36,7 @@ export default function ProfileEditor({ close }: { close(): void }) {
     ) : null;
   }
   function save() {
-    if (busy) return;
+    if (busy || offline) return;
     try {
       const { displayName, bio } = validateMemberProfile({
         displayName: draft.name,
@@ -63,8 +65,13 @@ export default function ProfileEditor({ close }: { close(): void }) {
       onOk={save}
       cancelText="取消"
       okText="保存"
-      okButtonProps={{ disabled: busy || !draft.name.trim() }}
+      okButtonProps={{ disabled: offline || busy || !draft.name.trim() }}
     >
+      {offline && (
+        <p className={s.error} role="status">
+          {offlineDraft}
+        </p>
+      )}
       <div ref={form} className={s.form} data-pause-page-wheel>
         <div className={s.identity}>
           <AvatarPicker

@@ -3,7 +3,7 @@
 import { closeLayer, openLayer, replaceListParam } from '../list-navigation';
 import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
-import Image from 'next/image';
+import PreviewImage from '../preview-image';
 import { useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs } from '../../../components/collection-controls';
@@ -18,6 +18,7 @@ import { usePreviewAccount } from '../profile/preview-account';
 import AlbumEditor from './album-editor';
 import { usePreviewAlbums } from './preview-albums';
 import { categories, albumActivity, albumForViewer, appendPhotos } from './album-preview-data';
+import { EmptyList, MissingState } from '../page-state';
 import AlbumPreviewDetail from './album-preview-detail';
 import styles from './album-preview.module.css';
 
@@ -56,6 +57,9 @@ export default function AlbumPreviewContent() {
       : root.current?.querySelector<HTMLButtonElement>('search button[aria-haspopup="dialog"]');
     (albumId ? back.current : (trigger ?? catalogTitle.current))?.focus({ preventScroll: true });
   }, [albumId, origin]);
+
+  if ((params.has('albumId') || params.has('album')) && !album)
+    return <MissingState target="相册" back={() => closeLayer('albumId')} />;
 
   return (
     <div ref={root} className={daily.daily}>
@@ -161,12 +165,11 @@ export default function AlbumPreviewContent() {
                       style={{ backgroundColor: cover && 'color' in cover ? cover.color : item.color }}
                     >
                       {cover && 'url' in cover ? (
-                        <Image
+                        <PreviewImage
                           src={cover.url}
                           alt=""
                           loading={index === 0 && !album ? 'eager' : 'lazy'}
                           fill
-                          unoptimized
                         />
                       ) : (
                         <span className={styles.coverPlaceholder}>
@@ -175,7 +178,7 @@ export default function AlbumPreviewContent() {
                       )}
                     </span>
                     <span className={styles.caption}>
-                      <strong>{item.name}</strong>
+                      <strong title={item.name}>{item.name}</strong>
                       <span className={styles.meta}>
                         {item.date} · {item.photos.length}张
                       </span>
@@ -186,9 +189,23 @@ export default function AlbumPreviewContent() {
             })}
           </ul>
         ) : (
-          <p role="status" className={styles.empty}>
-            没有找到相册，试试其他分类或关键词。
-          </p>
+          <EmptyList
+            clear={
+              albums.length
+                ? () => {
+                    setCategory('全部');
+                    setQuery('');
+                    setAppliedQuery('');
+                  }
+                : undefined
+            }
+          >
+            {albums.length
+              ? '没有找到相册，试试其他分类或关键词。'
+              : access.signed
+                ? '这里还没有相册。点击「创建相册」记录第一次合影吧。'
+                : '暂时没有公开的相册。'}
+          </EmptyList>
         )}
       </div>
       {album ? (

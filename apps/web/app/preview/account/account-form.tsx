@@ -1,3 +1,4 @@
+import { useOffline, offlineDraft } from '../use-offline';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from 'antd';
 import {
@@ -70,6 +71,7 @@ type Field = 'displayName' | 'gameLocation' | 'phone' | 'code' | 'password' | 'c
 type Failure = { field: string; message: string };
 
 export default function AccountForm(props: Props) {
+  const offline = useOffline();
   const { mode, phone } = props;
   const { signIn, registered, registerProfile, codes, setCodes } = usePreviewAccount();
   const invitation = mode === 'register' ? props.invitation : undefined;
@@ -78,6 +80,7 @@ export default function AccountForm(props: Props) {
     change = mode === 'change';
   const form = useRef<HTMLFormElement>(null);
   const focusCode = useRef(false);
+  const requesting = useRef(false);
   const prefix = useId();
   const [location, setLocation] = useState<string[]>([]);
   const [failure, fail] = useState<Failure>();
@@ -121,10 +124,21 @@ export default function AccountForm(props: Props) {
 
   async function send() {
     if (!number) return fail({ field: 'phone', message: mainlandPhoneMessage });
-    if (login || invitation?.pending || previewCodeState(sent, mode, Date.now()).remaining) return;
+    if (
+      offline ||
+      login ||
+      requesting.current ||
+      invitation?.pending ||
+      previewCodeState(sent, mode, Date.now()).remaining
+    )
+      return;
     if (invitation) {
+      requesting.current = true;
       invitation.setPending(true);
-      const result = await requestInvitation(invitation.token).finally(() => invitation.setPending(false));
+      const result = await requestInvitation(invitation.token).finally(() => {
+        requesting.current = false;
+        invitation.setPending(false);
+      });
       if (result.status !== '可使用') return invitation.expire(result.status);
     }
     const time = Date.now();
@@ -138,7 +152,7 @@ export default function AccountForm(props: Props) {
   // Only validate the demo locally. Never persist a password or pass it to site auth.
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (invitation?.pending) return;
+    if (offline || requesting.current || invitation?.pending) return;
     const data = new FormData(event.currentTarget);
     const value = (key: Field) => String(data.get(key) ?? '');
     try {
@@ -168,10 +182,14 @@ export default function AccountForm(props: Props) {
         const duplicate = { field: 'phone', message: '此手机号已注册，请登录' };
         if (registered(number)) return fail(duplicate);
         if (invitation) {
+          requesting.current = true;
           invitation.setPending(true);
           const result = await applicantFor(invitation.token, number, name, location)
             .then((applicant) => requestInvitation(invitation.token, applicant))
-            .finally(() => invitation.setPending(false));
+            .finally(() => {
+              requesting.current = false;
+              invitation.setPending(false);
+            });
           if (result.status === '手机号重复') return fail(duplicate);
           if (result.status === '昵称重复')
             return fail({ field: 'displayName', message: '该服务器已有同名角色' });
@@ -342,7 +360,7 @@ export default function AccountForm(props: Props) {
                 placeholder={change ? '6 位验证码' : '请输入验证码'}
               />
             </div>
-            <button type="button" disabled={remaining > 0 || invitation?.pending} onClick={send}>
+            <button type="button" disabled={offline || remaining > 0 || invitation?.pending} onClick={send}>
               {remaining > 0
                 ? remaining + ' 秒后重发'
                 : change && sent?.purpose === 'change'
@@ -365,6 +383,11 @@ export default function AccountForm(props: Props) {
               : '仅供预览，不会发送真实短信。'}
         </p>
       )}
+      {offline && (
+        <p className={s.error} role="status">
+          {offlineDraft}
+        </p>
+      )}
       {password('password', login ? '密码' : register ? '设置密码' : '新密码')}
       {!login && password('confirmPassword', register ? '确认密码' : '确认新密码')}
       {change ? (
@@ -372,13 +395,13 @@ export default function AccountForm(props: Props) {
           <p className={s.warning}>修改成功后，所有设备都会退出登录，包括当前设备。</p>
           <div className={profileDialog.classNames.footer}>
             <Button onClick={props.cancel}>取消</Button>
-            <Button type="primary" htmlType="submit" disabled={!active || !filled}>
+            <Button type="primary" htmlType="submit" disabled={offline || !active || !filled}>
               确认修改
             </Button>
           </div>
         </>
       ) : (
-        <button type="submit" className={s.primary} disabled={invitation?.pending}>
+        <button type="submit" className={s.primary} disabled={offline || invitation?.pending}>
           {login ? '登录' : register ? '完成注册' : '重置密码'}
         </button>
       )}

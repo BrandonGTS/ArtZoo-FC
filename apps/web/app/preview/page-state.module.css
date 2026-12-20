@@ -1,0 +1,120 @@
+.stage {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding-block-end: clamp(1rem, 8vh, 5rem);
+}
+.mark {
+  inline-size: clamp(6rem, 10vw, 9rem);
+  aspect-ratio: 228 / 148;
+  background: url('/artzoo/preview/profile/album.webp') center / contain no-repeat;
+  filter: contrast(1.18) brightness(1.06);
+  mix-blend-mode: multiply;
+}
+.heading {
+  margin-block: 0.25rem 0.875rem;
+}
+.heading [lang='en'] {
+  font-size: clamp(1.75rem, 9cqi, 3.25rem);
+  white-space: normal;
+}
+.paper,
+.loading {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  inline-size: min(100%, 38rem);
+  margin-inline: auto;
+  padding: clamp(1.25rem, 3vw, 2.75rem) var(--card-padding);
+  text-align: center;
+  container-type: inline-size;
+}
+.featureError {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  min-block-size: 10rem;
+}
+.paper,
+.featureError {
+  background: var(--activities-paper);
+  border-radius: var(--card-radius);
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.paper h1 {
+  margin: 0;
+  font: 700 clamp(1.125rem, 1.75vw, 1.5rem)/1.35 var(--artzoo-body-font);
+  text-wrap: balance;
+}
+.paper p {
+  margin: 0;
+  color: var(--artzoo-secondary);
+  text-wrap: pretty;
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block-start: 0.875rem;
+}
+.actions :is(a, button) {
+  display: inline-grid;
+  place-items: center;
+  min-block-size: 2.75rem;
+  padding: 0.5rem 1.375rem;
+  border: 1px solid var(--line);
+  border-radius: 100vw;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.actions :first-child {
+  color: var(--cream);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.actions button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.actions :is(a, button:enabled):hover {
+  background: var(--highlight);
+  color: var(--ink);
+}
+.actions :focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.wait {
+  inline-size: min(100%, 13rem);
+  block-size: 0.25rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--line);
+}
+.wait::before {
+  content: '';
+  display: block;
+  block-size: 100%;
+  background: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wait::before {
+    inline-size: 40%;
+    animation: waiting 1.1s ease-in-out infinite alternate;
+  }
+  @keyframes waiting {
+    to {
+      transform: translateX(150%);
+    }
+  }
+}
+.unavailable {
+  position: absolute;
+  inset: 0;
+  background: var(--cream) url('/artzoo/albums/image.svg') center / clamp(1rem, 18%, 3rem) auto no-repeat;
+}

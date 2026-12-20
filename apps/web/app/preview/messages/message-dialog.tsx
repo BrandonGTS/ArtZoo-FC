@@ -71,7 +71,7 @@ function DrawNotice({ id, close }: { id: string; close(): void }) {
   );
 }
 
-export default function MessageDialog() {
+export default function MessageDialog({ notice }: { notice: string }) {
   const { active, now } = useInbox();
   const { reviews } = usePreviewAccount();
   const { activities } = usePreviewActivityPlanning();
@@ -85,11 +85,16 @@ export default function MessageDialog() {
       requestAnimationFrame(() => (row?.isConnected ? row : bell)?.focus({ preventScroll: true }));
     };
   }, [active?.id]);
-  if (!active?.target) return null;
-  const source = active.target;
   const close = () => {
-    if (mounted.current) closeNotice(active.id);
+    if (mounted.current) closeNotice(notice);
   };
+  const unavailable = (
+    <PaperModal {...profileDialog} open title="消息暂时无法查看" footer={null} onCancel={close}>
+      消息或关联内容可能已移除，请关闭后查看其他消息。
+    </PaperModal>
+  );
+  if (!active?.target) return unavailable;
+  const source = active.target;
   if (source === 'contact') return <ContactDetail id={active.id} now={now} close={close} />;
   if (source === 'wish' && active.subjectId)
     return (
@@ -99,7 +104,7 @@ export default function MessageDialog() {
     );
   if (source === 'appeal') {
     const review = reviews.results.find((r) => r.id === active.id);
-    return review && <ReviewDialog review={review} close={close} />;
+    return review ? <ReviewDialog review={review} close={close} /> : unavailable;
   }
   if (source === 'comment' || source === 'like')
     return (
@@ -125,5 +130,5 @@ export default function MessageDialog() {
       </ConfigProvider>
     );
   const activity = activities.find((row) => row.id === (active.subjectId ?? source));
-  return activity && <ActivityDetailDialog activity={activity} openedFromNotice={close} />;
+  return activity ? <ActivityDetailDialog activity={activity} openedFromNotice={close} /> : unavailable;
 }
