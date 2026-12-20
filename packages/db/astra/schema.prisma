@@ -54,6 +54,8 @@ enum AdminRole {
 /// Account_cover_position bounds both cover coordinates to percentages.
 /// Account_origin captures creation. Account_eligibility counts every actual eligibility change.
 model Account {
+  qqCodes            QqCode[]
+  qqBindings         QqBinding[]
   gallery            LotteryGallery?
   eligibilityUpdates Int                 @default(0)
   origin             AccountOrigin?
@@ -966,4 +968,84 @@ model LotterySlot {
   reveal    LotteryReveal  @relation(fields: [ticketId], references: [ticketId], onDelete: Restrict)
 
   @@id([accountId, position])
+}
+
+/// QqGroup_state requires a valid revision and forbids proactive notices in a closed group.
+model QqGroup {
+  id         String      @id @default(uuid()) @db.Uuid
+  scope      String      @unique @db.Char(64)
+  appHash    String      @db.Char(64)
+  name       String      @db.VarChar(40)
+  enabled    Boolean     @default(false)
+  notify     Boolean     @default(false)
+  generation Int         @default(1)
+  version    Int         @default(1)
+  createdAt  DateTime    @db.Timestamptz(3)
+  bindings   QqBinding[]
+  codes      QqCode[]
+  events     QqEvent[]
+
+  @@unique([appHash, name])
+}
+
+/// QqCode_window protects an exclusive expiry and mutually exclusive terminal states.
+/// QqCode_pending permits one unused, uncancelled code per account across groups and sessions.
+model QqCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  accountId   String    @db.Uuid
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  sessionHash String    @db.Char(64)
+  groupId     String    @db.Uuid
+  group       QqGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  generation  Int
+  digest      String    @unique @db.Char(64)
+  requestId   String    @db.Uuid
+  createdAt   DateTime  @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  usedAt      DateTime? @db.Timestamptz(3)
+  canceledAt  DateTime? @db.Timestamptz(3)
+
+  @@unique([accountId, requestId])
+  @@index([accountId, createdAt])
+  @@index([groupId, generation])
+}
+
+/// QqBinding_active_member and QqBinding_active_user enforce both directions while active.
+/// QqBinding_state makes revocation explicit without recycling binding ids.
+model QqBinding {
+  id         String    @id @default(uuid()) @db.Uuid
+  accountId  String    @db.Uuid
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  groupId    String    @db.Uuid
+  group      QqGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  memberHash String    @db.Char(64)
+  boundAt    DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  version    Int       @default(1)
+
+  @@index([accountId, revokedAt])
+}
+
+model QqNonce {
+  nonce     String   @id @db.Char(32)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+/// QqEvent_append preserves the result of a consumed native event across restarts.
+model QqEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  groupId    String   @db.Uuid
+  group      QqGroup  @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  eventHash  String   @db.Char(64)
+  memberHash String   @db.Char(64)
+  signature  String   @db.Char(64)
+  at         DateTime @db.Timestamptz(3)
+  code       String   @db.VarChar(40)
+  reply      String?  @db.VarChar(250)
+
+  @@unique([groupId, eventHash])
+  @@index([groupId, at])
+  @@index([groupId, memberHash, at])
 }

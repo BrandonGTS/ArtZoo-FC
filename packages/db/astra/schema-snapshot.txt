@@ -827,6 +827,81 @@ $function$
   索引 CREATE UNIQUE INDEX "Notification_recipientId_eventKey_key" ON public."Notification" USING btree ("recipientId", "eventKey")
   索引 CREATE UNIQUE INDEX "Notification_seq_key" ON public."Notification" USING btree (seq)
 
+### "QqBinding"
+  列 "id" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "groupId" uuid NOT NULL
+  列 "memberHash" character(64) NOT NULL
+  列 "boundAt" timestamp(3) with time zone NOT NULL
+  列 "revokedAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "QqBinding_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqBinding_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES "QqGroup"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqBinding_pkey" PRIMARY KEY (id)
+  约束 "QqBinding_state" CHECK ("revokedAt" IS NULL AND version = 1 OR "revokedAt" IS NOT NULL AND version = 2)
+  索引 CREATE INDEX "QqBinding_accountId_revokedAt_idx" ON public."QqBinding" USING btree ("accountId", "revokedAt")
+  索引 CREATE UNIQUE INDEX "QqBinding_active_member" ON public."QqBinding" USING btree ("groupId", "memberHash") WHERE ("revokedAt" IS NULL)
+  索引 CREATE UNIQUE INDEX "QqBinding_active_user" ON public."QqBinding" USING btree ("groupId", "accountId") WHERE ("revokedAt" IS NULL)
+
+### "QqCode"
+  列 "id" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "sessionHash" character(64) NOT NULL
+  列 "groupId" uuid NOT NULL
+  列 "generation" integer NOT NULL
+  列 "digest" character(64) NOT NULL
+  列 "requestId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  列 "usedAt" timestamp(3) with time zone
+  列 "canceledAt" timestamp(3) with time zone
+  约束 "QqCode_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqCode_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES "QqGroup"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqCode_pkey" PRIMARY KEY (id)
+  约束 "QqCode_window" CHECK (generation > 0 AND "expiresAt" = ("createdAt" + '00:05:00'::interval) AND ("usedAt" IS NULL OR "usedAt" >= "createdAt" AND "usedAt" < "expiresAt" AND "canceledAt" IS NULL))
+  索引 CREATE INDEX "QqCode_accountId_createdAt_idx" ON public."QqCode" USING btree ("accountId", "createdAt")
+  索引 CREATE UNIQUE INDEX "QqCode_accountId_requestId_key" ON public."QqCode" USING btree ("accountId", "requestId")
+  索引 CREATE UNIQUE INDEX "QqCode_digest_key" ON public."QqCode" USING btree (digest)
+  索引 CREATE INDEX "QqCode_groupId_generation_idx" ON public."QqCode" USING btree ("groupId", generation)
+  索引 CREATE UNIQUE INDEX "QqCode_pending" ON public."QqCode" USING btree ("accountId") WHERE (("usedAt" IS NULL) AND ("canceledAt" IS NULL))
+
+### "QqEvent"
+  列 "id" uuid NOT NULL
+  列 "groupId" uuid NOT NULL
+  列 "eventHash" character(64) NOT NULL
+  列 "memberHash" character(64) NOT NULL
+  列 "signature" character(64) NOT NULL
+  列 "at" timestamp(3) with time zone NOT NULL
+  列 "code" character varying(40) NOT NULL
+  列 "reply" character varying(250)
+  约束 "QqEvent_groupId_fkey" FOREIGN KEY ("groupId") REFERENCES "QqGroup"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "QqEvent_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "QqEvent_groupId_at_idx" ON public."QqEvent" USING btree ("groupId", at)
+  索引 CREATE UNIQUE INDEX "QqEvent_groupId_eventHash_key" ON public."QqEvent" USING btree ("groupId", "eventHash")
+  索引 CREATE INDEX "QqEvent_groupId_memberHash_at_idx" ON public."QqEvent" USING btree ("groupId", "memberHash", at)
+  触发器 CREATE TRIGGER "QqEvent_append" BEFORE DELETE OR UPDATE ON "QqEvent" FOR EACH ROW EXECUTE FUNCTION astra_history_immutable()
+
+### "QqGroup"
+  列 "id" uuid NOT NULL
+  列 "scope" character(64) NOT NULL
+  列 "appHash" character(64) NOT NULL
+  列 "name" character varying(40) NOT NULL
+  列 "enabled" boolean NOT NULL DEFAULT false
+  列 "notify" boolean NOT NULL DEFAULT false
+  列 "generation" integer NOT NULL DEFAULT 1
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "createdAt" timestamp(3) with time zone NOT NULL
+  约束 "QqGroup_pkey" PRIMARY KEY (id)
+  约束 "QqGroup_state" CHECK (version > 0 AND generation > 0 AND (enabled OR NOT notify) AND length(TRIM(BOTH FROM name)) > 0)
+  索引 CREATE UNIQUE INDEX "QqGroup_appHash_name_key" ON public."QqGroup" USING btree ("appHash", name)
+  索引 CREATE UNIQUE INDEX "QqGroup_scope_key" ON public."QqGroup" USING btree (scope)
+
+### "QqNonce"
+  列 "nonce" character(32) NOT NULL
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  约束 "QqNonce_pkey" PRIMARY KEY (nonce)
+  索引 CREATE INDEX "QqNonce_expiresAt_idx" ON public."QqNonce" USING btree ("expiresAt")
+
 ### "RateSample"
   列 "id" uuid NOT NULL
   列 "bucket" character(64) NOT NULL
