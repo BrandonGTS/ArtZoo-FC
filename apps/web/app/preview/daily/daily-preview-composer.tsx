@@ -9,10 +9,12 @@ import styles from './daily-preview.module.css';
 export default function DailyPreviewComposer({
   active = true,
   onPublish,
+  imageKind,
   variant = 'share'
 }: {
   active?: boolean;
   onPublish?(submission: DailyPreviewSubmission): Promise<void>;
+  imageKind?: 'wish-reply' | 'album-reply';
   variant?: 'share' | 'reply';
 }) {
   const { logged, loginFor } = usePreviewIdentity();
@@ -145,6 +147,7 @@ export default function DailyPreviewComposer({
               key={access.accountId + ':' + draft}
               active={active && expanded}
               variant={variant}
+              imageKind={imageKind}
               onCancel={discardAndClose}
               onPublish={onPublish ? publish : undefined}
             />

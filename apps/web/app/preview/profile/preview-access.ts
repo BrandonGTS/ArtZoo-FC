@@ -1,4 +1,4 @@
-import { canAdminister, type AdminRole, type Membership } from '@artzoo/domain';
+import { isMemberId, canAdminister, type AdminRole, type Membership } from '@artzoo/domain';
 import { getStandalonePage, managementPath } from '../preview-pages';
 import type { Viewer } from './preview-identity';
 
@@ -42,6 +42,8 @@ export function previewRestriction(
   const wishForm = /^\/wishes\/(new|[^/]+\/(edit|activity))$/.test(path);
   if (!access.signed && (getStandalonePage(path) || wishForm || eventForm || drawForm)) return 'login';
   if (path === managementPath && !access.admin) return 'management';
+  const editable = /^\/wishes\/([^/]+)\/edit$/.exec(path);
+  if (access.signed && editable?.[1] && isMemberId(editable[1])) return;
   if (drawForm && !access.canCreateLottery) return 'lottery';
   if ((eventForm || wishForm) && !access.canPublishWish) return 'wish';
 }

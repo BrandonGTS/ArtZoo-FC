@@ -21,7 +21,13 @@ type Contribution = {
 export type Post = Contribution & { truncated: boolean };
 export type Reply = Contribution & { depth: number; parentId?: string; replyTo?: string };
 export type Page = { items: Post[]; total: number; page: number; totalPages: number };
-export type Thread = { items: Reply[]; total: number; earlier: number; later: number; missing: boolean };
+export type Thread<T extends { id: string } = Reply> = {
+  items: T[];
+  total: number;
+  earlier: number;
+  later: number;
+  missing: boolean;
+};
 export type Direction = 'before' | 'after' | 'locate';
 export type Position = { direction: Direction; cursor?: string };
 
@@ -107,7 +113,11 @@ export async function readReplies(postId: string, { direction, cursor }: Positio
 
 // Keep adjacent pages together. A concurrent deletion can move every offset,
 // so do not attach an old range to a non-adjacent response.
-export function mergeReplies(previous: Thread | undefined, next: Thread, direction: Direction): Thread {
+export function mergeReplies<T extends { id: string } = Reply>(
+  previous: Thread<T> | undefined,
+  next: Thread<T>,
+  direction: Direction
+): Thread<T> {
   if (!previous) return next;
   const { items, earlier, later } = previous;
   if (direction === 'locate') {

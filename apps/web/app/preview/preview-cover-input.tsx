@@ -15,10 +15,12 @@ export async function readPreviewImage(file: File) {
 }
 export function PreviewCoverInput({
   label,
+  disabled,
   errorId,
   onChange
 }: {
   label: string;
+  disabled?: boolean;
   errorId?: string;
   onChange: (event: ChangeEvent<HTMLInputElement>) => void;
 }) {
@@ -26,6 +28,7 @@ export function PreviewCoverInput({
     <label className={styles.coverUpload}>
       <input
         type="file"
+        disabled={disabled}
         accept="image/*"
         aria-label={label}
         aria-invalid={errorId ? true : undefined}

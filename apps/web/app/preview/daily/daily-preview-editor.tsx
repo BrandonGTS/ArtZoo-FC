@@ -67,9 +67,11 @@ export default function DailyPreviewEditor({
   active,
   onCancel,
   onPublish,
+  imageKind,
   variant = 'share'
 }: {
   active: boolean;
+  imageKind?: 'wish-reply' | 'album-reply';
   variant?: 'share' | 'reply';
   onCancel(): void;
   onPublish?(submission: DailyPreviewSubmission): Promise<void>;
@@ -89,7 +91,7 @@ export default function DailyPreviewEditor({
   const isReply = variant === 'reply';
   const { access, community } = usePreviewAccount();
   const ownerId = access.accountId;
-  const [prepare] = useState(() => dailyDraft(ownerId, isReply));
+  const [prepare] = useState(() => dailyDraft(ownerId, isReply, undefined, imageKind));
   const [sending, stage] = useState('');
   const busy = !!sending;
   const operation = useRef<AbortController>(null);

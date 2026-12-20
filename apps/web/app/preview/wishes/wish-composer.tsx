@@ -1,24 +1,41 @@
 'use client';
 
-import { Button, Input, Select } from 'antd';
-import { useId, useRef, useState } from 'react';
+import { Button, Input, Select, ConfigProvider } from 'antd';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import { artzooTheme } from '../../../components/astra-theme';
+import PaperModal from '../../../components/ui/paper-modal';
+import home from '../home/home-preview.module.css';
+import { usePreviewAccount } from '../profile/preview-account';
+import { apiRead, apiWrite, useAstra, errorDetail } from '../client';
+import { createImageBatch } from '../media-client';
+import { wishChanged, type Wish } from './wish-session';
 import { useOffline, offlineDraft } from '../use-offline';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import activity from '../activities/create-activity-dialog.module.css';
 import styles from './wish-board.module.css';
 
 const categories = ['坐骑收集', '高难挑战', '生产采集', '探索冒险', '成就收集', '其他心愿'];
-export type WishDraft = { title: string; category: string; time: string; body: string; coverUrl: string };
 export default function WishComposer({
   onCancel,
-  onPublish
+  onSaved,
+  initial
 }: {
   onCancel(): void;
-  onPublish?(draft: WishDraft): Promise<boolean>;
+  onSaved(wish: Wish): void | Promise<void>;
+  initial?: Wish;
 }) {
+  const {
+    access: { accountId }
+  } = usePreviewAccount();
+  const upload = useRef<ReturnType<typeof createImageBatch> | undefined>(undefined);
+  const submission = useRef<{ key: string; requestId: string; saved?: string } | undefined>(undefined);
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
+  const [posted, setPosted] = useState(false);
   const [draftVersion, setDraftVersion] = useState(0);
-  const [category, setCategory] = useState('坐骑收集');
-  const [cover, setCover] = useState('');
+  const [category, setCategory] = useState(initial?.category ?? '坐骑收集');
+  const [cover, setCover] = useState(initial?.coverUrl ?? '');
   const [error, setError] = useState('');
   const offline = useOffline();
   const [sending, setSending] = useState(false);
@@ -32,12 +49,12 @@ export default function WishComposer({
       className="wb-sheet wb-compose-paper"
       data-editor
       data-surface="vellum"
-      role="dialog"
-      aria-modal="true"
+      role={initial ? 'group' : 'dialog'}
+      aria-modal={initial ? undefined : true}
       aria-labelledby={id}
     >
       <div>
-        <h2 id={id}>添加心愿单</h2>
+        <h2 id={id}>{initial ? '编辑心愿单' : '添加心愿单'}</h2>
         <form
           data-wish-form
           autoComplete="off"
@@ -53,28 +70,65 @@ export default function WishComposer({
                 field.reportValidity();
                 return;
               }
-            if (!onPublish || reading || offline || submitting.current) return;
+            if (reading || offline || submitting.current) return;
             setSendError('');
             submitting.current = true;
             setSending(true);
+            const controller = new AbortController();
+            pending.current = controller;
+            const { signal } = controller;
             try {
-              const published = await onPublish({
-                title: get('title'),
-                body: get('body'),
-                time: get('time'),
-                category,
-                coverUrl: cover
-              });
-              if (!published) return setSendError('心愿还没贴上，请稍后重试。');
+              let ticket = submission.current;
+              if (!ticket?.saved) {
+                const coverUrl = upload.current
+                  ? (await upload.current.run(accountId, { signal }))[0]!.preview
+                  : cover;
+                signal.throwIfAborted();
+                const input = {
+                  title: get('title'),
+                  body: get('body'),
+                  time: get('time'),
+                  category,
+                  coverUrl,
+                  ...(initial && { id: initial.id, version: initial.version })
+                };
+                const key = JSON.stringify(input);
+                if (ticket?.key !== key)
+                  submission.current = ticket = { key, requestId: crypto.randomUUID() };
+                const committed = await apiWrite<{ id: string }>(
+                  initial ? 'wishes/edit' : 'wishes/publish',
+                  input,
+                  ticket.requestId
+                );
+                ticket.saved = committed.id;
+                if (signal.aborted) {
+                  window.dispatchEvent(new Event(wishChanged));
+                  return;
+                }
+                setPosted(true);
+              }
+              const fresh = await apiRead<Wish>('wishes/detail?id=' + ticket.saved, signal);
+              if (signal.aborted) return;
+              if (initial) window.dispatchEvent(new Event(wishChanged));
+              await onSaved(fresh);
+              if (signal.aborted) return;
+              submission.current = undefined;
+              upload.current = undefined;
+              setPosted(false);
               setDraftVersion((version) => version + 1);
               setCategory('坐骑收集');
               setCover('');
               setError('');
-            } catch {
-              setSendError('未能发布，已保留内容。请重试。');
+            } catch (cause) {
+              if (!signal.aborted)
+                setSendError(
+                  submission.current?.saved
+                    ? '已保存，暂时无法读取。请重新加载。'
+                    : errorDetail(cause).message
+                );
             } finally {
               submitting.current = false;
-              setSending(false);
+              if (!signal.aborted) setSending(false);
             }
           }}
           onInput={(event) => {
@@ -83,12 +137,13 @@ export default function WishComposer({
               field.setCustomValidity('');
           }}
         >
-          <div className="wb-compose-fields" key={draftVersion}>
+          <div className="wb-compose-fields" key={draftVersion} inert={sending || posted}>
             <div className="wb-compose-field wb-compose-wide">
               <label htmlFor={id + 'title'}>心愿名称</label>
               <Input
                 id={id + 'title'}
                 name="title"
+                defaultValue={initial?.title}
                 required
                 maxLength={100}
                 placeholder="例如 周末一起挖宝"
@@ -105,11 +160,25 @@ export default function WishComposer({
             </div>
             <div className="wb-compose-field">
               <label htmlFor={id + 'time'}>方便时间</label>
-              <Input id={id + 'time'} name="time" required maxLength={120} placeholder="比如周六晚饭后" />
+              <Input
+                id={id + 'time'}
+                name="time"
+                defaultValue={initial?.time}
+                required
+                maxLength={120}
+                placeholder="比如周六晚饭后"
+              />
             </div>
             <div className="wb-compose-field wb-compose-wide">
               <label htmlFor={id + 'body'}>心愿说明</label>
-              <Input.TextArea id={id + 'body'} name="body" rows={3} required maxLength={1000} />
+              <Input.TextArea
+                id={id + 'body'}
+                name="body"
+                defaultValue={initial?.body}
+                rows={3}
+                required
+                maxLength={1000}
+              />
             </div>
           </div>
           <div className="wb-compose-aside">
@@ -125,6 +194,7 @@ export default function WishComposer({
                   />
                 )}
                 <PreviewCoverInput
+                  disabled={sending || posted}
                   label={reading ? '正在读取图片' : cover ? '更换图片' : '添加图片'}
                   errorId={error ? id + 'err' : undefined}
                   onChange={async (e) => {
@@ -135,10 +205,19 @@ export default function WishComposer({
                     setReading(true);
                     setError('');
                     try {
+                      const batch = createImageBatch(accountId, [file], 'wish');
                       const url = await readPreviewImage(file);
-                      if (selection === rev.current) setCover(url);
-                    } catch {
-                      if (selection === rev.current) setError('无法读取图片，请重新选择');
+                      if (selection === rev.current) {
+                        upload.current = batch;
+                        setCover(url);
+                      }
+                    } catch (cause) {
+                      if (selection === rev.current)
+                        setError(
+                          errorDetail(cause).code === 'VALIDATION_ERROR'
+                            ? errorDetail(cause).message
+                            : '无法读取图片，请重新选择'
+                        );
                     } finally {
                       if (selection === rev.current) setReading(false);
                     }
@@ -153,8 +232,10 @@ export default function WishComposer({
               {cover && (
                 <Button
                   type="text"
+                  disabled={sending || posted}
                   onClick={() => {
                     rev.current++;
+                    upload.current = undefined;
                     setCover('');
                     setError('');
                     setReading(false);
@@ -165,23 +246,55 @@ export default function WishComposer({
               )}
             </div>
             {(offline || sendError) && <p role="alert">{offline ? offlineDraft : sendError}</p>}
-            {!offline && !onPublish && <p role="status">暂时无法发布，草稿仅保留在当前页面。</p>}
+            {sending && <p role="status">{posted ? '正在读取心愿…' : '正在保存心愿…'}</p>}
             <div className="wb-compose-actions">
-              <Button shape="round" onClick={onCancel}>
-                取消
+              <Button shape="round" disabled={sending} onClick={onCancel}>
+                {posted ? '关闭' : '取消'}
               </Button>
-              <Button
-                shape="round"
-                type="primary"
-                htmlType="submit"
-                disabled={!onPublish || offline || sending || reading}
-              >
-                贴上心愿板
+              <Button shape="round" type="primary" htmlType="submit" disabled={offline || sending || reading}>
+                {posted ? '重新加载' : initial ? '保存修改' : '贴上心愿板'}
               </Button>
             </div>
           </div>
         </form>
       </div>
     </section>
+  );
+}
+
+export function WishEdit({ id, close }: { id: string; close(): void }) {
+  const { access } = usePreviewAccount();
+  const hydrated = useHydrated();
+  const { data, error, loading, refresh } = useAstra<Wish>(
+    access.signed ? 'wishes/detail?id=' + encodeURIComponent(id) : null,
+    access.accountId
+  );
+  if (!hydrated) return <p role="status">正在加载心愿…</p>;
+  const ready = data?.mine && !error;
+  return (
+    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+      <PaperModal
+        open
+        title="编辑心愿单"
+        width="40rem"
+        onCancel={close}
+        className={home.previewDialog + ' ' + styles.root}
+        classNames={ready ? { container: styles.notice, header: home.visuallyHidden } : undefined}
+        closable={!ready}
+        footer={null}
+      >
+        {ready ? (
+          <WishComposer key={data.id} initial={data} onCancel={close} onSaved={close} />
+        ) : loading ? (
+          <p role="status">正在读取…</p>
+        ) : error ? (
+          <p role="alert">
+            {error} <Button onClick={refresh}>重试</Button>
+          </p>
+        ) : (
+          <p>只有作者能修改这张心愿单。</p>
+        )}
+      </PaperModal>
+    </ConfigProvider>
   );
 }

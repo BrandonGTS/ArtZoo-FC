@@ -1,12 +1,29 @@
-import type { Wish, WishDiscussion } from './wish-detail';
-
-// Only public records returned by the service belong on this board.
-export type WishRecord = Wish & {
-  discussion: WishDiscussion;
-  interestedIds?: string[];
+export const wishChanged = 'astra:wish-change';
+export type WishCard = {
+  id: string;
+  version: number;
+  title: string;
+  author: string;
+  authorId?: string;
+  time: string;
+  category: string;
+  count: number;
+  interested: boolean;
+  mine: boolean;
+  coverUrl?: string;
+  size: 's' | 'm' | 'l';
+  surface: string;
 };
-const records: readonly WishRecord[] = [];
-
-export function wishList(memberId?: string) {
-  return records.filter((wish) => !memberId || wish.authorId === memberId);
-}
+export type Wish = WishCard & { body: string };
+export type WishReply = {
+  id: string;
+  version: number;
+  text: string;
+  author: string;
+  authorId?: string;
+  mine: boolean;
+  createdAt: string;
+  parentId?: string;
+  replyTo?: string;
+  images: string[];
+};

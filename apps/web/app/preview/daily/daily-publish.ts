@@ -28,7 +28,12 @@ export async function publishDaily(submission: DailyPreviewSubmission, postId?: 
 
 // One instance belongs to one editor. A retry with unchanged files reuses its
 // confirmed uploads, and an unchanged submission also reuses its receipt id.
-export function dailyDraft(ownerId: string, reply: boolean, prepare = createImageBatch) {
+export function dailyDraft(
+  ownerId: string,
+  reply: boolean,
+  prepare = createImageBatch,
+  imageKind?: 'wish-reply' | 'album-reply'
+) {
   let batch: ReturnType<typeof createImageBatch> | undefined;
   let selected: readonly File[] = [];
   let attempt: { key: string; requestId: string } | undefined;
@@ -47,7 +52,9 @@ export function dailyDraft(ownerId: string, reply: boolean, prepare = createImag
       throw new Error(reply ? '回复最多 2000 字。' : '分享最多 5000 字。');
     if (mentions.length > 20) throw new Error('一次最多提醒 20 位成员。');
     if (files.length !== selected.length || files.some((file, i) => file !== selected[i])) {
-      batch = files.length ? prepare(ownerId, files, reply ? 'daily-reply' : 'daily') : undefined;
+      batch = files.length
+        ? prepare(ownerId, files, imageKind ?? (reply ? 'daily-reply' : 'daily'))
+        : undefined;
       selected = [...files];
     }
     const images = batch

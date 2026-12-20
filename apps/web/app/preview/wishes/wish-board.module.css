@@ -770,6 +770,7 @@
   background: transparent;
   box-shadow: none;
 }
+.root .notice [data-editor],
 .root .notice [data-detail] {
   max-block-size: calc(100dvh - 3rem);
 }
