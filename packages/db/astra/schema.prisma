@@ -52,27 +52,29 @@ enum AdminRole {
 
 /// Account_versions keeps password and profile versions positive.
 model Account {
-  id           String     @id @default(uuid()) @db.Uuid
-  phoneHash    String     @unique @db.Char(64)
+  id           String         @id @default(uuid()) @db.Uuid
+  phoneHash    String         @unique @db.Char(64)
   phoneCipher  String
-  phoneTail    String     @db.Char(4)
+  phoneTail    String         @db.Char(4)
   passwordHash String
-  authVersion  Int        @default(1)
-  role         AdminRole  @default(NONE)
+  authVersion  Int            @default(1)
+  role         AdminRole      @default(NONE)
   membership   Membership
-  name         String     @db.VarChar(30)
+  name         String         @db.VarChar(30)
   region       String
   world        String
-  avatar       String     @default("/artzoo/icons/user-round.svg")
-  cover        String     @default("/artzoo/preview/profile/bay.webp")
-  bio          String     @default("")
-  jobs         String[]   @default([])
-  version      Int        @default(1)
-  disabledAt   DateTime?  @db.Timestamptz(3)
-  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  avatar       String         @default("/artzoo/icons/user-round.svg")
+  cover        String         @default("/artzoo/preview/profile/bay.webp")
+  bio          String         @default("")
+  jobs         String[]       @default([])
+  version      Int            @default(1)
+  disabledAt   DateTime?      @db.Timestamptz(3)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
   sessions     Session[]
   audits       Audit[]
+  invitations  Invitation[]
+  registration InvitationUse?
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -105,4 +107,55 @@ model Audit {
 
   @@index([targetId, createdAt, id])
   @@index([actorId, createdAt])
+}
+
+model Invitation {
+  id            String          @id @default(uuid()) @db.Uuid
+  requestId     String          @unique @db.Uuid
+  authorId      String          @db.Uuid
+  author        Account         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  tokenHash     String          @unique @db.Char(64)
+  tokenCipher   String
+  membership    Membership
+  single        Boolean
+  uses          Int             @default(0)
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime        @db.Timestamptz(3)
+  usedAt        DateTime?       @db.Timestamptz(3)
+  revokedAt     DateTime?       @db.Timestamptz(3)
+  registrations InvitationUse[]
+  codes         SmsCode[]
+
+  @@index([createdAt, id])
+  @@index([authorId])
+}
+
+model InvitationUse {
+  id           String     @id @default(uuid()) @db.Uuid
+  invitationId String     @db.Uuid
+  invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  accountId    String     @unique @db.Uuid
+  account      Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([invitationId, createdAt])
+}
+
+/// The sender receives the code only after the reservation commits. A delivery failure invalidates it.
+model SmsCode {
+  id           String      @id @default(uuid()) @db.Uuid
+  phoneHash    String      @db.Char(64)
+  purpose      String      @db.VarChar(12)
+  codeHash     String
+  attempts     Int         @default(0)
+  invitationId String?     @db.Uuid
+  invitation   Invitation? @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  consumedAt   DateTime?   @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime    @db.Timestamptz(3)
+
+  @@index([phoneHash, consumedAt, createdAt])
+  @@index([invitationId])
+  @@index([createdAt])
 }

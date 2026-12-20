@@ -62,6 +62,39 @@
   索引 CREATE INDEX "Audit_actorId_createdAt_idx" ON public."Audit" USING btree ("actorId", "createdAt")
   索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
 
+### "Invitation"
+  列 "id" uuid NOT NULL
+  列 "requestId" uuid NOT NULL
+  列 "authorId" uuid NOT NULL
+  列 "tokenHash" character(64) NOT NULL
+  列 "tokenCipher" text NOT NULL
+  列 "membership" "Membership" NOT NULL
+  列 "single" boolean NOT NULL
+  列 "uses" integer NOT NULL DEFAULT 0
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  列 "usedAt" timestamp(3) with time zone
+  列 "revokedAt" timestamp(3) with time zone
+  约束 "Invitation_authorId_fkey" FOREIGN KEY ("authorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Invitation_pkey" PRIMARY KEY (id)
+  约束 "Invitation_policy" CHECK (version >= 1 AND uses >= 0 AND "expiresAt" > "createdAt" AND (NOT single OR uses <= 1) AND ("usedAt" IS NOT NULL) = (single AND uses = 1))
+  索引 CREATE INDEX "Invitation_authorId_idx" ON public."Invitation" USING btree ("authorId")
+  索引 CREATE INDEX "Invitation_createdAt_id_idx" ON public."Invitation" USING btree ("createdAt", id)
+  索引 CREATE UNIQUE INDEX "Invitation_requestId_key" ON public."Invitation" USING btree ("requestId")
+  索引 CREATE UNIQUE INDEX "Invitation_tokenHash_key" ON public."Invitation" USING btree ("tokenHash")
+
+### "InvitationUse"
+  列 "id" uuid NOT NULL
+  列 "invitationId" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "InvitationUse_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "InvitationUse_invitationId_fkey" FOREIGN KEY ("invitationId") REFERENCES "Invitation"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "InvitationUse_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "InvitationUse_accountId_key" ON public."InvitationUse" USING btree ("accountId")
+  索引 CREATE INDEX "InvitationUse_invitationId_createdAt_idx" ON public."InvitationUse" USING btree ("invitationId", "createdAt")
+
 ### "RateSample"
   列 "id" uuid NOT NULL
   列 "bucket" character(64) NOT NULL
@@ -94,6 +127,23 @@
   约束 "Session_pkey" PRIMARY KEY ("tokenHash")
   索引 CREATE INDEX "Session_accountId_revokedAt_idx" ON public."Session" USING btree ("accountId", "revokedAt")
   索引 CREATE INDEX "Session_expiresAt_idx" ON public."Session" USING btree ("expiresAt")
+
+### "SmsCode"
+  列 "id" uuid NOT NULL
+  列 "phoneHash" character(64) NOT NULL
+  列 "purpose" character varying(12) NOT NULL
+  列 "codeHash" text NOT NULL
+  列 "attempts" integer NOT NULL DEFAULT 0
+  列 "invitationId" uuid
+  列 "consumedAt" timestamp(3) with time zone
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  约束 "SmsCode_invitationId_fkey" FOREIGN KEY ("invitationId") REFERENCES "Invitation"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "SmsCode_pkey" PRIMARY KEY (id)
+  约束 "SmsCode_policy" CHECK ("expiresAt" > "createdAt" AND attempts >= 0 AND attempts <= 5 AND (purpose::text = ANY (ARRAY['register'::character varying, 'reset'::character varying, 'change'::character varying]::text[])) AND ("invitationId" IS NOT NULL) = (purpose::text = 'register'::text))
+  索引 CREATE INDEX "SmsCode_createdAt_idx" ON public."SmsCode" USING btree ("createdAt")
+  索引 CREATE INDEX "SmsCode_invitationId_idx" ON public."SmsCode" USING btree ("invitationId")
+  索引 CREATE INDEX "SmsCode_phoneHash_consumedAt_createdAt_idx" ON public."SmsCode" USING btree ("phoneHash", "consumedAt", "createdAt")
 
 ## 初始数据（迁移写入的行；随机 ID 和时间用占位符代替）
 
