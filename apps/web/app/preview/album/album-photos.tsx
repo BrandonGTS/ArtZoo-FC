@@ -22,6 +22,7 @@ import styles from './album-preview.module.css';
 
 export default function AlbumPhotos({
   album,
+  returnTo,
   page,
   totalPages,
   missing,
@@ -36,6 +37,7 @@ export default function AlbumPhotos({
   onRemovePhoto
 }: {
   album: PreviewAlbum;
+  returnTo: '相册' | '首页' | '活动';
   page: number;
   totalPages: number;
   missing: boolean;
@@ -238,6 +240,7 @@ export default function AlbumPhotos({
         </PaperModal>
       )}
       <AlbumPhotoViewer
+        origin={returnTo}
         album={album}
         index={index}
         open={selectedIndex >= 0}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolveRoute, safeDestination, routeLabel } from '../../apps/web/app/preview/routes.ts';
-import { openDetail, closeDetail } from '../../apps/web/app/preview/list-navigation.ts';
+import { openDetail, closeDetail, detailSection } from '../../apps/web/app/preview/list-navigation.ts';
 import { previewRestriction, previewAccess } from '../../apps/web/app/preview/profile/preview-access.ts';
 
 const id = '25b0179f-0700-41d7-a2ae-9d430fa1d457';
@@ -134,11 +134,23 @@ test('a detail opened here consumes exactly one entry, a direct link stays on si
       }
     }
   };
+  assert.equal(detailSection(browser), undefined);
   openDetail('/daily/' + id, browser);
+  assert.equal(detailSection(browser), '/daily');
   assert.equal(browser.history.state.astraList, 'visit');
   closeDetail('/daily', browser);
   assert.equal(browser.location.search, '?tag=source');
   entries[0].url = new URL('http://localhost/daily/' + id);
   closeDetail('/daily', browser);
   assert.equal(browser.location.pathname, '/daily');
+  for (const path of ['/', '/activities/' + id, '/album/' + id]) {
+    entries[0].url = new URL('http://localhost' + path);
+    openDetail('/album/' + id + '?photoId=' + id, browser);
+    assert.equal(detailSection(browser), '/' + path.split('/')[1]);
+    closeDetail('/album', browser);
+    assert.equal(browser.location.pathname, path);
+    assert.equal(detailSection(browser), undefined);
+  }
+  entries[0].state = { astraDetail: 'stale-document' };
+  assert.equal(detailSection(browser), undefined);
 });

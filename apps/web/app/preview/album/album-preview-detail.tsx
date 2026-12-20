@@ -18,6 +18,8 @@ import { apiWrite, errorDetail } from '../client';
 import { usePreviewAccount } from '../profile/preview-account';
 import RelatedLink from '../wishes/related-link';
 import { activityLabel, albumActivity, checkActivityUpload } from './album-activity';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import { detailSection } from '../list-navigation';
 import { useListState } from '../list-history';
 import { useAlbumRead } from './use-album-read';
 import { albumChanged, previewPhotoName, type Album, type PhotoPage } from './album-preview-data';
@@ -44,6 +46,8 @@ export default function AlbumPreviewDetail({
   onBack(): void;
   onEdit(): void;
 }) {
+  const parent = useHydrated() ? detailSection() : undefined;
+  const returnTo = parent === '/' ? '首页' : parent === '/activities' ? '活动' : '相册';
   const [requested, turn] = useListState('photos:' + record.id, 1);
   const photoId = useSearchParams().get('photoId');
   const photoQuery = new URLSearchParams({ id: record.id });
@@ -227,7 +231,7 @@ export default function AlbumPreviewDetail({
     <section aria-labelledby={titleId}>
       {contextHolder}
       <button ref={back} className={styles.back} type="button" onClick={onBack}>
-        ← 返回相册
+        ← 返回{returnTo}
       </button>
       <header className={styles.detailHeader}>
         <div className={styles.detailHeading}>
@@ -292,6 +296,7 @@ export default function AlbumPreviewDetail({
         </div>
       ) : null}
       <AlbumPhotos
+        returnTo={returnTo}
         album={album}
         grid={grid}
         selection={bulk ? { ids: selection, onToggle: togglePhoto } : undefined}

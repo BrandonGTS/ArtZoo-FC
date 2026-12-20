@@ -32,20 +32,26 @@ export function closeLayer(layer: Layer, browser: Browser = window) {
 
 // Next's native history integration keeps the existing list mounted. A fresh
 // document has no in-memory parent, even when history.state survived a reload.
-const layers = new Map<string, Element | null>();
+const layers = new Map<string, { trigger: Element | null; section: string }>();
+export function detailSection(browser: Browser = window) {
+  return layers.get(browser.history.state?.astraDetail)?.section;
+}
 export function openDetail(path: string, browser: Browser = window) {
   const url = new URL(path, browser.location.href);
   if (url.origin !== new URL(browser.location.href).origin) return;
   const key = crypto.randomUUID();
   if (layers.size >= 50) layers.delete(layers.keys().next().value!);
-  layers.set(key, typeof document === 'undefined' ? null : document.activeElement);
+  layers.set(key, {
+    trigger: typeof document === 'undefined' ? null : document.activeElement,
+    section: '/' + new URL(browser.location.href).pathname.split('/')[1]
+  });
   browser.history.pushState({ astraList: browser.history.state?.astraList, astraDetail: key }, '', url);
 }
 export function closeDetail(list: string, browser: Browser = window) {
   const { history, location } = browser;
   const key = history.state?.astraDetail;
   if (key && layers.has(key)) {
-    const trigger = layers.get(key);
+    const trigger = layers.get(key)?.trigger;
     history.back();
     if (trigger && trigger instanceof HTMLElement)
       requestAnimationFrame(() => {

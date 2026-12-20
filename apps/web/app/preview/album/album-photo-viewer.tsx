@@ -26,7 +26,7 @@ export default function AlbumPhotoViewer({
   afterClose
 }: {
   album: { name: string; photos: PreviewPhoto[] };
-  origin?: '相册' | '日常' | '个人主页';
+  origin?: '相册' | '日常' | '个人主页' | '首页' | '活动';
   index: number;
   offset?: number;
   total?: number;
