@@ -7,6 +7,7 @@ export type DailyPreviewSubmission = {
   images: string[];
   mentions: string[];
   requestId: string;
+  expectedViewer: string;
 };
 
 export async function publishDaily(submission: DailyPreviewSubmission, postId?: string, parentId?: string) {
@@ -63,6 +64,6 @@ export function dailyDraft(
     signal.throwIfAborted();
     const key = JSON.stringify({ body, mentions, images });
     if (attempt?.key !== key) attempt = { key, requestId: crypto.randomUUID() };
-    return { body, mentions, images, requestId: attempt.requestId };
+    return { body, mentions, images, requestId: attempt.requestId, expectedViewer: ownerId };
   };
 }

@@ -13,7 +13,7 @@ import {
 } from 'react';
 import type { AdminRole } from '@artzoo/domain';
 import type { DirectoryMember } from '../members/directory';
-import { apiRead, apiWrite, sessionInvalid } from '../client';
+import { apiRead, apiWrite, bindPageViewer, sessionInvalid } from '../client';
 import { safeDestination } from '../routes';
 
 export type Viewer = string;
@@ -77,6 +77,8 @@ function useIdentity() {
   });
   const user = session?.user ?? null;
   const viewer = user?.id ?? 'anonymous';
+  const ready = !!session;
+  useLayoutEffect(() => (ready ? bindPageViewer(viewer) : undefined), [ready, viewer]);
   const [opened, setOpened] = useState<OpenDialog>();
   const stale = opened && (opened.page !== page || opened.scopeKey !== scopeKey);
   if (stale) setOpened(undefined);
@@ -224,7 +226,7 @@ function useIdentity() {
     user,
     refresh,
     scopeKey,
-    ready: !!session,
+    ready,
     unavailable,
     interruption: session?.interruption,
     logged: !!user,

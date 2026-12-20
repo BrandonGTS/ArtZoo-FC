@@ -7,9 +7,21 @@ export { errorDetail };
 
 export const sessionInvalid = 'astra:session-invalid';
 
+// Bound by the current document's layout effect only. A sibling tab may have
+// replaced the cookie before this tab learns about the change.
+let page: { viewer: string } | undefined;
+export function bindPageViewer(viewer: string) {
+  const active = { viewer };
+  page = active;
+  return () => {
+    if (page === active) page = undefined;
+  };
+}
+
 async function request<T>(path: string, options: Parameters<typeof accountRequest>[1]) {
   try {
-    return await accountRequest<T>('/api/astra/' + path, options);
+    const viewer = path === 'session' ? undefined : page?.viewer;
+    return await accountRequest<T>('/api/astra/' + path, { ...options, viewer });
   } catch (error) {
     const { code } = errorDetail(error);
     if (

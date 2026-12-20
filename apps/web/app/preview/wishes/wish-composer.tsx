@@ -85,6 +85,7 @@ export default function WishComposer({
                   : cover;
                 signal.throwIfAborted();
                 const input = {
+                  expectedViewer: accountId,
                   title: get('title'),
                   body: get('body'),
                   time: get('time'),

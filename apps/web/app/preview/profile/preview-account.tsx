@@ -53,7 +53,11 @@ function useAccount() {
     await identity.refresh();
   }
   async function saveProfile(command: string, body: { version?: number }, requestId?: string) {
-    const saved = await apiWrite<{ version: number }>(command, body, requestId);
+    const saved = await apiWrite<{ version: number }>(
+      command,
+      { ...body, expectedViewer: accountId },
+      requestId
+    );
     if (!saved || saved.version !== (body.version ?? 0) + 1)
       throw new Error('无法确认保存结果，请刷新后重试。');
     await refreshPerson();

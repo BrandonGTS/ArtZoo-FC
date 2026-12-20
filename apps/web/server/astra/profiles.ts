@@ -129,7 +129,10 @@ async function detail(tx: Tx, ctx: Context) {
 
 function editable(ctx: Context, allowed: string[]) {
   const actor = signed(ctx);
-  if (Object.keys(ctx.body).some((key) => !['requestId', 'version', ...allowed].includes(key))) forbidden();
+  if (
+    Object.keys(ctx.body).some((key) => !['requestId', 'version', 'expectedViewer', ...allowed].includes(key))
+  )
+    forbidden();
   assertVersion(ctx.body.version, actor.version);
   return { id: actor.id, version: actor.version, disabledAt: null };
 }

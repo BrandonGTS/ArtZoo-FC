@@ -111,10 +111,10 @@ export function interestWriter() {
 }
 
 export async function replyToWish(id: string, submission: DailyPreviewSubmission, parentId?: string) {
-  const { body, images, mentions, requestId } = submission;
+  const { body, images, mentions, requestId, expectedViewer } = submission;
   const result = await apiWrite<{ id: string; wishId: string }>(
     'wishes/reply',
-    { id, body, images, mentions, parentId },
+    { id, body, images, mentions, parentId, expectedViewer },
     requestId
   );
   if (result?.wishId !== id || !validId(result.id)) invalid();

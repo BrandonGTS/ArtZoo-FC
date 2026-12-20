@@ -95,6 +95,19 @@ export function newContext(request: Request): Context {
   };
 }
 
+// The cookie is the only source of identity. Page and draft identifiers can
+// only narrow access, including when a cached receipt would skip the handler.
+function assertPageViewer(request: Request, ctx: Context) {
+  const actor = ctx.actor?.id ?? 'anonymous';
+  const shown = request.headers.get('x-astra-viewer');
+  if (
+    (shown !== null && shown !== actor) ||
+    ctx.query.getAll('expectedViewer').some((value) => value !== actor) ||
+    (Object.hasOwn(ctx.body, 'expectedViewer') && ctx.body.expectedViewer !== actor)
+  )
+    reject('SESSION_CHANGED', '账号已切换，请重新打开页面。', 409);
+}
+
 export async function dispatch(request: Request, path: string, registry: Registry = endpoints) {
   try {
     const spec = Object.hasOwn(registry, path) ? registry[path] : undefined;
@@ -109,10 +122,12 @@ export async function dispatch(request: Request, path: string, registry: Registr
       await transaction(async (tx) => {
         await readIdentity(tx, ctx);
         authorize(ctx, spec.access);
+        assertPageViewer(request, ctx);
         declaredBytes(request, max);
         await beginParsing(tx, ctx.source, ctx.actor?.id, booking);
       });
       ctx.body = await readBody(request, max);
+      assertPageViewer(request, ctx);
       ctx.requestId = id(ctx.body.requestId, 'requestId');
       await writeLimit(ctx.source, booking ? undefined : ctx.actor?.id);
     }
@@ -123,6 +138,7 @@ export async function dispatch(request: Request, path: string, registry: Registr
       authorize(ctx, spec.access);
       if (spec.write && prior !== ctx.actor?.id)
         reject('SESSION_CHANGED', '账号状态已变化，请刷新后再试。', 401);
+      assertPageViewer(request, ctx);
       ctx.now = new Date();
       const run = () => spec.run(tx, ctx);
       if (!spec.write || spec.receipt === false) return run();
