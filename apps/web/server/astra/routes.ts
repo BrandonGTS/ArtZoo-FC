@@ -1,3 +1,4 @@
+import { managementMembers } from './management/members';
 import { invitations } from './auth/invitations';
 import { codes } from './auth/sms';
 import { accessRecovery } from './auth/recovery';
@@ -5,6 +6,7 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...managementMembers,
   ...authentication,
   ...invitations,
   ...codes,
