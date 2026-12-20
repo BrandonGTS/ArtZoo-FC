@@ -2,42 +2,30 @@
 
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
-import { ownsActivity } from './activities-preview-data';
-import { unavailableSchedule } from './activity-session';
+import { activityChanged } from './activity-client';
 
 function usePlanning() {
-  const { access, reviews } = usePreviewAccount();
-  const host = access.canHost ? access.accountId : null;
-  const schedule = unavailableSchedule;
+  const { reviews } = usePreviewAccount();
   const gameRestricted = reviews.available && reviews.standing.restricted;
-  const { register, move, withdraw, records, saveActivities, writeError } = schedule;
-  const activities = schedule.items.map((item) => ({ ...item, owned: ownsActivity(item, host) }));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const update = () => setNow(Date.now());
-    const timer = window.setInterval(update, 60_000);
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      timer = window.setTimeout(update, 60_000 - (time % 60_000));
+    };
+    timer = window.setTimeout(update, 60_000 - (Date.now() % 60_000));
     document.addEventListener('visibilitychange', update);
+    window.addEventListener(activityChanged, update);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', update);
+      window.removeEventListener(activityChanged, update);
     };
   }, []);
-  return {
-    activities,
-    now,
-    writeError,
-    saveActivities,
-    gameRestricted,
-    template: schedule.template,
-    saveTemplate: schedule.saveTemplate,
-    registrations: {
-      register,
-      move,
-      withdraw,
-      records,
-      gameRestricted
-    }
-  };
+  return { now, gameRestricted };
 }
 
 const ActivityPlanning = createContext<ReturnType<typeof usePlanning> | null>(null);

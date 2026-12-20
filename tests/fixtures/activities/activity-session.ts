@@ -12,10 +12,14 @@ import {
   previewRegistrationStatus,
   previewWithdrawal
 } from '../../../apps/web/app/preview/activities/registration-rules';
-import {
-  registrationKey,
-  activeRegistration
-} from '../../../apps/web/app/preview/activities/activity-session';
+function registrationKey(activity: PreviewActivity) {
+  return activity.mode === 'SERIES' ? activity.period.seriesId : activity.id;
+}
+
+function activeRegistration(activity: PreviewActivity, record: RegistrationRecord | undefined) {
+  if (record) return record.withdrawn ? undefined : record.selection;
+  return activity.mode === 'SINGLE' ? activity.initialRegistration : undefined;
+}
 
 type RegistrationRecord = { selection: PreviewRegistration; withdrawn?: true; freeWithdrawal?: true };
 type RegistrationRecords = Record<string, RegistrationRecord | undefined>;
@@ -133,11 +137,7 @@ export function book(
   const current = activeRegistration(view, old);
   const { selection, action } = event;
   if (action === 'withdraw') {
-    if (
-      current !== selection ||
-      !previewWithdrawal(activity, old?.freeWithdrawal, sampleTime(activity)).allowed
-    )
-      return state;
+    if (current !== selection || !previewWithdrawal(activity, sampleTime(activity)).allowed) return state;
   } else {
     if (!isPreviewRegistrationValid(view, selection)) return state;
     if (action === 'move') {

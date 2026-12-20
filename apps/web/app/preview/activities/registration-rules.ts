@@ -1,4 +1,4 @@
-import { activityStatus, activityWithdrawalPenalty, jobMeetsSeat } from '@artzoo/domain';
+import { activityStatus, jobMeetsSeat } from '@artzoo/domain';
 import {
   previewActivitySeats,
   type PreviewActivity,
@@ -58,9 +58,8 @@ export function canMovePreviewRegistration(activity: PreviewActivity, now = Date
 
 export function previewWithdrawal(
   activity: PreviewActivity,
-  freeWithdrawal = false,
   now = Date.now()
-): { allowed: true; points: 0 | 1 } | { allowed: false; reason: string } {
+): { allowed: true } | { allowed: false; reason: string } {
   if (activity.canceled) return { allowed: false, reason: '活动已取消' };
   if (activity.mode === 'SERIES' || activity.scene === 'OFFLINE') {
     if (activity.mode === 'SERIES') {
@@ -68,12 +67,12 @@ export function previewWithdrawal(
       if (activity.period.number !== 1) return { allowed: false, reason: '仅首期开放报名' };
     }
     return activity.registrationClosesAt && now < Date.parse(activity.registrationClosesAt)
-      ? { allowed: true, points: 0 }
+      ? { allowed: true }
       : { allowed: false, reason: '报名已截止' };
   }
   const startsAt = new Date(activity.startsAt);
   if (now >= startsAt.getTime()) return { allowed: false, reason: '活动已开始' };
-  return { allowed: true, points: activityWithdrawalPenalty(startsAt, new Date(now), freeWithdrawal) };
+  return { allowed: true };
 }
 
 export function isPreviewRegistrationValid(activity: PreviewActivity, registration: PreviewRegistration) {

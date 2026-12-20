@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  activityTarget,
-  unavailableSchedule
-} from '../../apps/web/app/preview/activities/activity-session.ts';
+import { activityTarget } from '../../apps/web/app/preview/activities/activity-session.ts';
+import { registrationWriter } from '../../apps/web/app/preview/activities/activity-registration.ts';
 import {
   activityLocation,
   ownsActivity
@@ -55,14 +53,27 @@ test('registration follows actual deadlines even if an old sample time is suppli
   assert.equal(previewRegistrationStatus(event, undefined, deadline), 'closed');
 });
 
-test('the unavailable activity service cannot confirm a write or modify the roster', () => {
-  const seat = { scene: 'GAME', seatNumber: 8 };
-  assert.equal(unavailableSchedule.saveActivities([event]), false);
-  assert.equal(unavailableSchedule.register(event, seat), false);
-  assert.equal(unavailableSchedule.withdraw(event, seat), false);
-  assert.equal(unavailableSchedule.move(event, seat, { ...seat, seatNumber: 7 }), false);
-  assert.equal(unavailableSchedule.saveTemplate({}), false);
-  assert.ok(unavailableSchedule.writeError);
-  assert.deepEqual(unavailableSchedule.items, []);
-  assert.deepEqual(unavailableSchedule.records, {});
+test('an unavailable activity service cannot confirm a write or modify the roster', async () => {
+  const now = Date.now();
+  const record = {
+    ...event,
+    mode: 'SINGLE',
+    scene: 'OFFLINE',
+    scheduleVersion: 1,
+    rosterVersion: 1,
+    registrationClosesAt: new Date(now + 60_000).toISOString(),
+    startsAt: new Date(now + 120_000).toISOString(),
+    registeredCount: 0,
+    capacity: 2,
+    canceled: false
+  };
+  const before = structuredClone(record);
+  const save = registrationWriter(creator, async () => {
+    throw new Error('offline');
+  });
+  await assert.rejects(save(creator, record, 'register', { scene: 'OFFLINE' }), /offline/);
+  assert.deepEqual(record, before);
+  const noReceipt = registrationWriter(creator, async () => undefined);
+  await assert.rejects(noReceipt(creator, record, 'register', { scene: 'OFFLINE' }), /确认操作结果/);
+  assert.deepEqual(record, before);
 });

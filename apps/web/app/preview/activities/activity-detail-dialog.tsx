@@ -14,6 +14,7 @@ import { openDetail } from '../list-navigation';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { activityLocation, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
+import { ActivityRoster } from './activity-roster';
 import PreviewActivityAttendance from './preview-activity-attendance';
 import { previewManagementAvailability } from './activity-session';
 import PreviewActivityManagement, { type PreviewManagementConfirmation } from './preview-activity-management';
@@ -65,7 +66,9 @@ export default function ActivityDetailDialog({
   onEdit
 }: DetailProps & { triggerClassName?: string; openedFromNotice?(): void }) {
   if (openedFromNotice)
-    return <ActivityDialog activity={activity} onEdit={onEdit} onClose={openedFromNotice} />;
+    return (
+      <ActivityDialog key={activity.id} activity={activity} onEdit={onEdit} onClose={openedFromNotice} />
+    );
   const period = activity.mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
   return (
     <button
@@ -90,7 +93,6 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
   const headerRef = useRef<HTMLElement>(null);
   const scrollPaneRef = useRef<HTMLDivElement>(null);
   const scrollbarRef = useRef<HTMLDivElement>(null);
-  const managementRef = useRef<HTMLDialogElement>(null);
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
   useLayoutEffect(() => {
@@ -131,7 +133,9 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
     : undefined;
   const { registeredCount } = usePreviewActivityRegistration(activity);
   const available = previewManagementAvailability(activity, registeredCount, now);
-  const manageHere = Boolean(access.canHost && onEdit && activity.owned && !activity.canceled);
+  const manageHere = Boolean(
+    access.canHost && activity.creatorId === access.accountId && activity.owned && !activity.canceled
+  );
   const managementItems = manageHere
     ? [
         ...(activity.mode === 'SERIES' && !activity.confirmed
@@ -139,11 +143,7 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
             ? [{ key: 'confirm', label: '确认成团', disabled: !available.confirm }]
             : []
           : [
-              {
-                key: 'edit',
-                label: '编辑活动',
-                disabled: !available.edit
-              },
+              ...(onEdit ? [{ key: 'edit', label: '编辑活动', disabled: !available.edit }] : []),
               ...(available.continue ? [{ key: 'continue', label: '继续举行' }] : []),
               {
                 key: 'cancel',
@@ -165,7 +165,6 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
       onEdit?.(activity);
     } else if ((key === 'cancel' || key === 'confirm' || key === 'continue') && available[key]) {
       setManagement(key);
-      managementRef.current?.showModal();
     }
   }
 
@@ -356,6 +355,9 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
               </div>
               <div className={styles.participationColumn}>
                 <PreviewActivityParticipation activity={activity} />
+                {access.signed && activity.scene === 'OFFLINE' && !activity.canceled && (
+                  <ActivityRoster key={activity.id} id={activity.id} />
+                )}
                 {access.signed && activity.scene === 'GAME' && activity.mode === 'SINGLE' && (
                   <PreviewActivityAttendance activity={activity} />
                 )}
@@ -378,17 +380,18 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
         >
           <div />
         </div>
-        {manageHere && (
+        {manageHere && management && (
           <PreviewActivityManagement
             activity={activity}
             action={management}
-            dialogRef={managementRef}
             onClose={() => {
               setManagement(null);
               requestAnimationFrame(() => {
                 if (dialogRef.current?.open) {
                   dialogRef.current
-                    .querySelector<HTMLButtonElement>('.operation-menu-trigger')
+                    .querySelector<HTMLButtonElement>(
+                      '.operation-menu-trigger,button[aria-label="关闭活动详情"]'
+                    )
                     ?.focus({ preventScroll: true });
                 }
               });

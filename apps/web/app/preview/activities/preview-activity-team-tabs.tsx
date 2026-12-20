@@ -12,7 +12,7 @@ const seatsPerTeam = 8;
 
 function seatTeam(seats: readonly PreviewActivitySeat[], index: number): DutyGroupKey | undefined {
   if (seats.length !== teams.length * seatsPerTeam) return undefined;
-  return seats[index]?.groupKey ?? teams[Math.floor(index / seatsPerTeam)];
+  return seats[index]?.groupKey ?? undefined;
 }
 
 export function previewSeatLabel(seats: readonly PreviewActivitySeat[], seatNumber: number) {
@@ -39,7 +39,8 @@ export default function PreviewActivityTeamTabs({
   children(seats: readonly NumberedSeat[]): ReactNode;
 }) {
   const numberedSeats = seats.map((seat, index) => ({ seat, seatNumber: index + 1 }));
-  if (seats.length !== teams.length * seatsPerTeam) return children(numberedSeats);
+  if (seats.length !== teams.length * seatsPerTeam || seats.some((seat) => !seat.groupKey))
+    return children(numberedSeats);
 
   return (
     <ConfigProvider theme={artzooTheme}>

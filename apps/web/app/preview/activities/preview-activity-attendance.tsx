@@ -1,10 +1,9 @@
 'use client';
 
-import { type FormEvent, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewSingleGameActivity } from './activities-preview-data';
 import { usePreviewAccount } from '../profile/preview-account';
-import { validExplanation } from '../activity-penalties/penalties';
 import styles from './activity-detail-dialog.module.css';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import {
@@ -19,7 +18,7 @@ const resultLabels = { PRESENT: '已签到', ABSENT: '未到场' };
 type PendingAttendance = { action: 'check-in' | 'correction'; seatNumber: number };
 
 export default function PreviewActivityAttendance({ activity }: { activity: PreviewSingleGameActivity }) {
-  const { saveActivities, now, writeError } = usePreviewActivityPlanning();
+  const { now } = usePreviewActivityPlanning();
   const { reviews } = usePreviewAccount();
   const { registeredCount, registration, roster } = usePreviewActivityRegistration(activity);
   const status = previewActivityStatus(activity, registeredCount, now);
@@ -53,46 +52,6 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
     setPending({ action, seatNumber });
     setReason('');
     dialog.current.showModal();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (writeError || !selected || !pending) return;
-    if (pending.action === 'check-in') {
-      if (!inProgress || !activity.owned || selected.record?.status === 'PRESENT') return;
-      const attendance = { ...activity.attendance, [selected.seatNumber]: { status: 'PRESENT' as const } };
-      if (!saveActivities([{ ...activity, attendance }])) return;
-    } else {
-      if (
-        !ended ||
-        registration?.scene !== 'GAME' ||
-        !selected.mine ||
-        !selected.record ||
-        selected.record.correction ||
-        !validExplanation(reason)
-      )
-        return;
-      if (
-        !reviews.correct(
-          {
-            ...activity,
-            registeredCount: roster.registeredCount,
-            registrationSeats: seats,
-            initialRegistration: registration
-          },
-          selected.seatNumber,
-          selected.record.status,
-          reason
-        )
-      )
-        return;
-    }
-    dialog.current?.close();
-    requestAnimationFrame(() =>
-      section.current
-        ?.querySelector<HTMLElement>(`[data-attendance-result="${selected.seatNumber}"]`)
-        ?.focus({ preventScroll: true })
-    );
   }
 
   return (
@@ -156,7 +115,7 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
           if (!event.currentTarget.open) setPending(undefined);
         }}
       >
-        <form className={styles.registrationForm} onSubmit={submit}>
+        <form className={styles.registrationForm} onSubmit={(event) => event.preventDefault()}>
           <h2 id={titleId}>{correcting ? '申请更正到场结果' : '确认签到'}</h2>
           {correcting ? (
             <>
@@ -178,7 +137,7 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
           ) : (
             <p>{selected && `${selected.name} · ${previewSeatLabel(seats, selected.seatNumber)}`}</p>
           )}
-          {writeError && <p role="alert">{writeError}</p>}
+          <p role="status">到场登记服务暂时不可用，请稍后再试。</p>
           <div className={styles.registrationActions}>
             <button
               className={styles.cancelRegistration}
@@ -188,11 +147,7 @@ export default function PreviewActivityAttendance({ activity }: { activity: Prev
             >
               返回
             </button>
-            <button
-              className={styles.register}
-              type="submit"
-              disabled={!!writeError || !selected || (correcting && !validExplanation(reason))}
-            >
+            <button className={styles.register} type="submit" disabled>
               {correcting ? '提交申请' : '确认签到'}
             </button>
           </div>
