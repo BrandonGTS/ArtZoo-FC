@@ -28,7 +28,7 @@ export function validateOrigin(request: Request, media = false) {
   }
 }
 
-export async function readBody(request: Request, max = 96 * 1024): Promise<Input> {
+export async function readBytes(request: Request, max: number) {
   const tooLarge = () => reject('PAYLOAD_TOO_LARGE', '请求内容过大。', 413);
   if (Number(request.headers.get('content-length')) > max) tooLarge();
   const reader = request.body?.getReader();
@@ -49,9 +49,17 @@ export async function readBody(request: Request, max = 96 * 1024): Promise<Input
   } finally {
     reader.releaseLock();
   }
+  return Buffer.concat(chunks);
+}
+
+export async function readBody(request: Request, max = 96 * 1024): Promise<Input> {
+  return jsonObject(await readBytes(request, max));
+}
+
+export function jsonObject(bytes: Uint8Array): Input {
   try {
     const value: unknown = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
     );
     if (value && typeof value === 'object' && !Array.isArray(value)) return value as Input;
   } catch {
