@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import { WishPapers } from '../wishes/wish-board';
@@ -23,8 +24,10 @@ export default function ProfileContent({
   memberId: string;
   embedded: boolean;
 }) {
+  const params = useSearchParams();
   const [tab, select] = useState(() => {
     if (embedded) return '日常';
+    if (params.get('tab') === 'photos') return '照片';
     // A return from My Activities applies only to the signed-in member's own page.
     if (
       !visitor &&
@@ -88,8 +91,7 @@ function WishCard() {
 }
 
 function Activities() {
-  const [openId, setOpenId] = useState<string>();
-  const items = usePersonalActivities(openId);
+  const items = usePersonalActivities();
   const more = useRef<HTMLAnchorElement>(null);
   useLayoutEffect(() => {
     const top = window.history.state?.astraProfileScroll;
@@ -113,7 +115,7 @@ function Activities() {
   return (
     <>
       {items.slice(0, 3).map((item) => (
-        <PersonalActivityRow key={item.activity.id} item={item} setOpenId={setOpenId} />
+        <PersonalActivityRow key={item.activity.id} item={item} />
       ))}
       {items.length > 3 && (
         <Link ref={more} className={s.more} href={myActivitiesPath} onNavigate={rememberPosition}>

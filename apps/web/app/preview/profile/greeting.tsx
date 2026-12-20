@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { beijingDateKey, BEIJING_OFFSET_MS } from '@artzoo/domain';
+import { errorDetail } from '../client';
 import { stickers } from '../../../components/stickers/sticker-codec';
 import s from './greeting.module.css';
 
@@ -31,28 +31,17 @@ export type Exchange = {
   replyRead?: boolean;
 };
 
-export function useGreetingExchange() {
-  const [exchanges, update] = useState<Record<string, Exchange>>({});
-  const active = Object.keys(exchanges).length > 0;
-  useEffect(() => {
-    if (!active) return;
-    const day = 86400000;
-    const timer = window.setTimeout(() => update({}), day - ((Date.now() + BEIJING_OFFSET_MS) % day));
-    return () => window.clearTimeout(timer);
-  }, [active]);
-  return {
-    conversation(sender: string, recipient: string) {
-      const key = sender + '/' + recipient;
-      return {
-        exchange: exchanges[key],
-        setExchange(value: Exchange) {
-          const sentAt = value.sentAt ?? Date.now();
-          const day = value.day ?? beijingDateKey(sentAt);
-          update((all) => ({ ...all, [key]: { ...value, day, sentAt } }));
-        }
-      };
-    }
-  };
+export type GreetingConversation = {
+  exchange?: Exchange;
+  setExchange?(value: Exchange): Promise<void>;
+};
+
+type ConversationFor = (sender: string, recipient: string) => GreetingConversation;
+const unavailable: ConversationFor = () => ({});
+
+// Without a service the picker can show stickers, but cannot mark one as sent.
+export function useGreetingExchange(conversation: ConversationFor = unavailable) {
+  return { conversation };
 }
 
 export function GreetingPicker({
@@ -66,13 +55,28 @@ export function GreetingPicker({
   reply?: boolean;
   dialog?: boolean;
   close(): void;
-  send(item: Greeting): void;
+  send?(item: Greeting): void | Promise<void>;
 }) {
   const first = useRef<HTMLButtonElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState('');
   useEffect(() => {
-    if (reply) first.current?.focus({ preventScroll: true });
-  }, [reply]);
+    if (reply) (send ? first : dismiss).current?.focus({ preventScroll: true });
+  }, [reply, send]);
+
+  async function choose(item: Greeting) {
+    if (!send || busy) return;
+    setBusy(true);
+    fail('');
+    try {
+      await send(item);
+    } catch (reason) {
+      fail(errorDetail(reason).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className={s.picker} data-pause-page-wheel="">
       <div className={s.title}>
@@ -86,6 +90,7 @@ export function GreetingPicker({
           role={dialog ? undefined : 'menuitem'}
           tabIndex={dialog ? undefined : -1}
           ref={dismiss}
+          data-menu-initial={!send ? '' : undefined}
           aria-label={reply ? '返回消息' : '关闭打招呼'}
           onClick={close}
         >
@@ -122,15 +127,17 @@ export function GreetingPicker({
             role={dialog ? undefined : 'menuitem'}
             tabIndex={dialog ? undefined : -1}
             ref={index === 0 ? first : undefined}
-            data-menu-initial={index === 0 ? '' : undefined}
-            onClick={() => send(item)}
+            disabled={!send || busy}
+            data-menu-initial={send && index === 0 ? '' : undefined}
+            onClick={() => void choose(item)}
           >
             <Image unoptimized src={item.url} alt="" width={80} height={96} />
             {item.label}
           </button>
         ))}
       </div>
-      <div className={s.privacy}>
+      {error && <p role="alert">{error}</p>}
+      <div className={s.privacy} role="status">
         <svg
           aria-hidden="true"
           width="16"
@@ -143,7 +150,7 @@ export function GreetingPicker({
           <rect x="4" y="10" width="16" height="12" rx="2" />
           <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v4" />
         </svg>
-        仅你们可见{!reply && ' · 每天一次'}
+        {!send ? '打招呼暂未开放' : busy ? '正在发送…' : reply ? '仅你们可见' : '仅你们可见 · 每天一次'}
       </div>
     </div>
   );

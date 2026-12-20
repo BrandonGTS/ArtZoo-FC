@@ -11,6 +11,7 @@ import { JOBS } from '../../../components/members/job-catalog';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import PreviewHeader from '../preview-header';
+import { ErrorState, LoadingState, MissingState } from '../page-state';
 import { Icon, usePreviewAccount } from './preview-account';
 import AccountDropdown from './account-dropdown';
 import { GreetingPicker, type Greeting } from './greeting';
@@ -22,34 +23,52 @@ import s from './profile.module.css';
 
 export default function Profile({
   memberId,
-  empty,
   back,
   embedded = false
 }: {
   memberId?: string;
-  empty?: string;
   back?(): void;
   embedded?: boolean;
 }) {
-  const { logged, viewerId, directory, community, conversation } = usePreviewAccount();
+  const {
+    logged,
+    viewerId,
+    person: self,
+    directory,
+    directoryState,
+    community,
+    conversation
+  } = usePreviewAccount();
   const id = memberId ?? viewerId;
-  const person = directory.find((entry) => entry.id === id);
   const visitor = viewerId !== id;
+  const person = visitor ? directory.find((entry) => entry.id === id) : self;
   const available = community.some((entry) => entry.id === id && entry.active);
   const { exchange, setExchange } = conversation(viewerId, id);
   const [floating, setFloating] = useState<Greeting>();
   const coverRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<'cover' | 'profile'>();
+  if (!embedded && logged && visitor && !person) {
+    if (directoryState.loading) return <LoadingState />;
+    if (directoryState.error) return <ErrorState reset={directoryState.refresh} />;
+    return <MissingState target="成员主页" back={back} />;
+  }
+
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <div className={embedded ? s.page : home.pageContent + ' ' + s.page}>
         {!embedded && (
-          <PreviewHeader announcement="部队相册欢迎投稿，带上你旅途中最喜欢的一帧。">
+          <PreviewHeader announcement="暂无公告">
             <h1 className={home.visuallyHidden}>个人主页</h1>
           </PreviewHeader>
         )}
         {!logged || !person ? (
-          <p>{logged ? '找不到这位成员。' : '请先登录后再查看个人主页。'}</p>
+          <p role="status">
+            {!logged
+              ? '请先登录后再查看个人主页。'
+              : directoryState.loading
+                ? '正在加载成员资料…'
+                : directoryState.error || '找不到这位成员。'}
+          </p>
         ) : (
           <>
             <div className={s.cover} ref={coverRef}>
@@ -132,11 +151,15 @@ export default function Profile({
                       <GreetingPicker
                         name={person.name}
                         close={close}
-                        send={(item) => {
-                          close();
-                          setExchange({ sent: item, read: false });
-                          setFloating(item);
-                        }}
+                        send={
+                          setExchange
+                            ? async (item) => {
+                                await setExchange({ sent: item, read: false });
+                                setFloating(item);
+                                close();
+                              }
+                            : undefined
+                        }
                       />
                     )}
                   </AccountDropdown>
@@ -153,7 +176,7 @@ export default function Profile({
             </span>
             <div className={s.columns} key={id}>
               <ProfileContent visitor={visitor} memberId={id} embedded={embedded} />
-              <TicketBook visitor={visitor} memberId={id} empty={empty} />
+              <TicketBook visitor={visitor} memberId={id} />
             </div>
             {editor === 'profile' && <ProfileEditor close={() => setEditor(undefined)} />}
             {editor === 'cover' && <CoverEditor cover={coverRef} close={() => setEditor(undefined)} />}
@@ -165,7 +188,7 @@ export default function Profile({
 }
 
 function CoverEditor({ cover, close }: { cover: RefObject<HTMLDivElement | null>; close(): void }) {
-  const { person, setPerson } = usePreviewAccount();
+  const { person } = usePreviewAccount();
   const [draft, change] = useState(person.cover);
   const [error, fail] = useState(''),
     [busy, setBusy] = useState(false);
@@ -191,11 +214,7 @@ function CoverEditor({ cover, close }: { cover: RefObject<HTMLDivElement | null>
       onCancel={close}
       okText="保存"
       cancelText="取消"
-      okButtonProps={{ disabled: busy || !!error }}
-      onOk={() => {
-        setPerson((value) => ({ ...value, cover: draft }));
-        close();
-      }}
+      okButtonProps={{ disabled: true }}
     >
       <div className={s.form}>
         <Image
@@ -233,7 +252,7 @@ function CoverEditor({ cover, close }: { cover: RefObject<HTMLDivElement | null>
           />
         </div>
         {error && <span role="alert">{error}</span>}
-        <small>仅在本次预览中生效，刷新后恢复示例资料。</small>
+        <small>可预览新封面，暂时无法保存。</small>
       </div>
     </PaperModal>
   );

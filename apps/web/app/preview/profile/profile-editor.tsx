@@ -6,6 +6,7 @@ import { AccountError, validateMemberProfile } from '@artzoo/domain';
 import { JobPicker } from '../../../components/members/job-picker';
 import PaperModal from '../../../components/ui/paper-modal';
 import { usePreviewAccount } from './preview-account';
+import { errorDetail } from '../client';
 import { profileDialog } from './profile-dialog';
 import AvatarPicker from './avatar-picker';
 import s from './profile-editor.module.css';
@@ -14,6 +15,8 @@ export default function ProfileEditor({ close }: { close(): void }) {
   const { person, setPerson } = usePreviewAccount();
   const [draft, change] = useState(person);
   const [busy, preparing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const avatarChanged = draft.avatar !== person.avatar;
   const [open, setOpen] = useState(true);
   const form = useRef<HTMLDivElement>(null);
   const offline = useOffline();
@@ -35,8 +38,10 @@ export default function ProfileEditor({ close }: { close(): void }) {
       </span>
     ) : null;
   }
-  function save() {
-    if (busy || offline) return;
+  async function save() {
+    if (busy || saving || offline || avatarChanged) return;
+    fail(undefined);
+    setSaving(true);
     try {
       const { displayName, bio } = validateMemberProfile({
         displayName: draft.name,
@@ -47,11 +52,16 @@ export default function ProfileEditor({ close }: { close(): void }) {
         preferredPlaystyles: [],
         revision: 0
       });
-      setPerson({ ...draft, name: displayName, bio });
+      await setPerson({ ...draft, name: displayName, bio });
       setOpen(false);
     } catch (e) {
       const field = e instanceof AccountError && e.fieldErrors ? Object.keys(e.fieldErrors)[0] : undefined;
-      fail({ field: field ?? 'displayName', message: e instanceof Error ? e.message : '请检查个人资料' });
+      fail({
+        field: field ?? 'form',
+        message: e instanceof AccountError ? e.message : errorDetail(e).message
+      });
+    } finally {
+      setSaving(false);
     }
   }
   return (
@@ -61,18 +71,31 @@ export default function ProfileEditor({ close }: { close(): void }) {
       afterClose={close}
       width={880}
       title="编辑资料"
-      onCancel={() => setOpen(false)}
+      onCancel={() => {
+        if (!saving) setOpen(false);
+      }}
+      confirmLoading={saving}
+      cancelButtonProps={{ disabled: saving }}
       onOk={save}
       cancelText="取消"
       okText="保存"
-      okButtonProps={{ disabled: offline || busy || !draft.name.trim() }}
+      okButtonProps={{ disabled: offline || busy || saving || avatarChanged || !draft.name.trim() }}
     >
       {offline && (
         <p className={s.error} role="status">
           {offlineDraft}
         </p>
       )}
-      <div ref={form} className={s.form} data-pause-page-wheel>
+      {feedback('form')}
+      {avatarChanged && (
+        <p role="status">
+          头像暂时无法上传。恢复原头像后可保存其他资料。
+          <button type="button" onClick={() => change({ ...draft, avatar: person.avatar })}>
+            恢复原头像
+          </button>
+        </p>
+      )}
+      <div ref={form} className={s.form} data-pause-page-wheel inert={saving}>
         <div className={s.identity}>
           <AvatarPicker
             src={draft.avatar}

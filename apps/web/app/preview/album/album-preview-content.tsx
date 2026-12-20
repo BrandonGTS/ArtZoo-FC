@@ -43,7 +43,7 @@ export default function AlbumPreviewContent() {
   const [origin, remember] = useListState<{ id?: string; top: number } | null>('origin', null);
   const previous = useRef(albumId);
   const selected = albums.find((item) => item.id === albumId);
-  const activities = usePersonalActivities(selected?.activityId);
+  const activities = usePersonalActivities();
   const { activityTitle, registered } = albumActivity(activities, selected?.activityId);
   const album = selected && albumForViewer(selected, access, registered);
   const showFeaturedAlbum = category === '全部' && appliedQuery === '';

@@ -1,7 +1,7 @@
-import type { Exchange, Greeting } from './greeting';
+import type { GreetingConversation as Conversation, Greeting } from './greeting';
+import { noticeTimestamp } from '../preview-format';
 import type { Notice as InboxNotice } from '../messages/inbox';
 
-type Conversation = { exchange?: Exchange; setExchange(value: Exchange): void };
 type Notice = {
   kind: 'greeting' | 'reply';
   day?: string;
@@ -27,7 +27,7 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
       text: received.sent.text,
       detail: received.reply ? '已回应 · ' + received.reply.label : '回个招呼',
       fresh: !received.read,
-      markRead: () => incoming.setExchange({ ...received, read: true })
+      markRead: () => incoming.setExchange?.({ ...received, read: true })
     });
   }
   if (sent?.reply) {
@@ -37,14 +37,14 @@ export function greetingInbox(incoming: Conversation, outgoing: Conversation) {
       createdAt: sent.repliedAt,
       sticker: sent.reply,
       text: '回应了你 · ' + sent.reply.label,
-      detail: '刚刚',
+      detail: '已回应',
       fresh: !sent.replyRead,
-      markRead: () => outgoing.setExchange({ ...sent, replyRead: true })
+      markRead: () => outgoing.setExchange?.({ ...sent, replyRead: true })
     });
   }
   const respond =
-    received && !received.reply
-      ? (reply: Greeting) => incoming.setExchange({ ...received, read: true, reply, repliedAt: Date.now() })
+    received && !received.reply && incoming.setExchange
+      ? (reply: Greeting) => incoming.setExchange?.({ ...received, read: true, reply, repliedAt: Date.now() })
       : undefined;
   return { greetings, respond };
 }
@@ -66,8 +66,7 @@ export function greetingNotices(
         type: '打招呼',
         name,
         avatar,
-        time: '刚刚',
-        day: 0,
+        ...(m.createdAt === undefined ? { day: 0, time: '' } : noticeTimestamp(m.createdAt, Date.now())),
         respond: m.kind === 'greeting' && active ? live.respond : undefined,
         answer: m.kind === 'greeting' && !live.respond ? m.detail : undefined
       });
