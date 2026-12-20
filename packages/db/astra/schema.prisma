@@ -38,3 +38,71 @@ model RateSample {
   @@index([bucket, createdAt])
   @@index([createdAt, id])
 }
+
+enum Membership {
+  MEMBER
+  FRIEND
+}
+
+enum AdminRole {
+  NONE
+  ADMIN
+  SUPER_ADMIN
+}
+
+/// Account_versions keeps password and profile versions positive.
+model Account {
+  id           String     @id @default(uuid()) @db.Uuid
+  phoneHash    String     @unique @db.Char(64)
+  phoneCipher  String
+  phoneTail    String     @db.Char(4)
+  passwordHash String
+  authVersion  Int        @default(1)
+  role         AdminRole  @default(NONE)
+  membership   Membership
+  name         String     @db.VarChar(30)
+  region       String
+  world        String
+  avatar       String     @default("/artzoo/icons/user-round.svg")
+  cover        String     @default("/artzoo/preview/profile/bay.webp")
+  bio          String     @default("")
+  jobs         String[]   @default([])
+  version      Int        @default(1)
+  disabledAt   DateTime?  @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+  sessions     Session[]
+  audits       Audit[]
+
+  @@unique([world, name])
+  @@index([disabledAt, createdAt, id])
+}
+
+/// Session_lifetime forbids an expiry before issue.
+model Session {
+  tokenHash   String    @id @db.Char(64)
+  accountId   String    @db.Uuid
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  authVersion Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([accountId, revokedAt])
+  @@index([expiresAt])
+}
+
+model Audit {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @db.Uuid
+  actor     Account  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  targetId  String   @db.Uuid
+  reason    String   @db.VarChar(1000)
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([targetId, createdAt, id])
+  @@index([actorId, createdAt])
+}

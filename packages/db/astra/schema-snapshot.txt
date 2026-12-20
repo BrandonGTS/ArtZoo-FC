@@ -5,6 +5,8 @@
 扩展：无
 
 ## 枚举
+"AdminRole" = NONE | ADMIN | SUPER_ADMIN
+"Membership" = MEMBER | FRIEND
 
 ## 函数
 
@@ -14,11 +16,51 @@
 
 ## 表
 
+### "Account"
+  列 "id" uuid NOT NULL
+  列 "phoneHash" character(64) NOT NULL
+  列 "phoneCipher" text NOT NULL
+  列 "phoneTail" character(4) NOT NULL
+  列 "passwordHash" text NOT NULL
+  列 "authVersion" integer NOT NULL DEFAULT 1
+  列 "role" "AdminRole" NOT NULL DEFAULT 'NONE'::"AdminRole"
+  列 "membership" "Membership" NOT NULL
+  列 "name" character varying(30) NOT NULL
+  列 "region" text NOT NULL
+  列 "world" text NOT NULL
+  列 "avatar" text NOT NULL DEFAULT '/artzoo/icons/user-round.svg'::text
+  列 "cover" text NOT NULL DEFAULT '/artzoo/preview/profile/bay.webp'::text
+  列 "bio" text NOT NULL DEFAULT ''::text
+  列 "jobs" text[] DEFAULT ARRAY[]::text[]
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "disabledAt" timestamp(3) with time zone
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "updatedAt" timestamp(3) with time zone NOT NULL
+  约束 "Account_pkey" PRIMARY KEY (id)
+  约束 "Account_versions" CHECK (version > 0 AND "authVersion" > 0)
+  索引 CREATE INDEX "Account_disabledAt_createdAt_id_idx" ON public."Account" USING btree ("disabledAt", "createdAt", id)
+  索引 CREATE UNIQUE INDEX "Account_phoneHash_key" ON public."Account" USING btree ("phoneHash")
+  索引 CREATE UNIQUE INDEX "Account_world_name_key" ON public."Account" USING btree (world, name)
+
 ### "AstraSystem"
   列 "marker" text NOT NULL
   列 "version" integer NOT NULL DEFAULT 1
   约束 "AstraSystem_one" CHECK (marker = 'astra'::text AND version > 0)
   约束 "AstraSystem_pkey" PRIMARY KEY (marker)
+
+### "Audit"
+  列 "id" uuid NOT NULL
+  列 "actorId" uuid NOT NULL
+  列 "action" text NOT NULL
+  列 "targetId" uuid NOT NULL
+  列 "reason" character varying(1000) NOT NULL
+  列 "before" jsonb
+  列 "after" jsonb
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "Audit_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Audit_pkey" PRIMARY KEY (id)
+  索引 CREATE INDEX "Audit_actorId_createdAt_idx" ON public."Audit" USING btree ("actorId", "createdAt")
+  索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
 
 ### "RateSample"
   列 "id" uuid NOT NULL
@@ -39,6 +81,19 @@
   约束 "RequestReceipt_pkey" PRIMARY KEY (id)
   索引 CREATE INDEX "RequestReceipt_expiresAt_id_idx" ON public."RequestReceipt" USING btree ("expiresAt", id)
   索引 CREATE UNIQUE INDEX "RequestReceipt_scope_requestId_key" ON public."RequestReceipt" USING btree (scope, "requestId")
+
+### "Session"
+  列 "tokenHash" character(64) NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "authVersion" integer NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "expiresAt" timestamp(3) with time zone NOT NULL
+  列 "revokedAt" timestamp(3) with time zone
+  约束 "Session_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Session_lifetime" CHECK ("expiresAt" > "createdAt")
+  约束 "Session_pkey" PRIMARY KEY ("tokenHash")
+  索引 CREATE INDEX "Session_accountId_revokedAt_idx" ON public."Session" USING btree ("accountId", "revokedAt")
+  索引 CREATE INDEX "Session_expiresAt_idx" ON public."Session" USING btree ("expiresAt")
 
 ## 初始数据（迁移写入的行；随机 ID 和时间用占位符代替）
 
