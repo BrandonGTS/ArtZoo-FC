@@ -12,8 +12,9 @@ import {
 } from './preview-activity-draft';
 
 export type ActivityTemplateRecord = { id: string; version: number; template: PreviewActivityTemplate };
+type WishReference = { id: string; version: number };
 export type ActivityCommand =
-  | { action: 'create' }
+  | { action: 'create'; wish?: WishReference }
   | { action: 'edit'; id: string; scheduleVersion: number; rescheduleAgreed?: true }
   | { action: 'template-save'; id?: string; version?: number }
   | { action: 'template-remove'; id: string; version: number };
@@ -76,7 +77,28 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
   };
 }
 
-function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, creating: boolean) {
+// Only publishing can link a wish. Keep its original version out of reusable templates.
+function createFields(viewer: string, wish?: WishReference) {
+  if (wish === undefined) return { expectedViewer: viewer };
+  if (
+    !wish ||
+    typeof wish.id !== 'string' ||
+    !isMemberId(wish.id) ||
+    !Number.isSafeInteger(wish.version) ||
+    wish.version < 1
+  )
+    invalid('请返回心愿，重新读取最新内容。');
+  return { expectedViewer: viewer, wishId: wish.id, wishVersion: wish.version };
+}
+
+function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, command: ActivityCommand) {
+  const wish = command.action === 'create' ? command.wish : undefined;
+  if (
+    wish
+      ? row.wishId !== wish.id || row.wishVersion !== wish.version + 1
+      : row.wishId !== undefined || row.wishVersion !== undefined
+  )
+    return false;
   const { ids, seriesId, startsAt } = row;
   if (
     !Array.isArray(ids) ||
@@ -94,7 +116,7 @@ function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, cr
   } catch {
     return false;
   }
-  if (!creating || draft.mode !== 'SERIES') return ids.length === 1;
+  if (command.action !== 'create' || draft.mode !== 'SERIES') return ids.length === 1;
   return (
     typeof seriesId === 'string' &&
     isMemberId(seriesId) &&
@@ -121,7 +143,7 @@ function verify(
     } else if (
       Number.isSafeInteger(row.scheduleVersion) &&
       row.scheduleVersion! > (command.action === 'edit' ? command.scheduleVersion : 0) &&
-      receiptMatches(row, draft, command.action === 'create')
+      receiptMatches(row, draft, command)
     ) {
       return row as Published;
     }
@@ -142,6 +164,7 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
       if (!isDraftSeries(draft) || !draft.startsAt) invalid('请选择有效的本期开始时间。');
       body = { ...fields, draft: descriptionFields(draft) };
     } else if (action !== 'template-remove') {
+      const params = command.action === 'create' ? createFields(viewer, command.wish) : fields;
       const state = activityPayload(draft, options.cover ? '' : draft.artwork);
       const uploaded = await options.cover?.run(viewer, {
         signal: options.signal,
@@ -149,7 +172,7 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
       });
       options.signal.throwIfAborted();
       if (options.cover && !uploaded?.[0]?.preview) invalid('未收到封面，请重试上传。');
-      body = { ...fields, draft: uploaded ? activityPayload(state, uploaded[0]!.preview) : state };
+      body = { ...params, draft: uploaded ? activityPayload(state, uploaded[0]!.preview) : state };
     }
     const serialized = JSON.stringify(body);
     const pending = receipts.get(action);

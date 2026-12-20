@@ -93,11 +93,11 @@ const defaultDuty =
     ({ enabled, type, name }) => enabled && type === 'SAVAGE' && name.includes('天狱')
   ) ?? DUTY_CATALOG_DATA.find(({ enabled, type }) => enabled && type === 'SAVAGE');
 
-export function createActivityDraft(): PreviewActivityDraft {
+export function createActivityDraft(title = ''): PreviewActivityDraft {
   return {
     kind: 'duty',
     mode: 'SINGLE',
-    title: '',
+    title,
     dutyType: 'SAVAGE',
     dutyId: defaultDuty?.id,
     customDuty: '',

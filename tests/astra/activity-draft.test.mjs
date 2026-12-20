@@ -489,3 +489,82 @@ test('period edits never upload covers or send immutable fields, and accept only
     rescheduleAgreed: true
   });
 });
+
+test('a wish pre-fills only the editable title, and using or saving a template cannot store or detach it', async () => {
+  const wish = { id: uuid(), title: '周末摆摊', version: 9 };
+  const initial = createActivityDraft(wish.title);
+  assert.deepEqual(initial, { ...createActivityDraft(), title: wish.title });
+  const chosen = applyActivityTemplate(saveActivityTemplate(draft({ title: '模板名称' }), date), date);
+  const state = { ...chosen, title: '活动新名称' };
+  const calls = [];
+  const save = activityWriter(owner, async (path, body) => {
+    calls.push({ path, body });
+    return path.endsWith('template-save')
+      ? { id: uuid(), version: 1 }
+      : { ...receipt(), wishId: wish.id, wishVersion: 10 };
+  });
+  await save(owner, { action: 'template-save' }, state, options());
+  await save(owner, { ...create, wish }, state, options());
+  assert.deepEqual(calls, [
+    { path: 'activities/template-save', body: { draft: activityPayload(state) } },
+    {
+      path: 'activities/create',
+      body: { draft: activityPayload(state), expectedViewer: owner, wishId: wish.id, wishVersion: 9 }
+    }
+  ]);
+});
+
+test('wish conversion retries only the same original version and requires its own linked first period receipt', async () => {
+  const wish = { id: uuid(), version: 3 };
+  const id = uuid(),
+    calls = [];
+  const accepted = { ...receipt(id), seriesId: uuid(), ids: [id, uuid()], wishId: wish.id, wishVersion: 4 };
+  const pending = [
+    { wishId: undefined, wishVersion: undefined },
+    { wishId: uuid() },
+    { wishVersion: 3 },
+    { wishVersion: 5 },
+    { wishVersion: undefined },
+    { ids: [id] }
+  ];
+  const save = activityWriter(owner, async (path, body, requestId) => {
+    calls.push({ path, body, requestId });
+    if (calls.length === 1) throw new Error('response lost');
+    return { ...accepted, ...pending.shift() };
+  });
+  const submit = () => save(owner, { ...create, wish }, series(), options());
+  await assert.rejects(submit(), /response lost/);
+  while (pending.length) await assert.rejects(submit(), (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE');
+  assert.deepEqual(await submit(), accepted);
+  assert.equal(calls[0].body.wishVersion, 3);
+  for (const call of calls) assert.deepEqual(call, calls[0]);
+});
+
+test('every create checks the current viewer, and a regular activity cannot accept a wish receipt', async () => {
+  const calls = [];
+  const save = activityWriter(owner, async (path, body, requestId) => {
+    calls.push({ path, body, requestId });
+    return { ...receipt(), wishId: uuid(), wishVersion: 2 };
+  });
+  for (const wish of [
+    { id: uuid() },
+    { id: uuid(), version: 0 },
+    { id: '', version: 1 },
+    { id: uuid(), version: 1.5 }
+  ]) {
+    await assert.rejects(
+      save(owner, { ...create, wish }, draft(), { ...options(), cover: { run: () => assert.fail() } }),
+      invalid
+    );
+  }
+  const wish = { id: uuid(), version: 2 };
+  await assert.rejects(save(uuid(), { ...create, wish }, draft(), options()), invalid);
+  assert.deepEqual(calls, []);
+  for (const cmd of [create, { ...create, wish }, { ...create, wish: { ...wish, version: 3 } }])
+    await assert.rejects(
+      save(owner, cmd, draft(), options()),
+      (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE'
+    );
+  assert.deepEqual(calls[0].body, { expectedViewer: owner, draft: activityPayload(draft()) });
+  assert.equal(new Set(calls.map((c) => c.requestId)).size, 3);
+});

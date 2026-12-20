@@ -10,6 +10,8 @@ export type Published = {
   startsAt: string;
   ids: string[];
   seriesId?: string;
+  wishId?: string;
+  wishVersion?: number;
 };
 export function useActivityRead<T>(path: string | null, interval = 30000) {
   const { access } = usePreviewAccount();
