@@ -93,7 +93,7 @@ test('换到别的成员时，未参与活动不出现，报名后只有报名�
   await activityWrite(
     reader,
     'cancel',
-    { ...scheduleOf(event), rosterVersion: 1, expectedPoints: null },
+    { ...scheduleOf(event), rosterVersion: 1, expectedPoints: 0 },
     { status: 403 }
   );
 });

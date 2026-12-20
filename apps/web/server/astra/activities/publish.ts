@@ -1,5 +1,7 @@
 import {
   activityNotice,
+  addScore,
+  assessment,
   cancelActivity,
   deliverNotices,
   enrolled,
@@ -25,7 +27,7 @@ import { parseDraft, schedule, type Plan } from './draft';
 import { jobMeetsSeat } from '@artzoo/domain';
 import { checkRequester, bookingReceipt, checkEstimate } from './booking';
 import { formSeries, managing, revisePeriod } from './series';
-import { calendar } from './gate';
+import { calendar, checkGameAccess } from './gate';
 
 async function attach(tx: Tx, activity: Activity) {
   const { id: targetId, creatorId: ownerId, coverUrl } = activity;
@@ -93,6 +95,7 @@ async function create(tx: Tx, ctx: Context) {
   const wishId = await claimWish(tx, ctx);
   const withAlbum = await requestedAlbum(tx, ctx);
   if (wishId || withAlbum) now = await calendar(tx, ctx, true);
+  await checkGameAccess(tx, creatorId, plan.data.kind, now);
   if (startsAt <= now || registrationClosesAt <= now)
     reject('VALIDATION_ERROR', '开始和报名截止时间都应晚于当前时间。', 400, 'startsAt');
   await chargeIn(tx, [{ key: 'activity-create:' + creatorId, limit: 30, seconds: 3600 }]);
@@ -202,9 +205,23 @@ async function cancel(tx: Tx, ctx: Context) {
   assertVersion(ctx.body.rosterVersion, row.rosterVersion);
   managing(row);
   if (row.series && ctx.body.agreed !== true) reject('VALIDATION_ERROR', '取消本期前须征得全员同意。');
-  checkEstimate(ctx, null);
+  const points = assessment(row, await tx.registration.count({ where: enrolled(row.id) }), ctx.now);
+  checkEstimate(ctx, points);
   const pending: Delivery[] = [];
   const saved = await cancelActivity(tx, row, ctx.now, 'HOST', pending, row.creatorId);
+  if (points)
+    await addScore(
+      tx,
+      {
+        kind: 'CANCEL',
+        eventKey: 'cancel:' + row.id,
+        activityId: row.id,
+        accountId: row.creatorId,
+        occurredAt: ctx.now
+      },
+      ctx.now,
+      pending
+    );
   await deliverNotices(tx, pending);
   return bookingReceipt(saved);
 }

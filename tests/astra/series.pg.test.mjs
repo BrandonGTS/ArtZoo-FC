@@ -57,7 +57,7 @@ const formation = (actor, item, status = 200) => write(actor, 'confirm', confirm
 const withdrawal = (item, registration) => ({
   ...scheduleOf(item),
   ...registrationOf(registration),
-  expectedPoints: null
+  expectedPoints: 0
 });
 const template = async (actor, saved) =>
   (await read(actor, 'templates', {})).items.find((x) => x.id === saved.id).template;
@@ -227,7 +227,7 @@ test('只有首期截止前可报名、换位和退出，后续期不得直接�
   await write(
     host,
     'cancel',
-    { ...confirmationOf(first), expectedPoints: null, agreed: true },
+    { ...confirmationOf(first), expectedPoints: 0, agreed: true },
     { status: 409 }
   );
   await write(host, 'edit', seriesEdit(first, { requirements: '稍后集合' }), { status: 409 });
@@ -247,7 +247,7 @@ test('只有首期截止前可报名、换位和退出，后续期不得直接�
   assert.equal(moved.registration.seatNumber, 2);
   assert.equal((await notes(first.id, 'activity-enrolled')).length, 1);
   const preview = await effect(friend, first.id, 'withdraw', { at: close - 2 });
-  assert.equal(preview.points, null);
+  assert.equal(preview.points, 0);
   await write(friend, 'withdraw', confirm(preview, 'withdraw'), { status: 409, at: close });
   await write(friend, 'withdraw', confirm(preview, 'withdraw'), { at: close - 1 });
   await register(two, first, 1, undefined, { status: 409, at: close });

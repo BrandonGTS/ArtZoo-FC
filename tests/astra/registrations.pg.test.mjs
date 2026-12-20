@@ -127,7 +127,13 @@ test('到达时尚未截止，真实等待锁后恰逢截止，不得补报名�
   await queued(friend, 'withdraw', confirm(confirmation, 'withdraw'), at(outing, -60));
   assert.equal((await record(entry.registration.id)).endedAt, null);
   assert.equal((await notices(outing.id, 'activity-withdrawn')).length, 0);
-  await write(one, 'withdraw', confirm(await effect(one, event.id, 'withdraw'), 'withdraw'), { at: closing });
+  await write(one, 'withdraw', confirm(await effect(one, event.id, 'withdraw'), 'withdraw'), {
+    at: closing,
+    status: 409
+  });
+  const late = await effect(one, event.id, 'withdraw', { at: closing });
+  assert.equal(late.points, 1);
+  await write(one, 'withdraw', confirm(late, 'withdraw'), { at: closing });
   assert.equal((await active(event.id)).length, 0);
 });
 
@@ -276,7 +282,7 @@ test('线下无席位和职业，最后一个名额并发不超额，报名回�
   assert.equal((await notice(winner, receipts[0].id)).target, 'activity');
   assert.equal((await notices(event.id, 'activity-joined')).length, 1);
   const preview = await effect(winner, event.id, 'withdraw');
-  assert.equal(preview.points, null);
+  assert.equal(preview.points, 0);
   assert.equal(preview.registrationId, reg.id);
   assert.equal(preview.version, reg.version);
   const withdrawal = { ...confirm(preview, 'withdraw'), requestId: randomUUID() };
@@ -327,7 +333,11 @@ test('拒绝客户端指定身份、跨场席位和错传职业，退出须以�
   const latest = confirm(await effect(friend, first.id, 'withdraw'), 'withdraw');
   assert.equal(latest.version, moved.registration.version);
   await write(friend, 'withdraw', latest, { at: at(first, 0), status: 409 });
-  await write(friend, 'withdraw', latest, { at: at(first, 0) - 1 });
+  const lastInstant = at(first, 0) - 1;
+  await write(friend, 'withdraw', latest, { at: lastInstant, status: 409 });
+  const refreshed = await effect(friend, first.id, 'withdraw', { at: lastInstant });
+  assert.equal(refreshed.points, 1);
+  await write(friend, 'withdraw', confirm(refreshed, 'withdraw'), { at: lastInstant });
   assert.equal((await active(first.id)).length, 0);
 });
 

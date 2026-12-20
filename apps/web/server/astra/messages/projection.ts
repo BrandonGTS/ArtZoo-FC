@@ -1,3 +1,4 @@
+import { scorePreview, outcomePreview } from '../scores/notices';
 import { activityPreview, activitySources } from '../activities/notices';
 import { linkedPreview } from '../wishes/activity';
 import { wishPreview } from '../wishes/preview';
@@ -44,6 +45,8 @@ type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content |
 // any names, image URLs or navigation ids. Null also covers a missing source.
 const sources = new Map<string, Resolver>([
   ...activitySources.map((source): [string, Resolver] => [source, activityPreview]),
+  ['score-change', scorePreview],
+  ['appeal-result', outcomePreview],
   ['wish-activity', linkedPreview],
   ['wish-interest', wishPreview],
   ['wish-comment', wishPreview],

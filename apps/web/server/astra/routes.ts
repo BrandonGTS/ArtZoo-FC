@@ -1,3 +1,5 @@
+import { scoreReads } from './scores/read';
+import { attendanceCommands } from './scores/attendance';
 import { activityBookings } from './activities/booking';
 import { activityPeople } from './activities/personal';
 import { activityPublishing } from './activities/publish';
@@ -24,6 +26,8 @@ import { authentication } from './auth/service';
 import { reject, type Registry } from './contract';
 
 export const endpoints: Registry = {
+  ...scoreReads,
+  ...attendanceCommands,
   ...activityBookings,
   ...activityPeople,
   ...activityPublishing,

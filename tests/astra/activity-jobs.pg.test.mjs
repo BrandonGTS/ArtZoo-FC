@@ -217,7 +217,7 @@ test('只有正式发起人能继续举办，须在截止后且开场前未满�
     await write(
       lowered,
       action,
-      { ...scheduleOf(originalEvent), rosterVersion: 0, expectedPoints: null },
+      { ...scheduleOf(originalEvent), rosterVersion: 0, expectedPoints: 0 },
       { at: closing, status: 403 }
     );
   }
@@ -228,7 +228,7 @@ test('取消确认绑定安排、名单和预估。新报名或改稿使旧确�
   const data = draft({ startsAt: toBeijingPicker(start), capacity: 4 });
   const activity = await create(host, data);
   const first = await effect(host, activity.id, 'cancel');
-  assert.equal(first.points, null);
+  assert.equal(first.points, 0);
   assert.equal(first.rosterVersion, 0);
   assert.equal(first.id, activity.id);
   await register(one, activity, 1);

@@ -1,6 +1,9 @@
 import {
   activityNotice,
   activeCount,
+  assessment,
+  addScore,
+  type Delivery,
   deliverNotices,
   enrolled,
   type Activity,
@@ -22,7 +25,7 @@ import {
   type Registry
 } from '../contract';
 import { chargeIn } from '../service';
-import { calendar } from './gate';
+import { calendar, checkGameAccess } from './gate';
 import { recruiting, managing } from './series';
 import { selection } from './personal';
 
@@ -90,6 +93,7 @@ async function book(tx: Tx, ctx: Context, moving: boolean) {
   const row = await lockedActivity(tx, ctx);
   recruiting(row);
   const accountId = signed(ctx).id;
+  if (!moving) await checkGameAccess(tx, accountId, row.kind, ctx.now);
   if (row.registrationClosesAt <= ctx.now) conflict('报名已截止。');
   if (moving && row.kind === 'offline') conflict('线下活动不需要换位。');
   const where = enrolled(row.id);
@@ -145,9 +149,8 @@ export async function eligibleWithdrawal(
   return checkRecord(ctx, record, write);
 }
 
-// The same preview and write paths will use the E4 assessment. Until then a
-// client cannot invent a numeric amount or silently resubmit a stale estimate.
-export function checkEstimate(ctx: Context, points: number | null) {
+// An earlier preview cannot authorize a different amount after a time boundary.
+export function checkEstimate(ctx: Context, points: number) {
   if (!Object.hasOwn(ctx.body, 'expectedPoints')) reject('VALIDATION_ERROR', '请先查看本次操作的影响。');
   if (ctx.body.expectedPoints !== points) conflict('本次操作的影响已变化，请重新确认。');
 }
@@ -162,14 +165,15 @@ export async function effect(tx: Tx, ctx: Context) {
   const record = action === 'withdraw' ? await eligibleWithdrawal(tx, ctx, row, false) : null;
   return {
     ...bookingReceipt(row),
-    points: null,
+    points: assessment(row, row._count.registrations, ctx.now, record),
     ...(record ? { registrationId: record.id, version: record.version } : {})
   };
 }
 async function withdraw(tx: Tx, ctx: Context) {
   const row = await lockedActivity(tx, ctx);
   const record = await eligibleWithdrawal(tx, ctx, row, true);
-  checkEstimate(ctx, null);
+  const points = assessment(row, row._count.registrations, ctx.now, record);
+  checkEstimate(ctx, points);
   await tx.registration.update({
     where: { id: record.id },
     data: { exit: 'WITHDRAWN', endedAt: ctx.now, version: { increment: 1 } }
@@ -178,9 +182,24 @@ async function withdraw(tx: Tx, ctx: Context) {
     where: { id: row.id },
     data: { rosterVersion: { increment: 1 } }
   });
-  await deliverNotices(tx, [
+  const pending: Delivery[] = [
     activityNotice(saved, 'activity-withdrawn', row.creatorId, ctx.now, record.accountId)
-  ]);
+  ];
+  if (points)
+    await addScore(
+      tx,
+      {
+        kind: 'WITHDRAW',
+        eventKey: 'withdraw:' + record.id,
+        activityId: row.id,
+        registrationId: record.id,
+        accountId: record.accountId,
+        occurredAt: ctx.now
+      },
+      ctx.now,
+      pending
+    );
+  await deliverNotices(tx, pending);
   return bookingReceipt(saved);
 }
 

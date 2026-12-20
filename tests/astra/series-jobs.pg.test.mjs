@@ -262,7 +262,7 @@ test('取消一期保留原编号与其余名单。改期并改说明只触达�
   const at = start + 5 * minute;
   const [, second, third, fourth] = initial;
   const proposal = await effect(host, second.id, 'cancel', { at });
-  assert.equal(proposal.points, null);
+  assert.equal(proposal.points, 0);
   const body = confirm(proposal, 'cancel');
   await write(host, 'cancel', body, { at, status: 400 });
   await write(host, 'cancel', { ...body, agreed: false }, { at, status: 400 });

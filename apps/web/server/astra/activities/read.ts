@@ -1,3 +1,4 @@
+import { attendanceProjection } from '../scores/attendance';
 import { activeCount, enrolled, type Tx } from '@artzoo/db/astra';
 import { id, missing, type Context, type Registry } from '../contract';
 import { relatedAlbum } from '../albums/link';
@@ -76,7 +77,11 @@ async function detail(tx: Tx, ctx: Context) {
       occupied: Boolean(entry)
     };
   });
-  return { ...activity, registrationSeats };
+  return {
+    ...activity,
+    registrationSeats,
+    ...(await attendanceProjection(tx, row, ctx.actor, row._count.registrations, ctx.now))
+  };
 }
 export const activityReads: Registry = {
   activities: { access: 'public', run: (tx, ctx) => list(tx, ctx, false) },
