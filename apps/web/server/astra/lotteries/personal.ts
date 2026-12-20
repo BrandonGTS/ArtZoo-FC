@@ -65,7 +65,52 @@ export const lotteryPersonal: Registry = {
       const rows = ids.length
         ? await tx.lottery.findMany({ where: { id: { in: ids }, removedAt: null } })
         : [];
-      return { pending: 0, items: rows.length ? await personalRows(tx, signed(ctx), rows, now) : [] };
+      const actor = signed(ctx);
+      const accountId = actor.id;
+      const pending = await tx.lotteryTicket.count({
+        where: { accountId, draw: { lottery: { removedAt: null, state: 'DRAWN' } } }
+      });
+      const drawn = rows.filter((row) => row.state === 'DRAWN').map((row) => row.id);
+      // An open entry is not a ticket. Only the sealed snapshot proves participation.
+      const tickets = drawn.length
+        ? await tx.lotteryTicket.findMany({
+            where: { accountId, lotteryId: { in: drawn } },
+            select: {
+              lotteryId: true,
+              membership: true,
+              count: true,
+              joinedAt: true
+            }
+          })
+        : [];
+      const byId = new Map(tickets.map((item) => [item.lotteryId, item]));
+      const personal = rows.length ? await personalRows(tx, actor, rows, now) : [];
+      const items = personal.map((item, i) => {
+        const row = rows[i]!;
+        if (row.state !== 'DRAWN') return item;
+        const ticket = byId.get(item.id);
+        const mine = ticket
+          ? {
+              ...item.mine,
+              membership: ticket.membership,
+              count: ticket.count,
+              eligible: true,
+              reason: null,
+              state: 'ACTIVE',
+              source: row.mode,
+              joinedAt: ticket.joinedAt.toISOString()
+            }
+          : {
+              ...item.mine,
+              eligible: false,
+              reason: '本场没有参与记录。',
+              state: item.mine.state === 'WITHDRAWN' ? 'WITHDRAWN' : 'NONE',
+              source: null,
+              joinedAt: null
+            };
+        return { ...item, mine };
+      });
+      return { pending, items };
     }
   }
 };

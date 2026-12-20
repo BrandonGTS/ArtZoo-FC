@@ -75,6 +75,11 @@ export const lotteryControls: Registry = {
         where: { lotteryId: row.id, imageUrl: { not: null } },
         select: { id: true }
       });
+      if (row.state === 'DRAWN')
+        await tx.lotteryDelivery.updateMany({
+          where: { lotteryId: row.id, sentAt: null, skippedAt: null },
+          data: { skippedAt: ctx.now }
+        });
       await detachImages(
         tx,
         'lottery-prize',

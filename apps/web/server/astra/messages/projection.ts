@@ -47,6 +47,7 @@ type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content |
 const sources = new Map<string, Resolver>([
   ...activitySources.map((source): [string, Resolver] => [source, activityPreview]),
   ['lottery-canceled', lotteryPreview],
+  ['lottery-drawn', lotteryPreview],
   ['score-change', scorePreview],
   ['appeal-result', outcomePreview],
   ['wish-activity', linkedPreview],

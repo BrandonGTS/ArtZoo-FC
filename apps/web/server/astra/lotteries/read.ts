@@ -14,16 +14,40 @@ const fields = {
   revision: true,
   state: true,
   createdAt: true,
+  draw: {
+    select: {
+      drawnAt: true,
+      processedAt: true,
+      participants: true,
+      unassigned: true,
+      tickets: {
+        where: { prizeId: { not: null } },
+        orderBy: { number: 'asc' },
+        select: { number: true, prize: { select: { name: true } } }
+      }
+    }
+  },
   creator: { select: { id: true, name: true, disabledAt: true } },
   prizes: { select: { id: true, name: true, quantity: true, imageUrl: true }, orderBy: { position: 'asc' } }
 } as const satisfies Prisma.LotterySelect;
 type Item = Prisma.LotteryGetPayload<{ select: typeof fields }>;
 function project(row: Item, now: Date, signedIn: boolean) {
-  const { creator, prizes, ...fields } = row;
+  const { creator, prizes, draw, ...fields } = row;
   return {
     ...fields,
     serverNow: now.toISOString(),
-    result: null,
+    result: draw
+      ? {
+          drawnAt: draw.drawnAt,
+          processedAt: draw.processedAt,
+          participants: draw.participants,
+          unassigned: draw.unassigned,
+          winners: draw.tickets.map((ticket) => ({
+            gameNickname: '本场 ' + String(ticket.number).padStart(3, '0') + ' 号',
+            prize: ticket.prize!.name
+          }))
+        }
+      : null,
     creator: {
       id: signedIn && !creator.disabledAt ? creator.id : '',
       displayName: creator.disabledAt ? null : creator.name
@@ -93,7 +117,7 @@ export const lotteryReads: Registry = {
         removedAt: null,
         ...(q ? { title: { contains: q, mode: 'insensitive' } } : {}),
         ...(pending
-          ? { id: { in: [] } }
+          ? { state: 'DRAWN', draw: { tickets: { some: { accountId: signed(ctx).id } } } }
           : past
             ? { state: { in: ['DRAWN', 'CANCELLED'] } }
             : { state: 'OPEN' })
