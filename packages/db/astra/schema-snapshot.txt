@@ -68,6 +68,23 @@
   索引 CREATE INDEX "Audit_actorId_createdAt_idx" ON public."Audit" USING btree ("actorId", "createdAt")
   索引 CREATE INDEX "Audit_targetId_createdAt_id_idx" ON public."Audit" USING btree ("targetId", "createdAt", id)
 
+### "Greeting"
+  列 "id" uuid NOT NULL
+  列 "senderId" uuid NOT NULL
+  列 "recipientId" uuid NOT NULL
+  列 "day" character(10) NOT NULL
+  列 "sent" character varying(8) NOT NULL
+  列 "sentAt" timestamp(3) with time zone NOT NULL
+  列 "reply" character varying(8)
+  列 "repliedAt" timestamp(3) with time zone
+  约束 "Greeting_different_people" CHECK ("senderId" <> "recipientId")
+  约束 "Greeting_pkey" PRIMARY KEY (id)
+  约束 "Greeting_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Greeting_reply_pair" CHECK ((reply IS NULL) = ("repliedAt" IS NULL))
+  约束 "Greeting_senderId_fkey" FOREIGN KEY ("senderId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "Greeting_recipientId_sentAt_idx" ON public."Greeting" USING btree ("recipientId", "sentAt")
+  索引 CREATE UNIQUE INDEX "Greeting_senderId_recipientId_day_key" ON public."Greeting" USING btree ("senderId", "recipientId", day)
+
 ### "Invitation"
   列 "id" uuid NOT NULL
   列 "requestId" uuid NOT NULL

@@ -53,34 +53,36 @@ enum AdminRole {
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
-  coverX       Int            @default(50)
-  coverY       Int            @default(50)
-  id           String         @id @default(uuid()) @db.Uuid
-  phoneHash    String         @unique @db.Char(64)
-  phoneCipher  String
-  phoneTail    String         @db.Char(4)
-  passwordHash String
-  authVersion  Int            @default(1)
-  role         AdminRole      @default(NONE)
-  membership   Membership
-  name         String         @db.VarChar(30)
-  region       String
-  world        String
-  avatar       String         @default("/artzoo/icons/user-round.svg")
-  cover        String         @default("/artzoo/preview/profile/bay.webp")
-  bio          String         @default("")
-  jobs         String[]       @default([])
-  version      Int            @default(1)
-  disabledAt   DateTime?      @db.Timestamptz(3)
-  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
-  sessions     Session[]
-  audits       Audit[]
-  invitations  Invitation[]
-  registration InvitationUse?
-  images       MediaAsset[]
-  inbox        Notification[]
-  readBatches  ReadBatch[]
+  coverX            Int            @default(50)
+  coverY            Int            @default(50)
+  id                String         @id @default(uuid()) @db.Uuid
+  phoneHash         String         @unique @db.Char(64)
+  phoneCipher       String
+  phoneTail         String         @db.Char(4)
+  passwordHash      String
+  authVersion       Int            @default(1)
+  role              AdminRole      @default(NONE)
+  membership        Membership
+  name              String         @db.VarChar(30)
+  region            String
+  world             String
+  avatar            String         @default("/artzoo/icons/user-round.svg")
+  cover             String         @default("/artzoo/preview/profile/bay.webp")
+  bio               String         @default("")
+  jobs              String[]       @default([])
+  version           Int            @default(1)
+  disabledAt        DateTime?      @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+  sessions          Session[]
+  audits            Audit[]
+  invitations       Invitation[]
+  registration      InvitationUse?
+  images            MediaAsset[]
+  inbox             Notification[]
+  readBatches       ReadBatch[]
+  greetingsSent     Greeting[]     @relation("greetingSender")
+  greetingsReceived Greeting[]     @relation("greetingRecipient")
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -286,4 +288,22 @@ model ReadBatch {
 
   @@unique([id, recipientId])
   @@index([recipientId, createdAt])
+}
+
+/// Greeting_different_people prevents addressing oneself.
+/// Greeting_reply_pair keeps sticker and answer time together.
+model Greeting {
+  id          String    @id @default(uuid()) @db.Uuid
+  senderId    String    @db.Uuid
+  sender      Account   @relation("greetingSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId String    @db.Uuid
+  recipient   Account   @relation("greetingRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  day         String    @db.Char(10)
+  sent        String    @db.VarChar(8)
+  sentAt      DateTime  @db.Timestamptz(3)
+  reply       String?   @db.VarChar(8)
+  repliedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([senderId, recipientId, day])
+  @@index([recipientId, sentAt])
 }

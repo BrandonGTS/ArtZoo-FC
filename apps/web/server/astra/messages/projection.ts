@@ -1,3 +1,4 @@
+import { greetingPreview } from '../greetings';
 import type { Prisma, Tx } from '@artzoo/db/astra';
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 import { missing, type Actor } from '../contract';
@@ -17,12 +18,23 @@ export const noticeFields = {
 } as const satisfies Prisma.NotificationSelect;
 
 type Row = Prisma.NotificationGetPayload<{ select: typeof noticeFields }>;
-type Content = { name: string; text: string; icon: 'bell' };
+type Content = {
+  name: string;
+  text: string;
+  icon?: 'bell' | 'mail' | 'reply' | 'calendar' | 'heart' | 'ticket';
+  avatar?: string;
+  subjectId?: string;
+  stickerLabel?: string;
+  canRespond?: boolean;
+  answer?: string;
+};
 type Resolver = (tx: Tx, actor: Actor, row: Row, now: Date) => Promise<Content | null>;
 
 // Each resolver must re-read its source and check current access before returning
 // any names, image URLs or navigation ids. Null also covers a missing source.
 const sources = new Map<string, Resolver>([
+  ['greeting', greetingPreview],
+  ['greeting-reply', greetingPreview],
   ['system', async () => ({ name: '系统通知', text: '你收到了一条系统消息。', icon: 'bell' })]
 ]);
 const unavailable: Content = { name: '消息提醒', text: '关联内容已移除或暂时无法查看。', icon: 'bell' };
