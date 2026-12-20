@@ -1,0 +1,108 @@
+import type { getDatabase } from '@artzoo/db/astra';
+
+type Database = ReturnType<typeof getDatabase>;
+const steps = ['receipts', 'rateSamples', 'media', 'activity', 'lottery', 'qq'] as const;
+type Step = (typeof steps)[number];
+
+type Job = (context: {
+  db: Database;
+  now: Date;
+  signal: AbortSignal;
+  each<T extends { id: string }>(items: readonly T[], work: (item: T) => Promise<unknown>): Promise<void>;
+}) => Promise<void>;
+
+export type Tasks = Partial<Record<Step, Job>>;
+const batchSize = 100;
+const day = 24 * 60 * 60 * 1000;
+
+// An expiry can be extended or another worker can delete a row after selection.
+// A zero-row delete is a harmless race. Never remove an entry using its id alone.
+export const maintenance: Tasks = {
+  async receipts({ db, now, each }) {
+    const expiresAt = { lte: now };
+    const rows = await db.requestReceipt.findMany({
+      where: { expiresAt },
+      select: { id: true },
+      orderBy: [{ expiresAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.requestReceipt.deleteMany({ where: { id, expiresAt } }));
+  },
+  async rateSamples({ db, now, each }) {
+    const createdAt = { lt: new Date(now.getTime() - day) };
+    const rows = await db.rateSample.findMany({
+      where: { createdAt },
+      select: { id: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: batchSize
+    });
+    await each(rows, ({ id }) => db.rateSample.deleteMany({ where: { id, createdAt } }));
+  }
+};
+
+type FailureStep = Step | 'database' | 'disconnect' | 'worker';
+const names = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'AggregateError',
+  'DatabaseError',
+  'PrismaClientKnownRequestError',
+  'PrismaClientUnknownRequestError',
+  'PrismaClientInitializationError',
+  'PrismaClientValidationError'
+]);
+const knownCode = /^(?:P\d{4}|[0-9][A-Z0-9]{4}|XX\d{3}|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND)$/;
+const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
+
+export function failure(step: FailureStep, reason: unknown, id?: string) {
+  const error = reason instanceof Error ? reason : undefined;
+  const code = error && 'code' in error ? error.code : undefined;
+  return {
+    step,
+    id: id && uuid.test(id) ? id : undefined,
+    name: error && names.has(error.name) ? error.name : 'Error',
+    code: typeof code === 'string' && knownCode.test(code) ? code : undefined
+  };
+}
+
+export function report(event: ReturnType<typeof failure>) {
+  console.error(JSON.stringify(event));
+}
+
+export async function runMaintenance(
+  db: Database,
+  signal: AbortSignal,
+  now = new Date(),
+  tasks: Tasks = maintenance,
+  onFailure = report
+) {
+  const failed = new Set<Step>();
+  for (const step of steps) {
+    if (signal.aborted) break;
+    const job = tasks[step];
+    if (!job) continue;
+    try {
+      await job({
+        db,
+        now,
+        signal,
+        async each(items, work) {
+          for (const item of items) {
+            if (signal.aborted) break;
+            try {
+              await work(item);
+            } catch (reason) {
+              failed.add(step);
+              onFailure(failure(step, reason, item.id));
+            }
+          }
+        }
+      });
+    } catch (reason) {
+      failed.add(step);
+      onFailure(failure(step, reason));
+    }
+  }
+  return [...failed];
+}

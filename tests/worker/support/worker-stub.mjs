@@ -1,54 +1,78 @@
-const scenario = process.env.REV_WORKER_SCENARIO;
-const originalSetTimeout = globalThis.setTimeout;
-if (scenario === 'repeat')
-  globalThis.setTimeout = (fn, ms, ...args) => originalSetTimeout(fn, ms === 30000 ? 5 : ms, ...args);
-let probes = 0;
-const note = (value) => console.log(JSON.stringify({ test: value }));
-export const environmentIdentity = { notifications: 'simulation-only' };
-export const databaseConfigured = () => scenario !== 'unconfigured';
-export const createOfficialImagePorts = () => ({});
-export function createMaintenanceState(stopping = () => false) {
-  return { failed: 0, stopping };
+import '../../_shared/loader.mjs';
+import '../../_shared/no-network.mjs';
+import { registerHooks } from 'node:module';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const scenario = process.env.ASTRA_TEST_SCENARIO;
+const note = (test) => console.log(JSON.stringify({ test }));
+const fault = () => Object.assign(new Error('private message'), { code: 'P2024' });
+let rounds = 0;
+let active = false;
+
+// The child process has no live database or network. Only its own sleep is accelerated.
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@artzoo/db/astra') return { url: import.meta.url, shortCircuit: true };
+    if (specifier.startsWith('@artzoo/')) throw new Error('Unexpected legacy dependency');
+    if (
+      specifier === 'node:timers/promises' &&
+      (scenario === 'repeat' || scenario === 'recover') &&
+      /\/worker\/(?:src|dist)\/index\.(?:ts|js)$/.test(context.parentURL)
+    )
+      return { url: import.meta.url, shortCircuit: true };
+    return next(specifier, context);
+  }
+});
+
+export async function setTimeout(ms, value, { signal }) {
+  if (ms !== 30000 || active || signal.aborted) throw new Error('Invalid worker pause');
+  note('pause');
+  if (rounds === 2) process.kill(process.pid, 'SIGTERM');
+  await delay(15);
 }
-export function logMaintenanceFailure(step, id, error) {
-  console.error(JSON.stringify({ step, id, error: error.name }));
-}
-export const getDatabase = () => ({});
-export async function disconnectDatabase() {
-  note('disconnected');
-}
+
 export async function checkDatabase() {
-  if (process.env.ARTZOO_PROCESS_ROLE !== 'worker') throw Error('Worker role missing');
+  if (active || process.env.ARTZOO_PROCESS_ROLE !== 'worker') throw new Error('Invalid worker probe');
   note('probe');
-  if (scenario === 'repeat' && ++probes === 3) {
-    process.kill(process.pid, 'SIGTERM');
-    await new Promise((resolve) => originalSetTimeout(resolve, 20));
-  }
-  if (scenario === 'database') throw Error('private');
+  rounds++;
+  if (scenario === 'database' || (scenario === 'recover' && rounds === 1)) throw fault();
 }
-export async function processActivityMaintenance() {
-  note('activity');
-  if (scenario === 'activity') throw Error('private');
-  if (scenario === 'signal') {
-    process.kill(process.pid, 'SIGTERM');
-    await new Promise((r) => setTimeout(r, 50));
-    note('committed');
-  }
-  if (scenario === 'item') return { reduced: 0, cancelled: 0, completed: 0, autoAbsent: 0, failed: 1 };
-  return { reduced: 0, cancelled: 0, completed: 0, autoAbsent: 0, failed: 0 };
+
+function table(step, id) {
+  return {
+    async findMany() {
+      note(step);
+      if (scenario === step) throw fault();
+      return [{ id }];
+    },
+    async deleteMany() {
+      note(step + '-delete');
+      if (scenario === step + '-item') throw fault();
+      active = true;
+      if (scenario === 'signal' && step === 'receipts') {
+        process.kill(process.pid, 'SIGTERM');
+        await delay(30);
+        note('committed');
+      }
+      if (scenario === 'idle' && step === 'rateSamples') {
+        globalThis.setTimeout(() => process.kill(process.pid, 'SIGINT'), 10);
+      }
+      if (scenario === 'repeat') await delay(10);
+      active = false;
+      return { count: 1 };
+    }
+  };
 }
-export async function processLotteryMaintenance() {
-  note('lottery');
-  if (scenario === 'lottery') throw Error('private');
-  return { processed: 0, simulated: 0, failed: scenario === 'lotteryItem' ? 1 : 0, available: true };
+
+export function getDatabase() {
+  return {
+    requestReceipt: table('receipts', '00000000-0000-4000-8000-000000000001'),
+    rateSample: table('rateSamples', '00000000-0000-4000-8000-000000000002')
+  };
 }
-export async function processOfficialEventSync() {
-  note('officialEvents');
-  if (scenario === 'officialEvents') throw Error('private');
-  return { enabled: false, processed: false };
-}
-export async function processSecurityCleanup() {
-  note('cleanup');
-  if (scenario === 'cleanup') throw Error('private');
-  return { rateEvents: 0, sessions: 0, verificationCodes: 0, failed: 0 };
+
+export async function disconnectDatabase() {
+  if (active || scenario === 'disconnect') throw fault();
+  await delay(10);
+  note('disconnected');
 }
