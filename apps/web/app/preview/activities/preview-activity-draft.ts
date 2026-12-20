@@ -35,6 +35,7 @@ export type PreviewActivityDraft = {
   location: string;
   meeting: string;
   startsAt: string | null;
+  registrationLeadMinutes?: number;
   duration: number | null;
   weekdays: number[];
   seriesEnd: 'COUNT' | 'DATE';
@@ -57,6 +58,8 @@ export type PreviewActivityIssue = {
     | 'composition'
     | 'customCapacity'
     | 'location'
+    | 'meeting'
+    | 'registrationLeadMinutes'
     | 'startsAt'
     | 'rescheduleAgreement'
     | 'duration'
@@ -106,6 +109,7 @@ export function createActivityDraft(): PreviewActivityDraft {
     location: '',
     meeting: '',
     startsAt: null,
+    registrationLeadMinutes: 0,
     duration: 90,
     weekdays: [],
     seriesEnd: 'COUNT',
@@ -120,25 +124,31 @@ export function createActivityDraft(): PreviewActivityDraft {
 export function draftFromActivity(activity: PreviewActivity): PreviewActivityDraft {
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const duty = DUTY_CATALOG_DATA.find(
-    ({ enabled, name, type }) => enabled && name === activity.location && type === dutyType
+    ({ enabled, name, type, id }) =>
+      enabled && type === dutyType && (activity.dutyId ? id === activity.dutyId : name === activity.location)
   );
   return {
     ...createActivityDraft(),
     kind: activity.scene === 'OFFLINE' ? 'offline' : dutyType ? 'duty' : 'social',
     mode: activity.mode,
     title: activity.title,
-    dutyType: duty?.type ?? 'OTHER',
-    dutyId: duty?.id,
-    customDuty: activity.location,
-    composition: 'CUSTOM',
+    dutyType: dutyType ?? 'OTHER',
+    dutyId: activity.dutyId ?? duty?.id,
+    customDuty: dutyType === 'OTHER' ? activity.location : '',
+    composition: activity.composition ?? duty?.partyComposition ?? 'CUSTOM',
     seatRequirements:
-      activity.scene === 'GAME'
+      activity.scene === 'GAME' && dutyType
         ? (activity.registrationSeats?.map(({ requirement }) => requirement) ?? [])
         : [],
     capacity: activity.capacity,
     customCapacity: activity.capacity,
     unlimited: activity.capacity === null,
-    location: activity.location,
+    location: activity.scene === 'OFFLINE' ? activity.location : '',
+    registrationLeadMinutes:
+      activity.scene === 'OFFLINE'
+        ? (activity.registrationLeadMinutes ??
+          (Date.parse(activity.startsAt) - Date.parse(activity.registrationClosesAt)) / 60_000)
+        : undefined,
     meeting: activity.scene === 'OFFLINE' ? (activity.meetingInstructions ?? '') : '',
     startsAt: toBeijingPicker(activity.startsAt),
     duration: activity.durationMinutes,
@@ -222,15 +232,62 @@ export function validDuration(value: number | null): value is number {
   return value !== null && Number.isSafeInteger(value) && value >= 1 && value <= 2147483647;
 }
 
+const sizeOf = (text: string) => Array.from(text.trim()).length;
+
+function validateTime(
+  draft: PreviewActivityDraft,
+  { template, now, editing }: { template?: boolean; now?: number; editing?: PreviewActivity }
+): PreviewActivityIssue | undefined {
+  if (!draft.startsAt) return template ? undefined : { field: 'startsAt', message: '请选择开始时间' };
+  let start: Date;
+  try {
+    start = fromBeijingPicker(draft.startsAt);
+    if (draft.startsAt.startsWith('0000') || toBeijingPicker(start) !== draft.startsAt) throw new Error();
+  } catch {
+    return { field: 'startsAt', message: '请选择有效的北京时间' };
+  }
+  if (template || now === undefined) return;
+  const moved = !editing || draft.startsAt !== toBeijingPicker(editing.startsAt);
+  if (start.getTime() <= now) return { field: 'startsAt', message: '开始时间须晚于当前时间' };
+  const closes = registrationDeadline(draft, start);
+  if (draft.kind !== 'offline') {
+    if (moved && closes <= now)
+      return { field: 'startsAt', message: '游戏活动提前 30 分钟截止报名，请选择更晚的开始时间' };
+    return;
+  }
+  if (editing?.scene === 'OFFLINE' && Date.parse(editing.registrationClosesAt) <= now) {
+    if (moved || closes !== Date.parse(editing.registrationClosesAt))
+      return { field: 'registrationLeadMinutes', message: '报名已截止，不能再改动开场或截止时间' };
+  } else if (closes <= now)
+    return { field: 'registrationLeadMinutes', message: '报名截止须晚于当前时间，请调整提前量或开始时间' };
+}
+
+export function registrationDeadline(draft: PreviewActivityDraft, start: Date) {
+  const lead = draft.kind === 'offline' ? (draft.registrationLeadMinutes ?? 0) : 30;
+  return start.getTime() - lead * 60_000;
+}
+
 export function validatePreviewDraft(
   draft: PreviewActivityDraft,
-  schedule: DraftSchedule
+  schedule: DraftSchedule,
+  options: { template?: boolean; now?: number; editing?: PreviewActivity } = {}
 ): PreviewActivityIssue | undefined {
   if (!draft.title.trim()) return { field: 'title', message: '请填写活动名称' };
+  if (sizeOf(draft.title) > ACTIVITY_LIMITS.title) return { field: 'title', message: '活动名称最多 100 字' };
   if (draft.kind === 'duty') {
     if (draft.dutyType === 'OTHER' && !draft.customDuty.trim()) {
       return { field: 'customDuty', message: '请填写副本名称' };
     }
+    if (draft.dutyType === 'OTHER' && sizeOf(draft.customDuty) > 100)
+      return { field: 'customDuty', message: '副本名称最多 100 字' };
+    if (
+      draft.dutyType === 'OTHER' &&
+      draft.composition === 'CUSTOM' &&
+      (!Number.isInteger(draft.customCapacity) ||
+        (draft.customCapacity ?? 0) < 1 ||
+        (draft.customCapacity ?? 0) > ACTIVITY_LIMITS.seats)
+    )
+      return { field: 'customCapacity', message: '请输入 1 至 200 人的活动人数' };
     if (draft.dutyType !== 'OTHER' && !catalogDuty(draft)) {
       return { field: 'dutyId', message: '请选择具体副本' };
     }
@@ -238,7 +295,15 @@ export function validatePreviewDraft(
   if (draft.kind === 'offline' && !draft.location.trim()) {
     return { field: 'location', message: '请填写活动地点' };
   }
-  if (!draft.startsAt) return { field: 'startsAt', message: '请选择开始时间' };
+  if (draft.kind === 'offline') {
+    if (sizeOf(draft.location) > 500) return { field: 'location', message: '活动地点最多 500 字' };
+    if (sizeOf(draft.meeting) > 2000) return { field: 'meeting', message: '集合说明最多 2000 字' };
+    const lead = draft.registrationLeadMinutes ?? 0;
+    if (!Number.isSafeInteger(lead) || lead < 0 || lead > 2147483647)
+      return { field: 'registrationLeadMinutes', message: '请填写不小于 0 的整数分钟' };
+  }
+  const timing = validateTime(draft, options);
+  if (timing) return timing;
   if (!validDuration(draft.duration)) {
     return schedule.error?.field === 'duration'
       ? schedule.error
@@ -268,16 +333,27 @@ export function validatePreviewAgenda(
   duration: number
 ): PreviewActivityIssue | undefined {
   let previous = 0;
-  for (const { id, minutesAfterStart, description } of draftAgendaEntries(draft.agenda)) {
+  let total = 0;
+  const entries = draftAgendaEntries(draft.agenda);
+  if (!entries.length) return { field: 'requirements', message: '请至少添加一项活动安排' };
+  for (const { id, minutesAfterStart, description } of entries) {
     if (minutesAfterStart === null) {
       return { field: agendaField('time', id), message: '请选择安排时间' };
     }
     const message = agendaTimeError(minutesAfterStart, previous, duration);
     if (message) return { field: agendaField('time', id), message };
     if (!description.trim()) return { field: agendaField('description', id), message: '请填写活动安排' };
+    total += sizeOf(description);
+    if (total >= ACTIVITY_LIMITS.description)
+      return {
+        field: agendaField('description', id),
+        message: '活动安排和参与要求合计最多 2000 字，请缩短安排'
+      };
     previous = minutesAfterStart;
   }
   if (!draft.requirements.trim()) return { field: 'requirements', message: '请填写参与要求' };
+  if (total + sizeOf(draft.requirements) > ACTIVITY_LIMITS.description)
+    return { field: 'requirements', message: '活动安排和参与要求合计最多 2000 字' };
 }
 
 export function activityFromDraft(
@@ -309,11 +385,12 @@ export function activityFromDraft(
       mode: 'SINGLE',
       location: draft.location.trim() || '待填地点',
       capacity: draft.unlimited ? null : (draft.capacity ?? 0),
-      registrationClosesAt: startIso,
+      registrationClosesAt: new Date(registrationDeadline(draft, start)).toISOString(),
+      registrationLeadMinutes: draft.registrationLeadMinutes ?? 0,
       meetingInstructions: draft.meeting.trim()
     };
   }
-  const registrationClosesAt = new Date(start.getTime() - 30 * 60_000).toISOString();
+  const registrationClosesAt = new Date(registrationDeadline(draft, start)).toISOString();
   const game = {
     ...base,
     scene: 'GAME' as const,

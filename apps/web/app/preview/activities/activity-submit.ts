@@ -1,0 +1,117 @@
+import { isMemberId, toBeijingPicker } from '@artzoo/domain';
+import { AccountApiError } from '../../../components/account/api';
+import { apiWrite } from '../client';
+import type { createImageBatch, MediaProgress } from '../media-client';
+import type { Published } from './activity-client';
+import {
+  draftSeatTemplate,
+  type PreviewActivityDraft,
+  type PreviewActivityTemplate
+} from './preview-activity-draft';
+
+export type ActivityTemplateRecord = { id: string; version: number; template: PreviewActivityTemplate };
+export type ActivityCommand =
+  | { action: 'create' }
+  | { action: 'edit'; id: string; scheduleVersion: number }
+  | { action: 'template-save'; id?: string; version?: number }
+  | { action: 'template-remove'; id: string; version: number };
+type Options = {
+  signal: AbortSignal;
+  cover?: ReturnType<typeof createImageBatch>;
+  onProgress?: (progress: MediaProgress) => void;
+};
+type Write = (path: string, body: object, requestId: string) => Promise<unknown>;
+
+function invalid(message: string): never {
+  throw new AccountApiError({ code: 'VALIDATION_ERROR', message });
+}
+
+// The editor keeps inactive fields when switching tabs. They must not become
+// public data or part of a saved template for the other kind of activity.
+export function activityPayload(draft: PreviewActivityDraft, artwork = draft.artwork): PreviewActivityDraft {
+  if (draft.mode !== 'SINGLE') invalid('请选择单次活动。');
+  if (artwork && !isMemberId(/^\/api\/astra\/media\/([^/]+)\/preview$/.exec(artwork)?.[1] ?? ''))
+    invalid('封面地址无效，请重新选择图片。');
+  const duty = draft.kind === 'duty';
+  const offline = draft.kind === 'offline';
+  const seats = draftSeatTemplate(draft);
+  return {
+    ...draft,
+    title: draft.title.trim(),
+    dutyId: duty && draft.dutyType !== 'OTHER' ? draft.dutyId : undefined,
+    customDuty: duty && draft.dutyType === 'OTHER' ? draft.customDuty.trim() : '',
+    capacity: duty ? seats.length : offline && draft.unlimited ? null : draft.capacity,
+    unlimited: offline && draft.unlimited,
+    seatRequirements: draft.seatRequirements.length
+      ? seats.map(({ requirement }, index) => draft.seatRequirements[index] ?? requirement)
+      : [],
+    location: offline ? draft.location.trim() : '',
+    meeting: offline ? draft.meeting.trim() : '',
+    registrationLeadMinutes: offline ? (draft.registrationLeadMinutes ?? 0) : undefined,
+    agenda: draft.agenda.map(({ id, minutesAfterStart, description }) => ({
+      id,
+      minutesAfterStart,
+      description: description.trim()
+    })),
+    requirements: draft.requirements.trim(),
+    artwork: artwork || undefined
+  };
+}
+
+function verify(result: unknown, command: ActivityCommand): Published | { id: string } {
+  const row = result as Partial<Published> & { version?: number };
+  if (
+    row &&
+    typeof row.id === 'string' &&
+    isMemberId(row.id) &&
+    (!('id' in command) || !command.id || row.id === command.id)
+  ) {
+    if (command.action === 'template-remove') return { id: row.id };
+    if (command.action === 'template-save') {
+      if (Number.isSafeInteger(row.version) && row.version! > (command.version ?? 0)) return { id: row.id };
+    } else if (
+      typeof row.startsAt === 'string' &&
+      Number.isFinite(Date.parse(row.startsAt)) &&
+      Number.isSafeInteger(row.scheduleVersion) &&
+      row.scheduleVersion! > (command.action === 'edit' ? command.scheduleVersion : 0) &&
+      Array.isArray(row.ids) &&
+      row.ids.length === 1 &&
+      row.ids[0] === row.id
+    ) {
+      toBeijingPicker(row.startsAt);
+      return row as Published;
+    }
+  }
+  throw new AccountApiError({ code: 'SERVICE_UNAVAILABLE', message: '暂时无法确认保存结果，请重试。' });
+}
+
+// Receipts belong to one account and this dialog. A lost template response
+// must not accidentally become a second activity, or vice versa.
+export function activityWriter(owner: string, send: Write = apiWrite) {
+  const receipts = new Map<string, { body: string; requestId: string }>();
+  return async (viewer: string, command: ActivityCommand, draft: PreviewActivityDraft, options: Options) => {
+    options.signal.throwIfAborted();
+    if (owner !== viewer || !isMemberId(viewer)) invalid('账号已变更，请重新打开活动。');
+    const { action, ...fields } = command;
+    let body: object = fields;
+    if (action !== 'template-remove') {
+      const state = activityPayload(draft, options.cover ? '' : draft.artwork);
+      const uploaded = await options.cover?.run(viewer, {
+        signal: options.signal,
+        onProgress: options.onProgress
+      });
+      options.signal.throwIfAborted();
+      if (options.cover && !uploaded?.[0]?.preview) invalid('未收到封面，请重试上传。');
+      body = { ...fields, draft: uploaded ? activityPayload(state, uploaded[0]!.preview) : state };
+    }
+    const serialized = JSON.stringify(body);
+    const pending = receipts.get(action);
+    const requestId = pending?.body === serialized ? pending.requestId : crypto.randomUUID();
+    receipts.set(action, { body: serialized, requestId });
+    const result = await send('activities/' + action, body, requestId);
+    options.signal.throwIfAborted();
+    const accepted = verify(result, command);
+    receipts.delete(action);
+    return accepted;
+  };
+}

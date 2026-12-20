@@ -16,17 +16,17 @@ import {
   type PartyComposition,
   type SeatRequirement
 } from '@artzoo/domain';
-import { ConfigProvider, DatePicker, Input, InputNumber, Select, TimePicker } from 'antd';
+import { Button, ConfigProvider, DatePicker, Input, InputNumber, Select, TimePicker } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs, { type Dayjs } from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import {
-  type ChangeEvent,
   type CSSProperties,
   type FormEvent,
   type ReactNode,
   useCallback,
   useId,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState
@@ -54,11 +54,8 @@ import {
   draftFromActivity,
   draftSchedule,
   draftSeatTemplate,
-  editedActivities,
   isDraftSeries,
   validDuration,
-  validatePreviewAgenda,
-  saveActivityTemplate,
   validatePreviewDraft,
   type ActivityKind,
   type PreviewAgendaEntry,
@@ -67,14 +64,16 @@ import {
 } from './preview-activity-draft';
 import { previewManagementAvailability } from './activity-session';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
-import {
-  previewActivitySeats,
-  previewSeatMember,
-  usePreviewActivityRegistration
-} from './preview-activity-registrations';
+import { previewActivitySeats } from './activities-preview-data';
+import { apiRead, errorDetail } from '../client';
+import { usePreviewAccount } from '../profile/preview-account';
+import { activityChanged } from './activity-client';
+import { useActivityCover } from './activity-cover';
+import { activityWriter, type ActivityCommand, type ActivityTemplateRecord } from './activity-submit';
+import { ActivityTemplateDialog, templateActions, type TemplateAction } from './activity-template-dialog';
 import '../../../components/activities/activity-publisher.css';
 
-import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
+import { PreviewCoverInput } from '../preview-cover-input';
 
 dayjs.extend(utc);
 
@@ -97,11 +96,13 @@ const kinds: { value: ActivityKind; label: string; icon: string }[] = [
 ];
 const frequencies = [
   { value: 'SINGLE', label: '单次' },
-  { value: 'SERIES', label: '长期' }
+  { value: 'SERIES', label: '长期', disabled: true }
 ] as const;
 const menuItems = [
   { key: 'save', label: '保存活动模板' },
-  { key: 'use', label: '使用模板' }
+  { key: 'use', label: templateActions.use },
+  { key: 'overwrite', label: templateActions.overwrite },
+  { key: 'remove', label: templateActions.remove, danger: true }
 ];
 const compositionOptions = (Object.keys(PARTY_COMPOSITION_LABELS) as PartyComposition[]).map((value) => ({
   value,
@@ -166,7 +167,7 @@ function Choices<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string; icon?: string }[];
+  options: readonly { value: T; label: string; icon?: string; disabled?: boolean }[];
   onChange(value: T): void;
   wide?: boolean;
 }) {
@@ -180,6 +181,7 @@ function Choices<T extends string>({
             <input
               type="radio"
               name={name}
+              disabled={option.disabled}
               checked={value === option.value}
               onChange={() => onChange(option.value)}
             />
@@ -213,6 +215,7 @@ function NumberField({
   suffix,
   min = 1,
   max,
+  disabled,
   field,
   message
 }: FieldFeedback & {
@@ -222,6 +225,7 @@ function NumberField({
   suffix: string;
   min?: number;
   max?: number;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label} field={field} message={message}>
@@ -232,6 +236,7 @@ function NumberField({
           onChange={onChange}
           min={min}
           max={max}
+          disabled={disabled}
           precision={0}
           suffix={suffix}
           controls={false}
@@ -396,7 +401,7 @@ function AgendaFields({
                   {...control}
                   autoSize={{ minRows: 1, maxRows: 5 }}
                   value={description}
-                  maxLength={ACTIVITY_LIMITS.description}
+                  count={{ max: ACTIVITY_LIMITS.description, strategy: (value) => Array.from(value).length }}
                   placeholder="例如集合或热身"
                   onChange={(event) => updateEntry(id, { description: event.target.value })}
                 />
@@ -441,9 +446,9 @@ export default function CreateActivityDialog({
   open,
   calendarCard,
   referenceHasActivities,
-  editing,
+  editing: initial,
   onClose,
-  onPublish
+  onPublished
 }: {
   day: string;
   open: boolean;
@@ -451,26 +456,37 @@ export default function CreateActivityDialog({
   referenceHasActivities: boolean;
   editing?: PreviewActivity;
   onClose(): void;
-  onPublish(activities: PreviewActivity[]): boolean;
+  onPublished(result: { id: string; startsAt: string }): void;
 }) {
+  const { viewerId, access } = usePreviewAccount();
+  const [editing, setEditing] = useState(initial);
+  const [chosenDay, rememberDay] = useState<string>();
   const [draft, setDraft] = useState(() => (editing ? draftFromActivity(editing) : createActivityDraft()));
   const [feedback, setFeedback] = useState('');
   const disconnected = useOffline();
   const [issue, setIssue] = useState<PreviewActivityIssue>();
   const [rescheduleAgreed, setRescheduleAgreed] = useState(false);
-  const [readingCover, setReadingCover] = useState(false);
-  const [coverError, setCoverError] = useState('');
-  const coverRevision = useRef(0);
+  const cover = useActivityCover(viewerId);
+  const { reading: readingCover, error: coverError } = cover;
+  const artwork = cover.selection ? cover.selection.preview : draft.artwork;
+  const [save] = useState(() => activityWriter(viewerId));
+  const [status, report] = useState('');
+  const [error, fail] = useState('');
+  const [templateMenu, menu] = useState<TemplateAction>();
+  const [conflict, setConflict] = useState(false);
+  const [confirmReload, askReload] = useState(false);
+  const active = useRef<AbortController>(undefined);
+  const busy = !!status;
   const published = useRef(false);
   const templateSection = useRef<HTMLElement>(null);
-  const {
-    activities,
-    template,
-    saveTemplate,
-    gameRestricted,
-    now: currentTime,
-    writeError
-  } = usePreviewActivityPlanning();
+  const { gameRestricted, now: currentTime } = usePreviewActivityPlanning();
+
+  useEffect(
+    () => () => {
+      active.current?.abort();
+    },
+    []
+  );
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
   useLayoutEffect(() => {
@@ -510,10 +526,10 @@ export default function CreateActivityDialog({
   const custom = duty && draft.dutyType === 'OTHER';
   const selectedDuty = catalogDuty(draft);
   const seats = draftSeatTemplate(draft);
-  const start = fromBeijingPicker(draft.startsAt ?? day + 'T00:00');
-  const startDay = draft.startsAt?.slice(0, 10) ?? day;
+  const startDay = draft.startsAt?.slice(0, 10) ?? chosenDay ?? day;
+  const start = fromBeijingPicker(draft.startsAt ?? startDay + 'T00:00');
   const weekday = toBeijingParts(start).weekday || 7;
-  const schedule = draftSchedule(draft, day);
+  const schedule = draftSchedule(draft, startDay);
   const periodTotal = schedule.periods?.length || 0;
   const lastPeriod = schedule.periods?.at(-1);
   const freshPreview = activityFromDraft(
@@ -522,19 +538,16 @@ export default function CreateActivityDialog({
     start,
     series ? { seriesId: formId, number: 1, total: periodTotal } : undefined
   );
-  const preview = editing
-    ? {
-        ...editing,
-        title: draft.title,
-        artwork: draft.artwork,
-        startsAt: start.toISOString(),
-        durationMinutes: draft.duration ?? 0
-      }
-    : freshPreview;
-  const { registration, registeredCount, roster } = usePreviewActivityRegistration(editing ?? freshPreview);
+  const preview = editingSeries
+    ? { ...editing, startsAt: start.toISOString() }
+    : { ...freshPreview, registeredCount: editing?.registeredCount ?? 0 };
   const changesStart = editing && draft.startsAt !== toBeijingPicker(editing.startsAt);
+  const offlineClosed =
+    editing?.scene === 'OFFLINE' && Date.parse(editing.registrationClosesAt) <= currentTime;
   const canChangeStart =
-    !editing || previewManagementAvailability(editing, registeredCount, currentTime).reschedule;
+    !editing ||
+    (!offlineClosed &&
+      previewManagementAvailability(editing, editing.registeredCount, currentTime).reschedule);
   const agreementErrorId = formId + '-reschedule-agreement-error';
   const dutyOptions = DUTY_CATALOG_DATA.filter(({ enabled, type }) => enabled && type === draft.dutyType).map(
     ({ id, name }) => ({ value: id, label: name })
@@ -554,6 +567,7 @@ export default function CreateActivityDialog({
     setDraft((current) => ({ ...current, [key]: value }));
     setIssue(undefined);
     setFeedback('');
+    fail('');
   }
 
   function changeDuty(type: DutyType) {
@@ -571,134 +585,155 @@ export default function CreateActivityDialog({
     );
   }
 
-  async function selectCover(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
-    const revision = ++coverRevision.current;
-    setReadingCover(true);
-    setCoverError('');
+  function loadDraft(next: PreviewActivityDraft) {
+    cover.clear();
+    setDraft(next);
+    setIssue(undefined);
+    setRescheduleAgreed(false);
+    setFeedback('');
+    fail('');
+  }
+
+  function check(template: boolean): PreviewActivityIssue | undefined {
+    const invalid = validatePreviewDraft(draft, schedule, { template, editing, now: currentTime });
+    if (invalid) return invalid;
+    if (!editing) return;
+    if (changesStart && !canChangeStart)
+      return { field: 'startsAt', message: '当前活动已不能改期。' } as const;
+    const next = activityFromDraft(draft, editing.id, start);
+    if (next.scene === 'OFFLINE' && next.capacity !== null && next.capacity < editing.registeredCount)
+      return { field: 'capacity', message: '人数上限不能低于当前已报名人数' } as const;
+    if (next.scene === 'GAME' && editing.scene === 'GAME') {
+      const seats = previewActivitySeats(next);
+      const incompatible = previewActivitySeats(editing).some((slot, index) => {
+        if (!slot.occupied) return false;
+        const requirement = seats[index]?.requirement;
+        const job = slot.member?.job;
+        return !requirement || (duty && !!job && !jobMeetsSeat(requirement, job));
+      });
+      if (incompatible)
+        return {
+          field: duty ? 'seats' : 'capacity',
+          message: '请保留已报名席位，并确保原职业符合要求'
+        } as const;
+    }
+  }
+
+  async function submit(command: ActivityCommand) {
+    if (disconnected || readingCover || active.current || published.current || !access.canHost) return;
+    const template = command.action === 'template-save';
+    const remove = command.action === 'template-remove';
+    if (!remove) {
+      if (blocked && !template) return;
+      const invalid = check(template);
+      if (invalid) {
+        fail('');
+        setFeedback('');
+        menu(undefined);
+        setIssue(invalid);
+        return;
+      }
+    }
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    setFeedback('');
+    fail('');
+    const saving = remove
+      ? '正在删除模板…'
+      : template
+        ? '正在保存模板…'
+        : editing
+          ? '正在保存修改…'
+          : '正在发布活动…';
+    report(saving);
     try {
-      const data = await readPreviewImage(file);
-      if (coverRevision.current === revision) setDraft((current) => ({ ...current, artwork: data }));
-    } catch {
-      if (coverRevision.current === revision) setCoverError('无法读取封面，请重新选择图片');
+      const result = await save(viewerId, command, draft, {
+        signal,
+        cover: cover.selection?.batch,
+        onProgress: ({ loaded, total, completed }) => {
+          if (!signal.aborted)
+            report(completed ? saving : '上传封面 ' + Math.floor((100 * loaded) / total) + '%');
+        }
+      });
+      if (signal.aborted) return;
+      window.dispatchEvent(new Event(activityChanged));
+      if ('startsAt' in result) {
+        published.current = true;
+        onPublished(result);
+      } else {
+        menu(undefined);
+        setFeedback(remove ? '已删除活动模板' : '已保存活动模板');
+        templateSection.current?.scrollIntoView({ block: 'nearest' });
+      }
+    } catch (reason) {
+      if (signal.aborted) return;
+      const { code, message } = errorDetail(reason);
+      fail(message);
+      if (code === 'CONFLICT' || code === 'NOT_FOUND') {
+        if (editing) setConflict(true);
+        window.dispatchEvent(new Event(activityChanged));
+      }
     } finally {
-      if (coverRevision.current === revision) setReadingCover(false);
+      if (!signal.aborted) report('');
+      active.current = undefined;
+    }
+  }
+
+  async function reload() {
+    if (!editing || active.current || disconnected) return;
+    const controller = new AbortController();
+    active.current = controller;
+    report('正在读取最新活动…');
+    try {
+      const current = await apiRead<PreviewActivity>(
+        'activities/detail?id=' + encodeURIComponent(editing.id),
+        controller.signal
+      );
+      if (controller.signal.aborted) return;
+      if (current.id !== editing.id || !current.owned || current.canceled)
+        return fail('活动已失效，无法继续编辑。');
+      loadDraft(draftFromActivity(current));
+      setEditing(current);
+      setConflict(false);
+    } catch (reason) {
+      if (!controller.signal.aborted) fail(errorDetail(reason).message);
+    } finally {
+      if (!controller.signal.aborted) {
+        report('');
+        askReload(false);
+      }
+      active.current = undefined;
     }
   }
 
   function templateAction(key: string) {
-    if (key === 'save') {
-      setFeedback(
-        !disconnected && !writeError && saveTemplate(saveActivityTemplate(draft, day))
-          ? '已保存活动模板'
-          : '活动模板未保存，请稍后再试。'
-      );
-    } else if (template) {
-      coverRevision.current++;
-      setReadingCover(false);
-      setDraft(applyActivityTemplate(template, startDay));
-      setIssue(undefined);
-      setCoverError('');
-      setFeedback('已使用活动模板');
-    } else {
-      setFeedback('请先保存活动模板');
-    }
-    templateSection.current?.scrollIntoView({ block: 'nearest' });
+    fail('');
+    if (key === 'save') void submit({ action: 'template-save' });
+    else if (key === 'remove' || key === 'use' || key === 'overwrite') menu(key);
+  }
+
+  function confirmTemplate({ id, version, template }: ActivityTemplateRecord) {
+    if (templateMenu === 'use') {
+      const next = applyActivityTemplate(template, startDay);
+      rememberDay(startDay);
+      loadDraft(next);
+      menu(undefined);
+      if (next.kind === 'duty' && next.dutyType !== 'OTHER' && !catalogDuty(next))
+        setIssue({ field: 'dutyId', message: '模板里的副本已失效，请重新选择。' });
+      else {
+        setFeedback('已使用活动模板');
+        templateSection.current?.scrollIntoView({ block: 'nearest' });
+      }
+    } else
+      void submit({ action: templateMenu === 'remove' ? 'template-remove' : 'template-save', id, version });
   }
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (writeError || disconnected || readingCover || published.current || blocked) return;
-    const invalid = editingSeries
-      ? validatePreviewAgenda(draft, editing.durationMinutes)
-      : validatePreviewDraft(draft, schedule);
-    if (invalid) {
-      setIssue(invalid);
-      return;
-    }
-    if (editing) {
-      const now = currentTime;
-      if (changesStart) {
-        if (!canChangeStart) {
-          setIssue({ field: 'startsAt', message: '已有成员报名，距开场不足 4 小时，开始时间不可修改。' });
-          return;
-        }
-        if (start.getTime() <= now) {
-          setIssue({ field: 'startsAt', message: '新的开始时间须晚于当前时间' });
-          return;
-        }
-        if (editingSeries && !rescheduleAgreed) {
-          setIssue({ field: 'rescheduleAgreement', message: '请确认已征得全员同意' });
-          return;
-        }
-      }
-      const next = activityFromDraft(draft, editing.id, start);
-      const timing = { startsAt: changesStart ? next.startsAt : editing.startsAt };
-      let updated: PreviewActivity;
-      if (editing.mode === 'SERIES') {
-        updated = { ...editing, ...timing, agenda: next.agenda, requirements: next.requirements };
-      } else if (editing.scene === 'OFFLINE' && next.mode === 'SINGLE' && next.scene === 'OFFLINE') {
-        if (next.capacity !== null && next.capacity < registeredCount) {
-          setIssue({ field: 'capacity', message: '人数上限不能低于当前已报名人数' });
-          return;
-        }
-        updated = {
-          ...editing,
-          ...next,
-          ...timing,
-          registeredCount: editing.registeredCount,
-          registrationClosesAt:
-            changesStart && start.getTime() < Date.parse(editing.registrationClosesAt)
-              ? next.startsAt
-              : editing.registrationClosesAt
-        };
-      } else if (editing.scene === 'GAME' && next.mode === 'SINGLE' && next.scene === 'GAME') {
-        const originalSeats = previewActivitySeats(editing);
-        const occupiedSeats = roster.scene === 'GAME' ? previewActivitySeats(roster) : originalSeats;
-        const newSeats = previewActivitySeats(next);
-        const invalidSeat = occupiedSeats.some((seat, index) => {
-          const mine = registration?.scene === 'GAME' && registration.seatNumber === index + 1;
-          if (!mine && !seat.occupied) return false;
-          const requirement = newSeats[index]?.requirement;
-          const job = mine ? registration.job : (seat.member?.job ?? previewSeatMember(editing, index)?.job);
-          return !requirement || (next.dutyType && (!job || !jobMeetsSeat(requirement, job)));
-        });
-        if (invalidSeat) {
-          setIssue({ field: duty ? 'seats' : 'capacity', message: '请保留已报名席位，并确保原职业符合要求' });
-          return;
-        }
-        updated = {
-          ...editing,
-          ...next,
-          ...timing,
-          location: duty ? next.location : editing.location,
-          registeredCount: editing.registeredCount,
-          registrationClosesAt: changesStart ? next.registrationClosesAt : editing.registrationClosesAt,
-          continued: changesStart ? undefined : editing.continued,
-          registrationSeats: newSeats.map((seat, index) =>
-            originalSeats[index]?.occupied
-              ? { ...seat, occupied: true, member: previewSeatMember(editing, index) }
-              : seat
-          )
-        };
-      } else return;
-      published.current = onPublish(editedActivities(activities, editing, updated, now));
-      return;
-    }
-    const id = crypto.randomUUID();
-    const items = series
-      ? (schedule.periods ?? []).map(({ startsAt }, index) =>
-          activityFromDraft(draft, id + '-' + (index + 1), startsAt, {
-            seriesId: id,
-            number: index + 1,
-            total: periodTotal
-          })
-        )
-      : [activityFromDraft(draft, id, start)];
-    if (!items.length) return;
-    published.current = onPublish(items);
+    if (!editing) return void submit({ action: 'create' });
+    if (!editing.scheduleVersion) return fail('无法确认活动版本，请重新打开。');
+    void submit({ action: 'edit', id: editing.id, scheduleVersion: editing.scheduleVersion });
   }
 
   const startField = (
@@ -710,13 +745,14 @@ export default function CreateActivityDialog({
         <>
           <DatePicker
             {...control}
-            value={dayjs(draft.startsAt ?? day + 'T00:00')}
+            value={dayjs.utc(draft.startsAt ?? startDay + 'T00:00')}
+            showNow={false}
             showTime={{ format: 'HH:mm' }}
             needConfirm
             allowClear={false}
             disabled={!canChangeStart}
             inputReadOnly
-            format={(value) => (draft.startsAt ? value.format('YYYY-MM-DD HH:mm') : day + ' · 选择时间')}
+            format={(value) => (draft.startsAt ? value.format('YYYY-MM-DD HH:mm') : startDay + ' · 选择时间')}
             classNames={{
               popup: {
                 root: editing
@@ -740,7 +776,11 @@ export default function CreateActivityDialog({
             }}
           />
           {!canChangeStart && (
-            <p className={styles.caption}>已有成员报名，距开场不足 4 小时，开始时间不可修改。</p>
+            <p className={styles.caption}>
+              {offlineClosed
+                ? '报名已截止，不能修改开始和截止时间。'
+                : '已有成员报名，距开场不足 4 小时，开始时间不可修改。'}
+            </p>
           )}
         </>
       )}
@@ -754,15 +794,15 @@ export default function CreateActivityDialog({
       title={editing ? '编辑活动' : '创建活动'}
       footer={null}
       closable={false}
-      onCancel={onClose}
+      keyboard={!busy && !templateMenu && !confirmReload}
+      mask={{ closable: !busy && !templateMenu && !confirmReload }}
+      onCancel={() => {
+        if (!active.current && !templateMenu && !confirmReload) onClose();
+      }}
       afterClose={() => {
         if (!published.current) return;
         published.current = false;
-        setDraft(createActivityDraft());
-        setFeedback('');
-        setIssue(undefined);
-        setRescheduleAgreed(false);
-        setCoverError('');
+        loadDraft(createActivityDraft());
       }}
       className={homeStyles.previewDialog + ' ' + styles.modal}
       classNames={{
@@ -778,6 +818,7 @@ export default function CreateActivityDialog({
               <OperationMenu
                 label="活动模板菜单"
                 items={menuItems}
+                disabled={busy || readingCover || disconnected}
                 icon={<PreviewOperationIcon />}
                 compositeKeyboard
                 onAction={templateAction}
@@ -788,13 +829,21 @@ export default function CreateActivityDialog({
             type="button"
             className={controlStyles.close + ' ' + styles.close}
             aria-label={editing ? '关闭编辑活动' : '关闭创建活动'}
+            disabled={busy}
             onClick={onClose}
           >
             <span className={controlStyles.closeIcon} aria-hidden="true" />
           </button>
         </div>
-        <form id={formId} ref={measureCard} className={styles.grid} style={formTokens} onSubmit={publish}>
-          <div className={styles.formContent}>
+        <form
+          id={formId}
+          ref={measureCard}
+          className={styles.grid}
+          style={formTokens}
+          onSubmit={publish}
+          aria-busy={busy}
+        >
+          <div className={styles.formContent} inert={busy}>
             {!editing && (
               <section className={styles.section} ref={templateSection}>
                 <div className={styles.kindField}>
@@ -802,11 +851,23 @@ export default function CreateActivityDialog({
                     label="活动类型"
                     value={draft.kind}
                     options={kinds}
-                    onChange={(value) => update('kind', value)}
+                    onChange={(kind) => {
+                      setDraft((current) => ({
+                        ...current,
+                        kind,
+                        mode: 'SINGLE',
+                        seatRequirements: [],
+                        unlimited: kind === 'offline' && current.unlimited,
+                        registrationLeadMinutes: kind === 'offline' ? 0 : undefined
+                      }));
+                      setIssue(undefined);
+                      setFeedback('');
+                      fail('');
+                    }}
                     wide
                   />
                   <p className={styles.notice} role="status">
-                    {blocked ? '当前记点已达 3 点，暂时只能发起线下活动。' : feedback}
+                    {feedback || (blocked ? '当前记点已达 3 点，暂时只能发起线下活动。' : '')}
                   </p>
                 </div>
                 {duty && (
@@ -828,7 +889,7 @@ export default function CreateActivityDialog({
                       <Input
                         {...control}
                         value={draft.title}
-                        maxLength={ACTIVITY_LIMITS.title}
+                        count={{ max: ACTIVITY_LIMITS.title, strategy: (value) => Array.from(value).length }}
                         data-guide="title"
                         placeholder="例如 周末部队合照"
                         onChange={(event) => update('title', event.target.value)}
@@ -854,7 +915,7 @@ export default function CreateActivityDialog({
                             <Input
                               {...control}
                               value={draft.customDuty}
-                              maxLength={100}
+                              count={{ max: 100, strategy: (value) => Array.from(value).length }}
                               onChange={(event) => update('customDuty', event.target.value)}
                             />
                           )}
@@ -886,17 +947,17 @@ export default function CreateActivityDialog({
                           <Input
                             {...control}
                             value={draft.location}
-                            maxLength={500}
+                            count={{ max: 500, strategy: (value) => Array.from(value).length }}
                             onChange={(event) => update('location', event.target.value)}
                           />
                         )}
                       </Field>
-                      <Field label="集合说明（选填）">
+                      <Field label="集合说明（选填）" {...fieldFeedback('meeting')}>
                         {(control) => (
                           <Input
                             {...control}
                             value={draft.meeting}
-                            maxLength={2000}
+                            count={{ max: 2000, strategy: (value) => Array.from(value).length }}
                             onChange={(event) => update('meeting', event.target.value)}
                           />
                         )}
@@ -999,6 +1060,29 @@ export default function CreateActivityDialog({
                 </section>
                 <section className={styles.section} data-activity-field={duty ? 'seats' : undefined}>
                   <h2>报名设置</h2>
+                  {offline && (
+                    <div className={styles.fields}>
+                      <NumberField
+                        label="提前截止报名"
+                        {...fieldFeedback('registrationLeadMinutes')}
+                        value={draft.registrationLeadMinutes ?? null}
+                        min={0}
+                        max={2147483647}
+                        disabled={offlineClosed}
+                        onChange={(value) => update('registrationLeadMinutes', value ?? undefined)}
+                        suffix="分钟"
+                      />
+                    </div>
+                  )}
+                  <p className={styles.caption}>
+                    {offline ? '填 0 表示开场时截止报名。' : '游戏活动提前 30 分钟截止报名。'}
+                    {draft.startsAt &&
+                      freshPreview.registrationClosesAt &&
+                      Date.parse(freshPreview.registrationClosesAt) > 0 &&
+                      ' 截止于 ' +
+                        toBeijingPicker(freshPreview.registrationClosesAt).replace('T', ' ') +
+                        '（北京时间）'}
+                  </p>
                   {issue?.field === 'seats' && (
                     <p className={styles.error} role="alert">
                       {issue.message}
@@ -1125,7 +1209,10 @@ export default function CreateActivityDialog({
               </section>
             )}
             <section className={styles.section}>
-              <h2>活动说明</h2>
+              <div className={styles.sectionHeading}>
+                <h2>活动说明</h2>
+                <span>安排和参与要求合计最多 2000 字</span>
+              </div>
               <AgendaFields
                 entries={draftAgendaEntries(draft.agenda)}
                 startsAt={draft.startsAt}
@@ -1139,7 +1226,10 @@ export default function CreateActivityDialog({
                     {...control}
                     rows={2}
                     value={draft.requirements}
-                    maxLength={ACTIVITY_LIMITS.description}
+                    count={{
+                      max: ACTIVITY_LIMITS.description,
+                      strategy: (value) => Array.from(value).length
+                    }}
                     placeholder="例如提前准备装备，或填写「无」"
                     onChange={(event) => update('requirements', event.target.value)}
                   />
@@ -1149,18 +1239,22 @@ export default function CreateActivityDialog({
           </div>
           <aside className={styles.preview} aria-label="活动预览">
             <article className={cardStyles.activityCard + ' ' + styles.previewCard}>
-              <div
-                className={cardStyles.activityCover + ' ' + styles.cover}
-                data-filled={Boolean(draft.artwork)}
-              >
-                {draft.artwork && (
-                  <div className={styles.coverImage} style={{ backgroundImage: `url("${draft.artwork}")` }} />
+              <div className={cardStyles.activityCover + ' ' + styles.cover} data-filled={Boolean(artwork)}>
+                {artwork && (
+                  <div className={styles.coverImage} style={{ backgroundImage: `url("${artwork}")` }} />
                 )}
                 {!editingSeries && (
                   <PreviewCoverInput
-                    label={readingCover ? '正在读取封面' : draft.artwork ? '更换封面' : '上传封面'}
+                    label={
+                      readingCover
+                        ? '正在读取封面'
+                        : cover.selection || draft.artwork
+                          ? '更换封面'
+                          : '上传封面'
+                    }
+                    disabled={busy}
                     errorId={coverError ? coverErrorId : undefined}
-                    onChange={selectCover}
+                    onChange={cover.pick}
                   />
                 )}
                 {coverError && (
@@ -1177,20 +1271,79 @@ export default function CreateActivityDialog({
                 />
               </div>
             </article>
-            {(disconnected || writeError) && (
-              <p className={styles.notice} role="status">
-                {disconnected ? offlineDraft : writeError}
+            {!editingSeries && (cover.selection || draft.artwork) && (
+              <p className={styles.notice}>
+                {cover.selection && !artwork
+                  ? '浏览器无法预览这张封面，上传时将检查图片。'
+                  : '活动发布后封面可公开查看。'}
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={busy}
+                  onClick={() => {
+                    cover.clear();
+                    update('artwork', undefined);
+                  }}
+                >
+                  移除封面
+                </Button>
               </p>
+            )}
+            {(disconnected || status) && (
+              <p className={styles.notice} role="status">
+                {disconnected ? offlineDraft : status}
+              </p>
+            )}
+            {error && !templateMenu && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+            {conflict && (
+              <Button onClick={() => askReload(true)} disabled={disconnected || busy}>
+                重新读取活动
+              </Button>
             )}
             <button
               type="submit"
               className={detailStyles.register + ' ' + styles.publish}
-              disabled={!!writeError || disconnected || readingCover || blocked}
+              disabled={busy || disconnected || readingCover || blocked || series || !access.canHost}
             >
               {editing ? '保存修改' : '发布活动'}
             </button>
           </aside>
         </form>
+        {templateMenu && (
+          <ActivityTemplateDialog
+            action={templateMenu}
+            busy={busy}
+            disconnected={disconnected}
+            message={disconnected ? offlineDraft : error}
+            onConfirm={confirmTemplate}
+            onClose={() => {
+              menu(undefined);
+              fail('');
+            }}
+          />
+        )}
+        {confirmReload && (
+          <PaperModal
+            open
+            title="重新读取活动"
+            className={homeStyles.previewDialog}
+            okText="确认重新读取"
+            cancelText="保留草稿"
+            onOk={reload}
+            onCancel={() => {
+              if (!busy) askReload(false);
+            }}
+            confirmLoading={busy}
+            okButtonProps={{ disabled: disconnected }}
+            cancelButtonProps={{ disabled: busy }}
+          >
+            <p>最新活动将替换当前草稿，未保存的修改会丢失。</p>
+          </PaperModal>
+        )}
       </ConfigProvider>
     </PaperModal>
   );
