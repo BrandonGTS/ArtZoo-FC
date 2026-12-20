@@ -2,18 +2,8 @@ import type { AlbumVisibility } from '../../../apps/web/content/album-publicity'
 import type { PreviewAccess } from '../../../apps/web/app/preview/profile/preview-access';
 import { ownsActivity, type PreviewActivity } from '../activities/activities-preview-data';
 import { formatPreviewDateTime, formatPreviewMonthDay } from '../../../apps/web/app/preview/preview-format';
-import {
-  albumForViewer,
-  type Album,
-  type AlbumDraft,
-  type PreviewPhoto
-} from '../../../apps/web/app/preview/album/album-preview-data';
-export {
-  albumActivity,
-  albumForViewer,
-  memberPhotos,
-  visibleAlbums
-} from '../../../apps/web/app/preview/album/album-preview-data';
+import { albumForViewer, type Album, type AlbumDraft, type PreviewPhoto } from './album-projection';
+export { albumActivity, albumForViewer, memberPhotos, visibleAlbums } from './album-projection';
 
 const colors = ['var(--photo)', 'var(--cover)', 'var(--line)', 'var(--wish)'];
 const ratios = [1.5, 0.75, 1, 16 / 9, 2 / 3];
@@ -288,3 +278,5 @@ export function appendPhotos(
     hasContributors: album.hasContributors || album.creatorId !== uploader
   };
 }
+
+export type { Album, AlbumDraft, PreviewPhoto } from './album-projection';

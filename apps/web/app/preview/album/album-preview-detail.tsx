@@ -11,7 +11,13 @@ import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import AlbumPhotos from './album-photos';
 import { PreviewModerationReason } from '../preview-management';
-import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
+import { useSearchParams } from 'next/navigation';
+import { isMemberId } from '@artzoo/domain';
+import { ALBUM_VISIBILITY_LABELS } from '../../../content/album-publicity';
+import { apiWrite, errorDetail } from '../client';
+import { useListState } from '../list-history';
+import { useAlbumRead } from './use-album-read';
+import { albumChanged, previewPhotoName, type Album, type PhotoPage } from './album-preview-data';
 import styles from './album-preview.module.css';
 
 type Removal =
@@ -25,36 +31,100 @@ const AlbumUploadDashboard = dynamic(() => import('./album-upload-dashboard'), {
 });
 
 export default function AlbumPreviewDetail({
-  album,
-  activityTitle,
+  album: record,
   back,
   onBack,
-  onEdit,
-  onUpload,
-  onSetCover,
-  onRemovePhotos,
-  onRemoveAlbum
+  onEdit
 }: {
-  album: PreviewAlbum;
-  activityTitle?: string;
+  album: Album;
   back: Ref<HTMLButtonElement>;
-  onBack: () => void;
-  onEdit: () => void;
-  onUpload: (files: File[]) => boolean;
-  onSetCover: (id: string) => boolean;
-  onRemovePhotos: (ids: ReadonlySet<string>) => boolean;
-  onRemoveAlbum: () => boolean;
+  onBack(): void;
+  onEdit(): void;
 }) {
+  const [requested, turn] = useListState('photos:' + record.id, 1);
+  const photoId = useSearchParams().get('photoId');
+  const photoQuery = new URLSearchParams({ id: record.id });
+  if (photoId && isMemberId(photoId)) photoQuery.set('locate', photoId);
+  else photoQuery.set('page', String(requested));
+  const photos = useAlbumRead<PhotoPage>('albums/photos?' + photoQuery, record.id);
+  const page = photos.data?.page ?? requested;
+  const [seen, recordPage] = useState<PhotoPage>();
+  if (photos.data && !photos.loading && photos.data !== seen) {
+    recordPage(photos.data);
+    if (photoId && page !== requested) turn(page);
+  }
+  const album = { ...record, photos: photos.data?.items ?? [] };
+  const activityTitle = album.activityTitle;
+  const [posting, post] = useState(false);
+  const [opened, setOpened] = useState<number>();
+  const [retryVersion, retry] = useState(false);
+  const [reason, explain] = useState('');
+  const [writing, update] = useState(false);
+  const guard = useRef(false);
+  const ticket = useRef<{ id: string; version: number } | undefined>(undefined);
+  const coverTicket = useRef<{ id: string; key: string } | undefined>(undefined);
+  const changed = () => window.dispatchEvent(new Event(albumChanged));
   const { notify, contextHolder } = useFeedbackMessage();
   const titleId = useId();
   const grid = useRef<HTMLUListElement>(null);
   const focusAfterRemoval = useRef<number | null>(null);
   const [bulk, setBulk] = useState(false);
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const uploadOpen = opened !== undefined;
+  function toggleUpload(open: boolean) {
+    setOpened(open ? album.version : undefined);
+    retry(false);
+    post(false);
+  }
+  const uploadVersion = retryVersion ? album.version : (opened ?? album.version);
+  async function submitPhotos(items: { name: string; url: string }[], requestId: string) {
+    try {
+      await apiWrite('albums/upload', { id: album.id, version: uploadVersion, photos: items }, requestId);
+      toggleUpload(false);
+      notify('success', '已上传 ' + items.length + ' 张照片');
+      turn(Math.ceil((album.count + items.length) / 24));
+      changed();
+    } catch (e) {
+      const { code } = errorDetail(e);
+      if (code === 'CONFLICT') retry(true);
+      if (['CONFLICT', 'FORBIDDEN', 'NOT_FOUND'].includes(code)) changed();
+      throw e;
+    }
+  }
+  function failed(e: unknown) {
+    const { code, message } = errorDetail(e);
+    notify('error', message);
+    if (['CONFLICT', 'FORBIDDEN', 'NOT_FOUND'].includes(code)) {
+      setRemoval(null);
+      setSelection(new Set());
+      changed();
+    }
+  }
+  async function setCover(photoId: string) {
+    if (!album.canSetCover || photoId === album.coverPhotoId || guard.current) return;
+    guard.current = true;
+    const key = photoId + ':' + album.version;
+    if (coverTicket.current?.key !== key) coverTicket.current = { id: crypto.randomUUID(), key };
+    try {
+      await apiWrite(
+        'albums/cover',
+        { id: album.id, photoId, version: album.version },
+        coverTicket.current.id
+      );
+      changed();
+      notify('success', '相册封面已更新');
+    } catch (e) {
+      failed(e);
+    } finally {
+      guard.current = false;
+    }
+  }
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [pending, setPending] = useState<Removal | null>(null);
   function requestRemoval(target: Removal) {
+    if (guard.current) return;
+    ticket.current = { id: crypto.randomUUID(), version: album.version };
+    explain('');
     if (target.target === 'photos' ? moderationCount > 0 : target.moderate) setPending(target);
     else setRemoval(target);
   }
@@ -63,8 +133,11 @@ export default function AlbumPreviewDetail({
   const photoToRemove = album.photos[photoIndex];
   const selectedPhotos = album.photos.filter((photo) => selection.has(photo.id));
   const moderationCount = selectedPhotos.filter((photo) => !photo.canDelete).length;
-  const canDeleteSelection = selectedPhotos.length > 0 && (moderationCount === 0 || album.canModerate);
-  const canSelectPhotos = album.photos.some((photo) => photo.canDelete || album.canModerate);
+  const canDeleteSelection =
+    selectedPhotos.length > 0 &&
+    selectedPhotos.length === selection.size &&
+    selectedPhotos.every((photo) => photo.canDelete || photo.canModerate);
+  const canSelectPhotos = album.photos.some((photo) => photo.canDelete || photo.canModerate);
   const menu: OperationMenuItem[] = [];
   if (album.canEdit) menu.push({ key: 'edit', label: '编辑相册' });
   if (canSelectPhotos) menu.push({ key: 'bulk', label: '批量操作', disabled: bulk });
@@ -80,26 +153,45 @@ export default function AlbumPreviewDetail({
     });
   }
 
-  function confirmRemoval() {
-    if (!removal) return;
-    setRemoval(null);
-    if (removal.target === 'album') {
-      if (removal.moderate ? album.canModerate : album.canDelete) onRemoveAlbum();
-      return;
-    }
-    if (removal.target === 'photo') {
-      if (!photoToRemove || !(removal.moderate ? album.canModerate : photoToRemove.canDelete)) return;
-      if (!onRemovePhotos(new Set([photoToRemove.id]))) return;
-      focusAfterRemoval.current = photoIndex;
-      notify('success', '已删除照片');
-      return;
-    }
-    if (canDeleteSelection && onRemovePhotos(selection)) {
+  async function confirmRemoval() {
+    if (!removal || guard.current || !ticket.current) return;
+    const moderate = removal.target === 'photos' ? moderationCount > 0 : removal.moderate;
+    const photoIds =
+      removal.target === 'album' ? undefined : removal.target === 'photos' ? [...selection] : [removal.id];
+    if (removal.target === 'photos' && !canDeleteSelection) return;
+    guard.current = true;
+    update(true);
+    try {
+      await apiWrite(
+        'albums/remove',
+        {
+          id: album.id,
+          version: ticket.current.version,
+          photoIds,
+          intent: moderate ? 'moderate' : 'delete',
+          ...(moderate ? { reason } : {})
+        },
+        ticket.current.id
+      );
+      setRemoval(null);
+      if (!photoIds) {
+        onBack();
+        changed();
+        return;
+      }
+      if (removal.target === 'photo') focusAfterRemoval.current = photoIndex;
       setSelection(new Set());
-      notify('success', `已删除 ${selectedPhotos.length} 张照片`);
+      setBulk(false);
+      turn(Math.min(page, Math.max(1, Math.ceil((album.count - photoIds.length) / 24))));
+      notify('success', '已删除 ' + photoIds.length + ' 张照片');
+      changed();
+    } catch (e) {
+      failed(e);
+    } finally {
+      guard.current = false;
+      update(false);
     }
   }
-
   return (
     <section aria-labelledby={titleId}>
       {contextHolder}
@@ -130,14 +222,14 @@ export default function AlbumPreviewDetail({
         <p className={styles.detailSummary}>
           <span>{album.creator}</span>
           <span>{album.date}创建</span>
-          <span>{album.photos.length} 张照片</span>
+          <span>{album.count} 张照片</span>
           {activityTitle && <span>关联活动 · {activityTitle}</span>}
         </p>
         {album.description && <p className={styles.description}>{album.description}</p>}
         <dl className={styles.permissions}>
           <div>
             <dt>可见范围</dt>
-            <dd>{album.visibility}</dd>
+            <dd>{ALBUM_VISIBILITY_LABELS[album.visibility]}</dd>
           </div>
           <div>
             <dt>上传权限</dt>
@@ -165,13 +257,19 @@ export default function AlbumPreviewDetail({
         album={album}
         grid={grid}
         selection={bulk ? { ids: selection, onToggle: togglePhoto } : undefined}
-        onSetCover={(id) => {
-          if (!album.canSetCover || id === album.coverPhotoId) return;
-          if (!onSetCover(id)) return;
-          notify('success', '相册封面已更新');
+        page={page}
+        totalPages={photos.data?.totalPages ?? 0}
+        missing={!!photos.data?.missing || (!!photoId && !isMemberId(photoId))}
+        onPageChange={(next) => {
+          setSelection(new Set());
+          turn(next);
         }}
+        loading={photos.loading}
+        error={photos.error}
+        onRetry={photos.refresh}
+        onSetCover={(id) => void setCover(id)}
         onRemovePhoto={(id, moderate) => requestRemoval({ target: 'photo', id, moderate })}
-        onUpload={() => setUploadOpen(true)}
+        onUpload={() => toggleUpload(true)}
       />
       <PaperModal
         title="上传照片"
@@ -181,25 +279,35 @@ export default function AlbumPreviewDetail({
         footer={null}
         width="min(44rem, calc(100% - 1.5rem))"
         styles={{ container: { background: 'var(--cream)' }, header: { background: 'transparent' } }}
-        onCancel={() => setUploadOpen(false)}
+        closable={!posting}
+        keyboard={!posting}
+        mask={{ closable: !posting }}
+        onCancel={() => {
+          if (!posting) toggleUpload(false);
+        }}
       >
         {uploadOpen && album.canUpload && (
-          <AlbumUploadDashboard
-            onCancel={() => setUploadOpen(false)}
-            onUpload={(files) => {
-              if (!album.canUpload || !files.length) return;
-              if (!onUpload(files)) return;
-              setUploadOpen(false);
-              notify('success', `已上传 ${files.length} 张照片`);
-            }}
-          />
+          <>
+            {album.visibility === 'PUBLIC' && (
+              <p>照片预览图对访客公开，也可能入选首页。已保存的副本无法追回。</p>
+            )}
+            <AlbumUploadDashboard
+              version={uploadVersion}
+              onBusyChange={post}
+              onCancel={() => toggleUpload(false)}
+              onUpload={submitPhotos}
+            />
+          </>
         )}
       </PaperModal>
-      {pending && album.canModerate && (
+      {pending && (
         <PreviewModerationReason
           limit={500}
           onClose={() => setPending(null)}
-          onNext={() => setRemoval(pending)}
+          onNext={(reason) => {
+            explain(reason);
+            setRemoval(pending);
+          }}
         />
       )}
       <PaperModal
@@ -210,7 +318,10 @@ export default function AlbumPreviewDetail({
         cancelText="取消"
         okButtonProps={{ danger: true, disabled: removal?.target === 'photos' && !canDeleteSelection }}
         mask={{ closable: false }}
-        onCancel={() => setRemoval(null)}
+        confirmLoading={writing}
+        onCancel={() => {
+          if (!writing) setRemoval(null);
+        }}
         onOk={confirmRemoval}
         afterClose={() => {
           const position = focusAfterRemoval.current;
@@ -220,6 +331,7 @@ export default function AlbumPreviewDetail({
             tiles[Math.min(position + 1, tiles.length - 1)]?.querySelector('button')?.focus();
         }}
       >
+        {reason && <p>处理原因　{reason}</p>}
         {removal?.target === 'album' ? (
           <p>确定删除相册「{album.name}」及其中的所有照片吗？此操作无法撤销。</p>
         ) : photoToRemove ? (

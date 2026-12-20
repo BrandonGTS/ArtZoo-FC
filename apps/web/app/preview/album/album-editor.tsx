@@ -1,49 +1,104 @@
 import { useOffline, offlineDraft } from '../use-offline';
 import { Button, Input, Switch } from 'antd';
-import { useState } from 'react';
-import { Choices, Dialog } from '../management/controls';
-import { formatPreviewDateTime } from '../preview-format';
+import { useRef, useState } from 'react';
+import { Dialog, Choices } from '../management/controls';
+import { apiWrite, errorDetail, useAstra } from '../client';
 import { usePreviewAccount } from '../profile/preview-account';
-import type { PreviewActivity } from '../activities/activities-preview-data';
-import { albumCategories, linkableActivities, type Album, type AlbumDraft } from './album-preview-data';
-import { usePreviewAlbums } from './preview-albums';
+import { albumCategories, albumChanged, type Album, type AlbumDraft } from './album-preview-data';
 import s from './album-preview.module.css';
 
-export default function AlbumEditor({
-  album,
-  activities,
-  close
-}: {
-  album?: Album;
-  activities: PreviewActivity[];
-  close(): void;
-}) {
-  const { access } = usePreviewAccount();
-  const { albums } = usePreviewAlbums();
-  const [draft, change] = useState<AlbumDraft>(
-    album ?? {
+type Activity = { id: string; title: string; scene?: string };
+function form(album?: Album): AlbumDraft {
+  if (!album)
+    return {
       name: '',
       description: '',
       category: '日常',
       visibility: 'MEMBERS',
       uploadMode: 'creator',
       uploadsClosed: false
-    }
+    };
+  const { name, description, category, visibility, uploadMode, uploadsClosed, activityId } = album;
+  return { name, description, category, visibility, uploadMode, uploadsClosed, activityId };
+}
+
+export default function AlbumEditor({
+  album,
+  close,
+  saved
+}: {
+  album?: Album;
+  close(): void;
+  saved(id: string): void;
+}) {
+  const { access } = usePreviewAccount();
+  const { data, error, refresh } = useAstra<{ items: Activity[] }>(
+    !album && access.canHost ? 'albums/linkable' : null,
+    access.accountId
   );
+  const [draft, change] = useState<AlbumDraft>(() => form(album));
+  const [version, revise] = useState(album?.version);
+  const [sending, send] = useState(false);
+  const [problem, report] = useState('');
+  const [conflict, warn] = useState(false);
   const offline = useOffline();
+  const pending = useRef(false);
+  const request = useRef<{ key: string; id: string } | undefined>(undefined);
   function patch(fields: Partial<AlbumDraft>) {
-    change({ ...draft, ...fields });
+    if (!pending.current) change({ ...draft, ...fields });
   }
-  const options = linkableActivities(activities, albums, access);
-  const linked = activities.find((a) => a.id === draft.activityId);
+  const options = data?.items ?? [];
+  const linked = options.find((item) => item.id === draft.activityId);
+  async function submit() {
+    if (pending.current || offline || conflict) return;
+    if (!draft.name.trim()) {
+      report('请填写相册名称。');
+      return;
+    }
+    const body = { ...draft, name: draft.name.trim(), ...(album && { id: album.id, version }) };
+    const key = JSON.stringify(body);
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    pending.current = true;
+    send(true);
+    report('');
+    try {
+      const result = await apiWrite<{ id: string }>(
+        album ? 'albums/edit' : 'albums/create',
+        body,
+        request.current.id
+      );
+      window.dispatchEvent(new Event(albumChanged));
+      saved(result.id);
+    } catch (cause) {
+      const detail = errorDetail(cause);
+      if (detail.code === 'CONFLICT' && album) {
+        warn(true);
+        window.dispatchEvent(new Event(albumChanged));
+      }
+      report(detail.message);
+    } finally {
+      pending.current = false;
+      send(false);
+    }
+  }
   return (
     <Dialog
       title={album ? '编辑相册' : '创建相册'}
-      close={close}
+      close={() => {
+        if (!pending.current) close();
+      }}
+      covered={sending}
       actions={
         <>
-          <Button onClick={close}>取消</Button>
-          <Button type="primary" disabled>
+          <Button onClick={close} disabled={sending}>
+            取消
+          </Button>
+          <Button
+            type="primary"
+            loading={sending}
+            onClick={submit}
+            disabled={offline || conflict || !draft.name.trim()}
+          >
             {album ? '保存' : '创建相册'}
           </Button>
         </>
@@ -61,13 +116,27 @@ export default function AlbumEditor({
           onChange={(e) => patch({ name: e.target.value })}
           placeholder="给相册起个名字"
         />
-        <p role="status">{offline ? offlineDraft : '相册暂时无法保存，请稍后再试。'}</p>
+        {offline && <p role="status">{offlineDraft}</p>}
+        {problem && <p role="alert">{problem}</p>}
+        {conflict && album && (
+          <Button
+            disabled={version === album.version}
+            onClick={() => {
+              change(form(album));
+              revise(album.version);
+              warn(false);
+              report('');
+            }}
+          >
+            重新载入最新相册
+          </Button>
+        )}
       </section>
       <section>
         <strong>相册分类</strong>
         {draft.activityId ? (
           <p>
-            {linked?.scene === 'OFFLINE' ? '线下' : '活动'} · {linked?.title}
+            {draft.category} · {linked?.title ?? album?.activityTitle}
           </p>
         ) : (
           <div className={s.choices}>
@@ -79,17 +148,30 @@ export default function AlbumEditor({
             />
           </div>
         )}
+        {error && (
+          <p role="alert">
+            {error}
+            <Button onClick={refresh}>重试</Button>
+          </p>
+        )}
         {!album && options.length > 0 && (
           <select
             className={s.link}
             aria-label="关联活动"
             value={draft.activityId ?? ''}
-            onChange={(e) => patch({ activityId: e.target.value || undefined })}
+            onChange={(e) => {
+              const item = options.find((x) => x.id === e.target.value);
+              patch({
+                activityId: item?.id,
+                category: item?.scene === 'OFFLINE' ? '线下' : '活动',
+                uploadMode: item ? 'activity' : 'creator'
+              });
+            }}
           >
             <option value="">不关联活动</option>
             {options.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.title} · {formatPreviewDateTime(a.startsAt).date}
+                {a.title}
               </option>
             ))}
           </select>
@@ -118,7 +200,7 @@ export default function AlbumEditor({
           value={draft.visibility === 'MEMBERS' ? '仅成员可见' : '公开可见'}
           choose={(v) => patch({ visibility: v === '公开可见' ? 'PUBLIC' : 'MEMBERS' })}
         />
-        {draft.visibility === 'PUBLIC' && <p>访客也可以查看和保存相册中的照片。</p>}
+        {draft.visibility === 'PUBLIC' && <p>访客可查看和保存预览图，已保存的副本无法追回。</p>}
       </section>
       <section>
         <strong>上传权限</strong>
