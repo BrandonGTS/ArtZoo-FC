@@ -41,6 +41,8 @@ function StateCard(props: {
   failure?: boolean;
 }) {
   const { title, message, action, failure, heading } = props;
+  const { interruption, refresh } = usePreviewIdentity();
+  const path = usePathname();
   return (
     <StateFrame>
       <section className={s.paper}>
@@ -58,7 +60,9 @@ function StateCard(props: {
         )}
         <div className={s.actions}>
           {action}
-          <Link href="/">返回首页</Link>
+          <Link href="/" onClick={interruption && path === '/' ? () => void refresh() : undefined}>
+            返回首页
+          </Link>
         </div>
       </section>
     </StateFrame>

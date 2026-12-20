@@ -148,6 +148,15 @@ function useIdentity() {
     };
   }, [refresh]);
 
+  // The first failed session read clears the cookie. A client-side route
+  // change keeps this provider alive, so recheck once when leaving that page.
+  const previousPath = useRef(path);
+  useEffect(() => {
+    const moved = previousPath.current !== path;
+    previousPath.current = path;
+    if (moved && session?.interruption) void refresh();
+  }, [path, refresh, session?.interruption]);
+
   const destination = safeDestination(params.get('returnTo'));
   useEffect(() => {
     if (!user || invitationToken) return;
