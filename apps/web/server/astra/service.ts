@@ -13,29 +13,31 @@ export function fingerprint(key: string) {
 }
 export type Limit = { key: string; limit: number; seconds: number };
 export async function charge(limits: Limit[]) {
+  return transaction((tx) => chargeIn(tx, limits));
+}
+
+export async function chargeIn(tx: Tx, limits: Limit[]) {
   const windows = limits.map((rule) => ({ ...rule, bucket: fingerprint('quota:' + rule.key) }));
-  await transaction(async (tx) => {
-    await lockAll(
-      tx,
-      windows.map((item) => 'quota:' + item.bucket)
-    );
-    const now = Date.now();
-    for (const { bucket, seconds, limit } of windows) {
-      const where = { bucket, createdAt: { gt: new Date(now - seconds * 1000) } };
-      const count = await tx.rateSample.count({ where });
-      if (count >= limit) {
-        const first = await tx.rateSample.findFirst({
-          where,
-          orderBy: { createdAt: 'asc' },
-          select: { createdAt: true }
-        });
-        const retry = Math.max(1, seconds - Math.floor((now - (first?.createdAt.getTime() ?? now)) / 1000));
-        throw new AccountError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429, undefined, retry);
-      }
+  await lockAll(
+    tx,
+    windows.map((item) => 'quota:' + item.bucket)
+  );
+  const now = Date.now();
+  for (const { bucket, seconds, limit } of windows) {
+    const where = { bucket, createdAt: { gt: new Date(now - seconds * 1000) } };
+    const count = await tx.rateSample.count({ where });
+    if (count >= limit) {
+      const first = await tx.rateSample.findFirst({
+        where,
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true }
+      });
+      const retry = Math.max(1, seconds - Math.floor((now - (first?.createdAt.getTime() ?? now)) / 1000));
+      throw new AccountError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429, undefined, retry);
     }
-    await tx.rateSample.createMany({
-      data: windows.map(({ bucket }) => ({ bucket, createdAt: new Date(now) }))
-    });
+  }
+  await tx.rateSample.createMany({
+    data: windows.map(({ bucket }) => ({ bucket, createdAt: new Date(now) }))
   });
 }
 export function writeLimit(source: string, account?: string) {

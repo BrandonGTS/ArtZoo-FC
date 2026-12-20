@@ -121,12 +121,12 @@ export async function dispatch(request: Request, path: string, registry: Registr
         authorize(ctx, spec.access);
       });
       await writeLimit(ctx.source, ctx.actor?.id);
-      ctx.body = await readBody(request);
+      ctx.body = await readBody(request, path.startsWith('auth/') ? 8 * 1024 : undefined);
       ctx.requestId = id(ctx.body.requestId, 'requestId');
     }
     const prior = ctx.actor?.id;
     if (spec.prepare) ctx.prepared = await spec.prepare(ctx);
-    const data = await transaction(async (tx) => {
+    const result = await transaction(async (tx) => {
       await readIdentity(tx, ctx, spec.exclusive);
       authorize(ctx, spec.access);
       if (spec.write && prior !== ctx.actor?.id)
@@ -136,7 +136,8 @@ export async function dispatch(request: Request, path: string, registry: Registr
       if (!spec.write || spec.receipt === false) return run();
       return once(tx, path + ':' + (ctx.actor?.id ?? 'anonymous'), ctx.requestId, ctx.body, run);
     });
-    if (data instanceof AccountError) throw data;
+    if (result instanceof AccountError) throw result;
+    const data = spec.afterCommit ? await spec.afterCommit(result) : result;
     return Response.json({ ok: true, data }, { headers: ctx.headers });
   } catch (error) {
     return failure(error);

@@ -30,6 +30,8 @@ export type Endpoint = {
   receipt?: false;
   exclusive?: boolean;
   prepare?(ctx: Context): Promise<unknown>;
+  // Called only after the database has durably reserved the operation.
+  afterCommit?(value: unknown): Promise<unknown>;
   run: Action;
 };
 export type Registry = Record<string, Endpoint>;
