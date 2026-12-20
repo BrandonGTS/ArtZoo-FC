@@ -1,4 +1,4 @@
-"""Claim once, journal before dispatch and retry only the acknowledgement."""
+"""Journal before dispatch and retry only the acknowledgement."""
 from __future__ import annotations
 
 import asyncio
@@ -56,7 +56,6 @@ class Sender:
     async def flush(self, scope: Scope) -> bool:
         """Flush even if new sends are disabled or paused. No SDK or claim in this method."""
         journal = self.journal
-        complete = True
         for row in journal.pending(scope):
             delivery, fence = row["delivery"], row["fence"]
             try:
@@ -65,18 +64,31 @@ class Sender:
             except BridgeError as error:
                 if error.confirmed and error.status in (404, 409):
                     journal.resolved(delivery, fence, manual=True)
-                else:
-                    complete = False
+                return False
             except Rejected:
-                complete = False
-            else:
-                journal.resolved(delivery, fence)
-        return complete
+                return False
+            journal.resolved(delivery, fence)
+        # A bounded journal page can omit older unconfirmed receipts.
+        return not journal.pending(scope)
 
     async def poll(self, scope: Scope, *, notify=True):
-        journal = self.journal
-        if not await self.flush(scope) or not notify or not journal.can_claim(scope):
+        """Continue only after a successful send and its confirmed acknowledgement."""
+        if not await self.flush(scope) or not notify:
             return None
+        outcome = None
+        for _ in range(3):
+            if not self.journal.can_claim(scope):
+                break
+            result = await self._claim_one(scope)
+            if result is None:
+                break
+            outcome = result
+            if not await self.flush(scope) or outcome != "SENT":
+                break
+        return outcome
+
+    async def _claim_one(self, scope: Scope):
+        journal = self.journal
         # Verify the local adapter before asking Astra to reserve any work.
         self.provider(scope)
         item = await self.bridge.claim(scope, journal.client_id)
@@ -104,8 +116,5 @@ class Sender:
         if active is None:
             # A missing begin response may mean the site is already DISPATCHING.
             journal.finish(reservation, "UNKNOWN")
-            outcome = "UNKNOWN"
-        else:
-            outcome = await self._send(scope, active, api, begin["text"])
-        await self.flush(scope)
-        return outcome
+            return "UNKNOWN"
+        return await self._send(scope, active, api, begin["text"])

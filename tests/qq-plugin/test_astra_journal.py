@@ -188,3 +188,48 @@ class LedgerTests(LedgerCase):
                        {"passive_total": 12}, {"proactive_total": -1}):
             with self.assertRaises(Rejected):
                 Limits(**kwargs)
+
+    def test_two_connections_with_fresh_tasks_and_successful_preflights_race_the_last_slot(self):
+        for mixed, group in ((False, self.scope), (True, self.other)):
+            gate = threading.Barrier(2)
+            limits = Limits(shared_minute=1) if mixed else Limits(proactive_minute=1)
+
+            def compete(passive):
+                journal = Journal(self.path, limits=limits, clock=lambda: self.now)
+                try:
+                    available = journal.can_claim(group)
+                    gate.wait(timeout=5)
+                    if passive:
+                        hold = journal.reserve_reply(group, "mock_event", "mock_member")
+                    else:
+                        hold = journal.reserve_notice(group, self.task(str(uuid4())))
+                    return available, hold is not None
+                finally:
+                    journal.close()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                jobs = [pool.submit(compete, passive) for passive in (False, mixed)]
+                results = [job.result(timeout=10) for job in jobs]
+            self.assertCountEqual(results, [(True, True), (True, False)])
+            self.assertFalse(self.open(limits).can_claim(group))
+
+    def test_batch_direction_budgets_survive_time_windows_and_restart(self):
+        limits = Limits(proactive_total=7, passive_total=11, shared_minute=3, shared_day=100)
+        journal = self.open(limits)
+        for index in range(11):
+            if index < 7:
+                hold = journal.reserve_notice(self.scope, self.task(str(uuid4())))
+                self.assertIsNotNone(hold)
+                journal.finish(hold, "FAILED")
+            else:
+                self.assertFalse(journal.can_claim(self.scope))
+            reply = journal.reserve_reply(self.scope, f"mock_event_{index}", "mock_member")
+            self.assertIsNotNone(reply)
+            journal.finish(reply, "SENT", "mock_done")
+            self.now += MINUTE
+        journal.close()
+        self.now += 2 * DAY
+        reopened = self.open(limits)
+        self.assertFalse(reopened.can_claim(self.scope))
+        self.assertIsNone(reopened.reserve_reply(self.scope, "mock_extra", "mock_member"))
+        self.assertTrue(reopened.can_claim(self.other))

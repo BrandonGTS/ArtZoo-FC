@@ -1,13 +1,16 @@
 """Transport and SDK doubles exercise the whole single-dispatch path."""
 import asyncio
 import json
+import sqlite3
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 from test_astra_bridge import response
 from test_astra_journal import LedgerCase
+from plugins.astrbot_plugin_artzoo.astra_bridge import Scope
 from plugins.astrbot_plugin_artzoo.astra_commands import Command
+from plugins.astrbot_plugin_artzoo.astra_journal import DAY, Limits
 from plugins.astrbot_plugin_artzoo.astra_sender import Sender
 from plugins.astrbot_plugin_artzoo.sdk import ProviderHttpError
 
@@ -165,4 +168,51 @@ class SenderTests(LedgerCase):
         )
         self.assertIsNone(await self.sender.reply(event,"不同回复"))
         self.assertFalse(self.journal.pending(self.scope))
+        self.wire.assert_not_awaited()
+
+    async def test_provider_success_then_local_commit_failure_recovers_only_unknown_after_expiry(self):
+        # Fail the actual SQLite write after the provider has returned success.
+        self.journal.db.execute("""
+            CREATE TEMP TRIGGER fail_write BEFORE UPDATE OF state ON attempts
+            WHEN NEW.state='SENT' BEGIN SELECT RAISE(ABORT,'simulated failure'); END
+        """)
+        with self.assertRaises(sqlite3.IntegrityError):
+            await self.sender.poll(self.scope)
+        self.api.post_group_message.assert_awaited_once()
+        self.assertFalse(self.acks)
+        self.assertEqual(self.journal.db.execute("SELECT state FROM attempts").fetchone()[0], "STARTED")
+        self.journal.close()
+        self.now += 30_000
+        journal = self.open()
+        sender = Sender(self.bridge, journal, lambda _: self.api)
+        await sender.poll(self.scope, notify=False)
+        self.assertEqual(len(self.acks), 1)
+        self.assertEqual(self.acks[0]["outcome"], "UNKNOWN")
+        self.assertNotIn("messageId", self.acks[0])
+        self.assertFalse(journal.pending(self.scope))
+        await sender.poll(self.scope)
+        self.assertEqual((self.claims, self.begins), (2, 1))
+        self.api.post_group_message.assert_awaited_once()
+
+    async def test_permission_denials_and_unknown_persistently_pause_the_affected_direction_only(self):
+        class Refusal(Exception):
+            pass
+
+        limits = Limits(pause_on_unknown=True)
+        for index, error in enumerate((ProviderHttpError(400, 40034105), ProviderHttpError(401),
+                                       Refusal(), TimeoutError())):
+            scope = Scope("mock_app", "mock_bot", f"mock_group_{index}")
+            journal = self.open(limits)
+            sender = Sender(self.bridge, journal, lambda _: self.api, permission_errors=(Refusal,))
+            self.api.post_group_message.side_effect = error
+            command = Command(scope, "mock_event", "mock_member", "报名", None)
+            self.assertEqual(await sender.reply(command, "已处理"),
+                             "UNKNOWN" if isinstance(error, TimeoutError) else "FAILED")
+            journal.close()
+            self.now += 2 * DAY
+            reopened = self.open()
+            self.assertIsNone(reopened.reserve_reply(scope, "mock_next", "mock_member"))
+            self.assertTrue(reopened.can_claim(scope))
+            self.assertIsNotNone(reopened.reserve_reply(self.other, f"mock_{index}", "mock_member"))
+        self.assertEqual(self.api.post_group_message.await_count, 4)
         self.wire.assert_not_awaited()

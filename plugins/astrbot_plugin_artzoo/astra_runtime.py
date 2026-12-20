@@ -1,6 +1,8 @@
 """Narrow adapter around the existing authenticated AstrBot QQ platform."""
 from __future__ import annotations
 
+import asyncio
+
 from .astra_bridge import Bridge, Rejected, Scope, identity
 from .astra_commands import Command, receive
 from .astra_journal import Journal
@@ -66,12 +68,14 @@ class Runtime:
         await self.execute(command)
         return True
 
+    async def _poll_group(self, scope: Scope):
+        try:
+            await self.sender.poll(scope, notify=self.settings.proactive)
+            return 0
+        except Exception:
+            return 1
+
     async def poll_once(self):
-        failures = 0
-        for scope in self.settings.scopes.values():
-            try:
-                await self.sender.poll(scope, notify=self.settings.proactive)
-            except Exception:
-                # One unavailable group cannot suppress another group's ACKs.
-                failures += 1
-        return failures
+        # A slow claim or ACK must not hold up another group's expiring reminders.
+        return sum(await asyncio.gather(*(self._poll_group(scope)
+                                          for scope in self.settings.scopes.values())))
