@@ -38,6 +38,9 @@
   列 "disabledAt" timestamp(3) with time zone
   列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
   列 "updatedAt" timestamp(3) with time zone NOT NULL
+  列 "coverX" integer NOT NULL DEFAULT 50
+  列 "coverY" integer NOT NULL DEFAULT 50
+  约束 "Account_cover_position" CHECK ("coverX" >= 0 AND "coverX" <= 100 AND "coverY" >= 0 AND "coverY" <= 100)
   约束 "Account_pkey" PRIMARY KEY (id)
   约束 "Account_versions" CHECK (version > 0 AND "authVersion" > 0)
   索引 CREATE INDEX "Account_disabledAt_createdAt_id_idx" ON public."Account" USING btree ("disabledAt", "createdAt", id)

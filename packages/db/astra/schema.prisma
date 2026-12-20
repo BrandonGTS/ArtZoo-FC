@@ -51,7 +51,10 @@ enum AdminRole {
 }
 
 /// Account_versions keeps password and profile versions positive.
+/// Account_cover_position bounds both cover coordinates to percentages.
 model Account {
+  coverX       Int            @default(50)
+  coverY       Int            @default(50)
   id           String         @id @default(uuid()) @db.Uuid
   phoneHash    String         @unique @db.Char(64)
   phoneCipher  String

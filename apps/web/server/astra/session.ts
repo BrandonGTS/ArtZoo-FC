@@ -18,7 +18,17 @@ const fields = {
 export function publicPerson(
   account: Pick<
     Account,
-    'id' | 'name' | 'region' | 'world' | 'membership' | 'jobs' | 'bio' | 'avatar' | 'cover'
+    | 'id'
+    | 'name'
+    | 'region'
+    | 'world'
+    | 'membership'
+    | 'jobs'
+    | 'bio'
+    | 'avatar'
+    | 'cover'
+    | 'coverX'
+    | 'coverY'
   >
 ) {
   return {
@@ -29,7 +39,9 @@ export function publicPerson(
     jobs: account.jobs,
     bio: account.bio,
     avatar: account.avatar,
-    cover: account.cover
+    cover: account.cover,
+    coverX: account.coverX,
+    coverY: account.coverY
   };
 }
 export function sessionUser(account: Account) {
