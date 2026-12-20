@@ -14,8 +14,36 @@ export function useManagement(access: PreviewAccess) {
   const scope = access.accountId;
   const board = useAstra<{ current: Announcement | null; items: Announcement[]; version: number }>(
     staff ? 'management/announcements' : 'announcement',
-    scope
+    scope,
+    30000
   );
+  const reload = board.refresh;
+  useEffect(() => {
+    const onFocus = () => {
+      if (!document.hidden) reload();
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onFocus);
+    };
+  }, [reload]);
+  async function announcement(path: 'display' | 'publish', body: object, version: number, requestId: string) {
+    try {
+      const saved = await apiWrite<{ version: number }>(
+        'management/announcements/' + path,
+        { ...body, version },
+        requestId
+      );
+      if (saved?.version !== version + 1) return '无法确认公告保存结果，请重试。';
+      reload();
+    } catch (e) {
+      const problem = errorDetail(e);
+      if (problem.code === 'CONFLICT' || problem.code === 'NOT_FOUND') reload();
+      return problem.message;
+    }
+  }
   const groups = useAstra<{ name: string; enabled: boolean }[]>(owner ? 'management/groups' : null, scope);
   const errors = [staff && board.error, groups.error].filter(Boolean);
   async function submit(path: string, body: object, refresh: () => void) {
@@ -29,10 +57,11 @@ export function useManagement(access: PreviewAccess) {
   return {
     current: board.data?.current,
     announcements: board.data?.items ?? [],
-    publish: (text: string) =>
-      submit('announcements/publish', { text, version: board.data?.version }, board.refresh),
-    display: (id: string | null) =>
-      submit('announcements/display', { id, version: board.data?.version }, board.refresh),
+    announcementVersion: board.data?.version,
+    announcementError: board.error,
+    announcementLoading: board.loading,
+    reloadAnnouncement: reload,
+    announcement,
     groups: groups.data ?? [],
     notifyGroup: (name: string, enabled: boolean) =>
       submit('groups/notify', { name, enabled }, groups.refresh),

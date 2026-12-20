@@ -144,7 +144,7 @@ export default function Example({ lesson, index }: { lesson: Lesson; index: numb
   const caption = getStandalonePage('/' + page)?.label ?? previewPages[navIndex]?.label;
   const samples = panel
     .map(([name]) => name)
-    .filter((name) => !['navigation', 'bell', 'menu'].includes(name));
+    .filter((name) => !['navigation', 'announcement', 'guestContact', 'bell', 'menu'].includes(name));
   if (lesson.id === 'qq' && active === 'menu') samples.push('feature', 'recent', 'ticket');
   return (
     <div inert aria-hidden="true" data-demo-panel className={home.preview + ' ' + s.example}>
@@ -172,14 +172,25 @@ export default function Example({ lesson, index }: { lesson: Lesson; index: numb
       <div className={home.pageContent}>
         <header className={home.pageHeader}>
           <div className={home.topActions}>
-            <span data-demo-highlight={mark('bell')}>
-              <MenuIcon name="bell" />
-            </span>
-            <span data-demo-highlight={mark('menu')} className={s.profile}>
-              <MenuIcon name="profile" />
-            </span>
+            {active === 'guestContact' ? (
+              <>
+                <span data-demo-highlight={mark('guestContact')} className={home.contact}>
+                  联系我们
+                </span>
+                <span className={home.login}>登录</span>
+              </>
+            ) : (
+              <>
+                <span data-demo-highlight={mark('bell')}>
+                  <MenuIcon name="bell" />
+                </span>
+                <span data-demo-highlight={mark('menu')} className={s.profile}>
+                  <MenuIcon name="profile" />
+                </span>
+              </>
+            )}
           </div>
-          <dl className={home.announcement}>
+          <dl className={home.announcement} data-demo-highlight={mark('announcement')}>
             <dt>公告</dt>
             <dd>引导演示</dd>
           </dl>

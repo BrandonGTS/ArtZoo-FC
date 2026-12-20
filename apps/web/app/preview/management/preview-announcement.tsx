@@ -9,14 +9,20 @@ const Reading = dynamic(() => import('./announcement-dialog'));
 
 export default function PreviewAnnouncement() {
   const {
-    management: { current }
+    management: { current, announcementError, announcementLoading, reloadAnnouncement }
   } = usePreviewAccount();
   const [trigger, show] = useState<HTMLButtonElement>();
   function close() {
     show(undefined);
     requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
   }
-  if (!current) return '暂无公告';
+  if (announcementError)
+    return (
+      <button type="button" className={home.readAnnouncement} onClick={reloadAnnouncement}>
+        公告暂时无法加载，重试
+      </button>
+    );
+  if (!current) return announcementLoading ? '正在加载公告…' : '暂无公告';
   const excerpt = current.text.length > 120 ? [...current.text].slice(0, 120).join('') + '…' : current.text;
   return (
     <>
