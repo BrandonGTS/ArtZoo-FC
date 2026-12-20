@@ -15,8 +15,10 @@ export function dueSettlements(now: Date): Prisma.ActivityWhereInput {
 
 // Ordered with checkStart, host changes and disabling an account. A delayed
 // worker records both the scheduled end and the time the job actually ran.
-export async function settleActivity(tx: Tx, id: string, now: Date) {
+export async function settleActivity(tx: Tx, id: string, cutoff: Date, clock?: () => Date) {
   await lock(tx, calendarKey);
+  // Replaying through a stale scan time would omit penalties committed while waiting.
+  const now = clock?.() ?? cutoff;
   await checkStart(tx, id, now);
   const row = await tx.activity.findUnique({ where: { id } });
   if (!row || !row.checkedAt || row.settledAt || row.canceledAt || !scoredGame(row) || row.endsAt > now)

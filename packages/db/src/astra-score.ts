@@ -171,10 +171,10 @@ async function advanceStored(tx: Tx, accountId: string, now: Date, pending: Deli
   return current;
 }
 
-export async function decayAccount(tx: Tx, accountId: string, now: Date) {
+export async function decayAccount(tx: Tx, accountId: string, cutoff: Date, clock?: () => Date) {
   await lock(tx, calendarKey);
   const pending: Delivery[] = [];
-  await advanceStored(tx, accountId, now, pending);
+  await advanceStored(tx, accountId, clock?.() ?? cutoff, pending);
   await deliverNotices(tx, pending);
 }
 export type NewScore = {

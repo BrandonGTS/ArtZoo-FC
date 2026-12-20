@@ -20,6 +20,7 @@ type Step = (typeof steps)[number];
 export type Job = (context: {
   db: Database;
   now: Date;
+  clock?: () => Date;
   signal: AbortSignal;
   each<T extends { id: string }>(items: readonly T[], work: (item: T) => Promise<unknown>): Promise<void>;
 }) => Promise<void>;
@@ -96,7 +97,7 @@ export const maintenance: Tasks = {
     });
     await each(rows, ({ id }) => db.$transaction((tx) => checkStart(tx, id, now)));
   },
-  async settlements({ db, each, now }) {
+  async settlements({ db, each, now, clock }) {
     const { dueSettlements, settleActivity } = await import('@artzoo/db/astra');
     const rows = await db.activity.findMany({
       where: dueSettlements(now),
@@ -104,9 +105,9 @@ export const maintenance: Tasks = {
       orderBy: [{ endsAt: 'asc' }, { id: 'asc' }],
       take: batchSize
     });
-    await each(rows, ({ id }) => db.$transaction((tx) => settleActivity(tx, id, now)));
+    await each(rows, ({ id }) => db.$transaction((tx) => settleActivity(tx, id, now, clock)));
   },
-  async decay({ db, each, now }) {
+  async decay({ db, each, now, clock }) {
     const { decayAccount } = await import('@artzoo/db/astra');
     const rows = await db.standing.findMany({
       where: { nextDecayAt: { lte: now } },
@@ -116,7 +117,7 @@ export const maintenance: Tasks = {
     });
     await each(
       rows.map(({ accountId }) => ({ id: accountId })),
-      ({ id }) => db.$transaction((tx) => decayAccount(tx, id, now))
+      ({ id }) => db.$transaction((tx) => decayAccount(tx, id, now, clock))
     );
   },
   async media({ each, now }) {
@@ -194,10 +195,14 @@ export function report(event: ReturnType<typeof failure>) {
 export async function runMaintenance(
   db: Database,
   signal: AbortSignal,
-  now = new Date(),
+  time: Date | (() => Date) = () => new Date(),
   tasks: Tasks = maintenance,
   onFailure = report
 ) {
+  // Keep one scan cutoff. Score writers sample the live clock after waiting
+  // for the calendar. An explicit date still pins the clock in deterministic runs.
+  const clock = typeof time === 'function' ? time : () => time;
+  const now = clock();
   const failed = new Set<Step>();
   for (const step of steps) {
     if (signal.aborted) break;
@@ -207,6 +212,7 @@ export async function runMaintenance(
       await job({
         db,
         now,
+        clock,
         signal,
         async each(items, work) {
           for (const item of items) {

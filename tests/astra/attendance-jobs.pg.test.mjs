@@ -2,13 +2,31 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { settleActivity, transaction } from '@artzoo/db/astra';
+import { calendarKey, lock, settleActivity, transaction } from '@artzoo/db/astra';
 import { endpoints } from '../../apps/web/server/astra/routes.ts';
 import { maintenance, runMaintenance } from '../../apps/worker/src/maintenance.ts';
 import { dataOf, member, request } from '../_shared/astra-api.mjs';
 import { createAstraDatabase } from '../_shared/astra-database.mjs';
-import { activityTime, scheduleOf } from '../fixtures/astra-activities.mjs';
-import { base, hour, day, fullGame, getAt, mark, scores, settle } from '../fixtures/astra-scores.mjs';
+import {
+  activityConfirmation,
+  activityEffect,
+  activityTime,
+  scheduleOf
+} from '../fixtures/astra-activities.mjs';
+import {
+  base,
+  hour,
+  day,
+  week,
+  fullGame,
+  game,
+  getAt,
+  lateCancel,
+  mark,
+  records,
+  scores,
+  settle
+} from '../fixtures/astra-scores.mjs';
 
 let isolated, db, host;
 before(async () => {
@@ -208,4 +226,120 @@ test('自动结算先提交，排队的登记等锁跨过结束时刻不得覆�
   assert.deepEqual(await saved(entry.id), entryAfter);
   assert.equal((await events(entry.id)).length, 1);
   assert.equal(await notifications(person), 1);
+});
+
+// 等到 PostgreSQL 确认后台事务已排队，再推进业务时钟。查询和写入仍走同一轮真实维护任务。
+async function queuedSweep(holder, step, cutoff, processedAt) {
+  const ready = Promise.withResolvers();
+  let now = cutoff;
+  const source = {
+    activity: db.activity,
+    standing: db.standing,
+    $transaction(work) {
+      return db.$transaction(async (tx) => {
+        const [backend] = await tx.$queryRaw`SELECT pg_backend_pid() AS pid`;
+        ready.resolve(backend.pid);
+        return work(tx);
+      });
+    }
+  };
+  const work = runMaintenance(source, new AbortController().signal, () => new Date(now), {
+    [step]: maintenance[step]
+  });
+  const waiting = await blocked(holder, ready, work);
+  now = processedAt;
+  return { work, waiting };
+}
+
+test('轮次开始后另一场迟取消先提交，自动缺席等锁后保留两笔记点，按实际登记时间开放申诉', async () => {
+  const person = await member(db);
+  const {
+    event,
+    registrations: [entry],
+    end
+  } = await fullGame(host, [person], base + 8 * hour);
+  const cancelAt = end + 1;
+  const processedAt = end + 2;
+  const other = await game(person, end + 3 * hour);
+  const effect = await activityEffect(person, other.id, 'cancel', { at: end - 1 });
+  assert.equal(effect.points, 2);
+  const action = 'activities/cancel';
+  const api = activityTime(action, cancelAt)[action];
+  let queued;
+  const registry = {
+    [action]: {
+      ...api,
+      async run(tx, ctx) {
+        await lock(tx, calendarKey);
+        queued = await queuedSweep(tx, 'settlements', end, processedAt);
+        return api.run(tx, ctx);
+      }
+    }
+  };
+  try {
+    await dataOf(
+      await request(action, {
+        cookie: person.cookie,
+        body: activityConfirmation(effect, 'cancel'),
+        registry
+      })
+    );
+  } finally {
+    if (queued) assert.deepEqual(await queued.work, []);
+  }
+  assert.ok(queued?.waiting);
+  const accountId = person.account.id;
+  const balance = await scores(person, processedAt);
+  const stored = await db.standing.findUniqueOrThrow({ where: { accountId } });
+  assert.equal(balance.points, 4);
+  assert.equal(stored.points, balance.points);
+  assert.equal(stored.restrictedSince.getTime(), cancelAt);
+  assert.equal(stored.nextDecayAt.getTime(), cancelAt + week);
+  const [absence] = await events(entry.id);
+  assert.equal(absence.kind, 'ABSENT');
+  assert.equal(absence.occurredAt.getTime(), end);
+  assert.equal(absence.recordedAt.getTime(), processedAt);
+  assert.equal((await saved(entry.id)).recordedAt.getTime(), processedAt);
+  assert.equal((await row(event.id)).settledAt.getTime(), processedAt);
+  const deadline = processedAt + week;
+  const appeal = async (at) => (await records(person, at)).items.find((item) => item.id === absence.id);
+  const last = await appeal(deadline - 1);
+  assert.equal(Date.parse(last.deadline), deadline);
+  assert.equal(last.canAppeal, true);
+  assert.equal((await appeal(deadline)).canAppeal, false);
+  assert.deepEqual(await sweep(processedAt + 1), []);
+  assert.equal((await events(entry.id)).length, 1);
+  assert.equal(await notifications(person), 2);
+});
+
+test('自然减分扫描发现首期到期，等锁跨过第二期，按两次应到时间补减且记录相同的实际处理时间', async () => {
+  const person = await member(db);
+  const accountId = person.account.id;
+  await lateCancel(person, base - 1);
+  await lateCancel(person, base);
+  const due = base + week;
+  const processedAt = due + week;
+  const stored = () => db.standing.findUniqueOrThrow({ where: { accountId } });
+  assert.equal((await stored()).nextDecayAt.getTime(), due);
+  const queued = await transaction(async (tx) => {
+    await lock(tx, calendarKey);
+    return queuedSweep(tx, 'decay', processedAt - 1, processedAt);
+  });
+  assert.deepEqual(await queued.work, []);
+  assert.ok(queued.waiting);
+  const final = await stored();
+  assert.equal(final.points, 2);
+  assert.equal(final.points, (await scores(person, processedAt)).points);
+  assert.equal(final.nextDecayAt, null);
+  const history = await db.scoreChange.findMany({ where: { accountId }, orderBy: { version: 'asc' } });
+  assert.deepEqual(
+    history
+      .slice(2)
+      .map((item) => [item.before, item.after, item.effectiveAt.getTime(), item.recordedAt.getTime()]),
+    [
+      [4, 3, due, processedAt],
+      [3, 2, processedAt, processedAt]
+    ]
+  );
+  assert.equal(await notifications(person), 4);
 });
