@@ -24,9 +24,22 @@ type Props = {
   reveal(time: number): void;
 };
 
-export function Stamps({ target, count }: { target: number; count: number }) {
+export function Stamps({
+  target,
+  count,
+  decorative
+}: {
+  target: number;
+  count: number;
+  decorative?: boolean;
+}) {
   return (
-    <span className={styles.stamps} aria-label={`已签到 ${count} 天，目标 ${target} 天`}>
+    <span
+      className={styles.stamps}
+      role={decorative ? undefined : 'img'}
+      aria-hidden={decorative}
+      aria-label={decorative ? undefined : `已签到 ${count} 天，目标 ${target} 天`}
+    >
       {Array.from({ length: target }, (_, i) => (
         <i key={i} data-filled={i < count || undefined} />
       ))}
@@ -165,7 +178,7 @@ export default function Ticket(props: Props) {
       >
         {compact && !played && !minDays && <small>{row.creator.displayName} 发起</small>}
         {minDays && state === 'OPEN' && !visitor && !limited && (
-          <Stamps target={minDays} count={mine.count ?? 0} />
+          <Stamps target={minDays} count={mine.count ?? 0} decorative={!joined && !waiting} />
         )}
       </TicketFace>
       <button

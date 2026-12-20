@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import FeaturedManager from '../album/featured-manager';
@@ -123,7 +124,6 @@ export default function AlbumPreview() {
               )}
               <div
                 className={styles.albumSlide}
-                style={{ backgroundImage: `url("${currentAlbum.artwork}")` }}
                 data-motion={previousSlide === null ? undefined : 'in'}
                 role="group"
                 aria-roledescription="幻灯片"
@@ -133,7 +133,16 @@ export default function AlbumPreview() {
                     current.activeSlide === activeSlide ? { activeSlide, previousSlide: null } : current
                   )
                 }
-              />
+              >
+                <Image
+                  src={currentAlbum.artwork}
+                  alt=""
+                  fill
+                  unoptimized
+                  loading="eager"
+                  fetchPriority={activeSlide === 0 ? 'high' : undefined}
+                />
+              </div>
             </Fragment>
           </div>
           <Link

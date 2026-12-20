@@ -31,6 +31,10 @@
 .categories :global(.ant-tabs-tab) + :global(.ant-tabs-tab) {
   margin-inline-start: clamp(0.65rem, 1.55vw, 1.5rem);
 }
+/* Animating inherited font sizes repeatedly triggers the tab list's size observer. */
+.categories :global(.ant-tabs-tab .ant-tabs-tab-btn) {
+  transition-property: color;
+}
 .categories :global(.ant-tabs-tab-active) :global(.ant-tabs-tab-btn) {
   color: var(--ink);
   font-weight: 750;
@@ -112,6 +116,48 @@
 .cover img {
   border-radius: inherit;
   object-fit: cover;
+}
+.coverPlaceholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  container-type: inline-size;
+  background: var(--artzoo-bg-paper-texture) center / cover;
+  background-color: inherit;
+  background-blend-mode: multiply;
+}
+.coverPlaceholder::before,
+.coverPlaceholder > span {
+  grid-area: 1 / 1;
+  inline-size: min(25cqi, 8rem);
+  aspect-ratio: 1.12;
+  border-radius: 0.3rem;
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--ink) 15%, transparent);
+}
+.coverPlaceholder::before {
+  content: '';
+  rotate: 9deg;
+  background: var(--line);
+}
+.coverPlaceholder > span {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.3em;
+  rotate: -5deg;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: min(4.5cqi, 1.125rem);
+  font-weight: 500;
+}
+.coverPlaceholder > span::before {
+  content: '';
+  inline-size: 2.1em;
+  aspect-ratio: 1;
+  background: var(--cover);
+  mask: url('/artzoo/albums/image.svg') center / contain no-repeat;
 }
 .cover::after {
   content: '↗';

@@ -168,7 +168,11 @@ export default function AlbumPreviewContent() {
                           fill
                           unoptimized
                         />
-                      ) : null}
+                      ) : (
+                        <span className={styles.coverPlaceholder}>
+                          <span>{item.category}</span>
+                        </span>
+                      )}
                     </span>
                     <span className={styles.caption}>
                       <strong>{item.name}</strong>

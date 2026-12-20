@@ -16,12 +16,9 @@
   --weekday-date: #2d3531;
   /* Tune the shared theme colors to the preview's weekend shades. */
   --weekend-base: rgb(from var(--calendar-theme-error) calc(r + 6) calc(g - 17) calc(b - 15));
-  --weekend-neutral: hsl(from var(--artzoo-secondary) h 0 calc(l - 1.2));
   --weekend: hsl(from var(--weekend-base) h calc(s + 22) l);
-  --adjacent-weekday-date: #c2c2c2;
-  --adjacent-weekend-date: hsl(
-    from color-mix(in srgb, var(--weekend-base) 55%, var(--weekend-neutral)) h calc(s - 14) calc(l + 14)
-  );
+  --adjacent-weekday-date: var(--artzoo-secondary);
+  --adjacent-weekend-date: color-mix(in srgb, var(--calendar-theme-error) 75%, var(--artzoo-secondary));
   --date-size: clamp(1.75rem, 3.5vw, 2.875rem);
   --date-row-size: clamp(3rem, calc(4vw + 0.75rem), 4.375rem);
   --event-dot-size: 0.3125rem;
@@ -166,6 +163,11 @@
   );
   aspect-ratio: 1;
   padding: 0;
+}
+
+.adjacentDay .calendarDay {
+  font-size: 0.85em;
+  font-weight: 400;
 }
 
 .calendarDay[aria-current='date']::before {
