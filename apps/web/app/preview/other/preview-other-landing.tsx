@@ -7,7 +7,7 @@ const WishBoard = dynamic(() => import('../wishes/wish-board'));
 const LotteryBoard = dynamic(() => import('../lotteries/lottery-board'));
 
 export default function PreviewOtherLanding({ page }: { page: PreviewOtherPage }) {
-  const announcement = '本周六 20:00 公会团本开荒，记得提前上线集合。';
+  const announcement = '暂无公告';
   return (
     <main className={styles.pageContent}>
       {page.id === 'wishes' ? (
