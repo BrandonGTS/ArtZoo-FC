@@ -165,7 +165,7 @@ export function catalogDuty(draft: PreviewActivityDraft) {
 }
 
 export function isDraftSeries(draft: PreviewActivityDraft) {
-  return draft.kind === 'duty' && draft.mode === 'SERIES';
+  return draft.kind !== 'offline' && draft.mode === 'SERIES';
 }
 
 export function draftSeatTemplate(draft: PreviewActivityDraft): readonly DutySeatTemplate[] {
@@ -178,15 +178,29 @@ export function draftSeatTemplate(draft: PreviewActivityDraft): readonly DutySea
   );
 }
 
+function seriesWeekdays(manual: number[], first: Date) {
+  return repeatedWeekdays(manual, toBeijingParts(first).weekday || 7);
+}
+
+function parseStart(value: string) {
+  try {
+    const start = fromBeijingPicker(value);
+    if (!value.startsWith('0000') && toBeijingPicker(start) === value) return start;
+  } catch {
+    return;
+  }
+}
+
 type DraftSchedule =
-  | { periods: { startsAt: Date; endsAt: Date }[]; error?: never }
+  | { periods: { startsAt: Date; endsAt: Date }[]; weekdays?: number[]; error?: never }
   | {
       periods?: never;
       error: PreviewActivityIssue;
     };
 
 export function draftSchedule(draft: PreviewActivityDraft, day: string): DraftSchedule {
-  if (!isDraftSeries(draft)) return { periods: [] };
+  if (draft.mode === 'SINGLE') return { periods: [] };
+  if (!isDraftSeries(draft)) return { error: { field: 'startsAt', message: '线下活动仅支持单次。' } };
   if (!validDuration(draft.duration)) {
     return { error: { field: 'duration', message: '请输入有效的每期时长' } };
   }
@@ -202,22 +216,24 @@ export function draftSchedule(draft: PreviewActivityDraft, day: string): DraftSc
   if (draft.seriesEnd === 'DATE' && !draft.seriesEndDate) {
     return { error: { field: 'seriesEndDate', message: '请选择结束日期' } };
   }
-  const start = fromBeijingPicker(draft.startsAt ?? day + 'T00:00');
-  const weekdays = repeatedWeekdays(draft.weekdays, toBeijingParts(start).weekday || 7);
+  const start = parseStart(draft.startsAt ?? day + 'T00:00');
+  if (!start) return { error: { field: 'startsAt', message: '请选择有效的北京时间' } };
   try {
-    return {
-      periods: generateSeriesPeriods(
-        start,
-        validateSeriesInput({
-          weekdays,
-          durationMinutes: draft.duration,
-          end:
-            draft.seriesEnd === 'COUNT'
-              ? { kind: 'COUNT', count: draft.periodCount }
-              : { kind: 'DATE', date: draft.seriesEndDate }
-        })
-      )
-    };
+    const weekdays = seriesWeekdays(draft.weekdays, start);
+    const periods = generateSeriesPeriods(
+      start,
+      validateSeriesInput({
+        weekdays,
+        durationMinutes: draft.duration,
+        end:
+          draft.seriesEnd === 'COUNT'
+            ? { kind: 'COUNT', count: draft.periodCount }
+            : { kind: 'DATE', date: draft.seriesEndDate }
+      })
+    );
+    if (periods.some(({ startsAt }, index) => index > 0 && startsAt < periods[index - 1]!.endsAt))
+      return { error: { field: 'duration', message: '各期时间不能重叠，请缩短每期时长或调整重复日' } };
+    return { periods, weekdays };
   } catch {
     return {
       error: {
@@ -238,17 +254,16 @@ function validateTime(
   draft: PreviewActivityDraft,
   { template, now, editing }: { template?: boolean; now?: number; editing?: PreviewActivity }
 ): PreviewActivityIssue | undefined {
-  if (!draft.startsAt) return template ? undefined : { field: 'startsAt', message: '请选择开始时间' };
-  let start: Date;
-  try {
-    start = fromBeijingPicker(draft.startsAt);
-    if (draft.startsAt.startsWith('0000') || toBeijingPicker(start) !== draft.startsAt) throw new Error();
-  } catch {
-    return { field: 'startsAt', message: '请选择有效的北京时间' };
+  if (!draft.startsAt) {
+    if (draft.mode === 'SERIES') return { field: 'startsAt', message: '请选择首期日期和时间' };
+    return template ? undefined : { field: 'startsAt', message: '请选择开始时间' };
   }
+  const start = parseStart(draft.startsAt);
+  if (!start) return { field: 'startsAt', message: '请选择有效的北京时间' };
   if (template || now === undefined) return;
   const moved = !editing || draft.startsAt !== toBeijingPicker(editing.startsAt);
   if (start.getTime() <= now) return { field: 'startsAt', message: '开始时间须晚于当前时间' };
+  if (editing?.mode === 'SERIES') return;
   const closes = registrationDeadline(draft, start);
   if (draft.kind !== 'offline') {
     if (moved && closes <= now)
@@ -270,8 +285,24 @@ export function registrationDeadline(draft: PreviewActivityDraft, start: Date) {
 export function validatePreviewDraft(
   draft: PreviewActivityDraft,
   schedule: DraftSchedule,
-  options: { template?: boolean; now?: number; editing?: PreviewActivity } = {}
+  options: { template?: boolean; now?: number; editing?: PreviewActivity; rescheduleAgreed?: boolean } = {}
 ): PreviewActivityIssue | undefined {
+  const { editing, now, rescheduleAgreed } = options;
+  if (editing?.mode === 'SERIES') {
+    if (
+      !editing.confirmed ||
+      editing.seriesCanceled ||
+      editing.canceled ||
+      !isDraftSeries(draft) ||
+      (now !== undefined && Date.parse(editing.startsAt) <= now)
+    )
+      return { field: 'startsAt', message: '仅可编辑已成团、未开始且未取消的期次。' };
+    const timing = validateTime(draft, options);
+    if (timing) return timing;
+    if (draft.startsAt !== toBeijingPicker(editing.startsAt) && !rescheduleAgreed)
+      return { field: 'rescheduleAgreement', message: '改期前请确认已征得全员同意。' };
+    return validatePreviewAgenda(draft, editing.durationMinutes);
+  }
   if (!draft.title.trim()) return { field: 'title', message: '请填写活动名称' };
   if (sizeOf(draft.title) > ACTIVITY_LIMITS.title) return { field: 'title', message: '活动名称最多 100 字' };
   if (draft.kind === 'duty') {
@@ -423,25 +454,29 @@ export function activityFromDraft(
 
 export function saveActivityTemplate(draft: PreviewActivityDraft, day: string): PreviewActivityTemplate {
   const { startsAt, seriesEndDate, ...fields } = draft;
-  const firstDay = startsAt?.slice(0, 10) ?? day;
+  const first = fromBeijingPicker((startsAt?.slice(0, 10) ?? day) + 'T00:00');
   return {
     ...fields,
+    weekdays: isDraftSeries(draft) ? seriesWeekdays(draft.weekdays, first) : [],
     time: startsAt?.slice(11),
-    seriesEndOffset: seriesEndDate
-      ? (Date.parse(seriesEndDate + 'T00:00Z') - Date.parse(firstDay + 'T00:00Z')) / dayMilliseconds
-      : null
+    seriesEndOffset:
+      isDraftSeries(draft) && draft.seriesEnd === 'DATE' && seriesEndDate
+        ? (fromBeijingPicker(seriesEndDate + 'T00:00').getTime() - first.getTime()) / dayMilliseconds
+        : null
   };
 }
 
 export function applyActivityTemplate(template: PreviewActivityTemplate, day: string): PreviewActivityDraft {
   const { time, seriesEndOffset, ...fields } = template;
+  const first = fromBeijingPicker(day + 'T00:00');
   return {
     ...fields,
+    weekdays: template.mode === 'SERIES' ? seriesWeekdays(template.weekdays, first) : [],
     startsAt: time ? day + 'T' + time : null,
     seriesEndDate:
       seriesEndOffset === null
         ? null
-        : new Date(Date.parse(day + 'T00:00Z') + seriesEndOffset * dayMilliseconds).toISOString().slice(0, 10)
+        : toBeijingPicker(first.getTime() + seriesEndOffset * dayMilliseconds).slice(0, 10)
   };
 }
 

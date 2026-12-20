@@ -10,7 +10,7 @@ import {
   isPreviewRegistrationValid
 } from './registration-rules';
 
-export type ActivityAction = 'register' | 'move' | 'withdraw' | 'continue' | 'cancel';
+export type ActivityAction = 'register' | 'move' | 'withdraw' | 'continue' | 'cancel' | 'confirm';
 export type ActivityEffect = {
   id: string;
   scheduleVersion: number;
@@ -51,11 +51,26 @@ export function effectMatches(
 // The snapshot belongs to the open confirmation. A refresh may change what is
 // displayed but cannot grant permission to confirm a different operation.
 export function changedAction(original: PreviewActivity, latest: PreviewActivity, action: ActivityAction) {
-  if (original.id !== latest.id || original.scheduleVersion !== latest.scheduleVersion || latest.canceled)
+  if (
+    original.id !== latest.id ||
+    original.mode !== latest.mode ||
+    original.scheduleVersion !== latest.scheduleVersion ||
+    latest.canceled
+  )
+    return true;
+  if (
+    original.mode === 'SERIES' &&
+    latest.mode === 'SERIES' &&
+    (latest.seriesCanceled ||
+      original.confirmed !== latest.confirmed ||
+      original.period.seriesId !== latest.period.seriesId ||
+      original.period.number !== latest.period.number)
+  )
     return true;
   if (action !== 'register' && action !== 'move' && original.rosterVersion !== latest.rosterVersion)
     return true;
-  if (action === 'continue' || action === 'cancel') return !latest.owned;
+  if (action === 'continue' || action === 'cancel' || action === 'confirm')
+    return !latest.owned || latest.creatorId !== original.creatorId;
   return (
     original.registration?.id !== latest.registration?.id ||
     original.registration?.version !== latest.registration?.version
@@ -66,34 +81,54 @@ function expired(message = '活动或报名状态已变化，请返回活动重�
   throw new AccountApiError({ code: 'CONFLICT', message });
 }
 
+function validEvent(activity: PreviewActivity) {
+  if (activity.mode === 'SINGLE') return true;
+  if (activity.mode !== 'SERIES' || activity.scene !== 'GAME' || activity.seriesCanceled || !activity.period)
+    return false;
+  const { seriesId, number, total } = activity.period;
+  return (
+    isMemberId(seriesId) &&
+    Number.isInteger(total) &&
+    total >= 2 &&
+    total <= 10 &&
+    Number.isInteger(number) &&
+    number >= 1 &&
+    number <= total
+  );
+}
+
 export function registrationBody(
   viewer: string,
   activity: PreviewActivity,
   action: ActivityAction,
   choice?: PreviewRegistration,
   effect?: ActivityEffect,
-  now = Date.now()
+  now = Date.now(),
+  agreed?: boolean
 ) {
   const { id, scheduleVersion, rosterVersion, registration } = activity;
   if (
     !isMemberId(viewer) ||
     !isMemberId(id) ||
-    activity.mode !== 'SINGLE' ||
+    !validEvent(activity) ||
     activity.canceled ||
     !validVersion(scheduleVersion) ||
     !validVersion(rosterVersion)
   )
     expired();
   const base = { id, scheduleVersion, expectedViewer: viewer };
-  if (action === 'continue' || action === 'cancel') {
+  if (action === 'continue' || action === 'cancel' || action === 'confirm') {
     if (
       activity.creatorId !== viewer ||
       !previewManagementAvailability(activity, activity.registeredCount, now)[action]
     )
       expired();
-    if (action === 'continue') return { ...base, rosterVersion };
+    if (action !== 'cancel') return { ...base, rosterVersion };
     if (!effectMatches(activity, action, effect)) expired();
-    return { ...base, rosterVersion, expectedPoints: effect.points };
+    const cancel = { ...base, rosterVersion, expectedPoints: effect.points };
+    if (activity.mode === 'SINGLE') return cancel;
+    if (agreed !== true) expired('取消本期前须征得全员同意。');
+    return { ...cancel, agreed };
   }
   const booking = () => {
     if (!registration || !isMemberId(registration.id) || !validVersion(registration.version)) expired();
@@ -138,7 +173,7 @@ function accepted(
     !validVersion(result.rosterVersion)
   )
     return false;
-  if (action === 'cancel' || action === 'continue')
+  if (action === 'cancel' || action === 'continue' || action === 'confirm')
     return (
       result.scheduleVersion! > activity.scheduleVersion! &&
       (action === 'continue' || result.rosterVersion! > activity.rosterVersion!)
@@ -167,10 +202,11 @@ export function registrationWriter(owner: string, send: Write = apiWrite) {
     activity: PreviewActivity,
     action: ActivityAction,
     choice?: PreviewRegistration,
-    effect?: ActivityEffect
+    effect?: ActivityEffect,
+    agreed?: boolean
   ) => {
     if (owner !== viewer) expired('账号已切换，请重新打开活动。');
-    const body = registrationBody(viewer, activity, action, choice, effect);
+    const body = registrationBody(viewer, activity, action, choice, effect, Date.now(), agreed);
     const intent = action + JSON.stringify(body);
     if (pending?.intent !== intent) pending = { intent, requestId: crypto.randomUUID() };
     const result = await send('activities/' + action, body, pending.requestId);

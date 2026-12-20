@@ -6,6 +6,10 @@ import {
   type PreviewRegistration
 } from './activities-preview-data';
 
+export function isCanceledActivity(activity: PreviewActivity) {
+  return !!activity.canceled || (activity.mode === 'SERIES' && !!activity.seriesCanceled);
+}
+
 export function previewActivityStatus(activity: PreviewActivity, registeredCount: number, time = Date.now()) {
   if (activity.mode === 'SERIES' && activity.seriesCanceled) return 'SERIES_CANCELED';
   if (activity.canceled) return 'CANCELLED';
@@ -15,7 +19,14 @@ export function previewActivityStatus(activity: PreviewActivity, registeredCount
   const end = new Date(start.getTime() + activity.durationMinutes * 60_000);
   const full = activity.capacity !== null && registeredCount >= activity.capacity;
   if (activity.mode === 'SERIES') {
-    if (!activity.confirmed && activity.period.number > 1) return 'SERIES_WAITING';
+    if (!activity.confirmed) {
+      // The worker performs the cancellation. Until it commits, never show
+      // an unconfirmed event as in progress, complete or already cancelled.
+      if (now >= start) return 'SERIES_PENDING';
+      if (activity.period.number > 1) return 'SERIES_WAITING';
+      if (!full && activity.registrationClosesAt && time >= Date.parse(activity.registrationClosesAt))
+        return 'SERIES_PENDING';
+    }
     if (now < start && activity.confirmed) return 'SERIES_FORMED';
     if (now < start && full) return 'SERIES_READY';
   }
@@ -39,10 +50,10 @@ export function previewRegistrationStatus(
   registration?: PreviewRegistration,
   now = Date.now()
 ): 'registered' | 'closed' | 'full' | 'open' {
-  if (activity.canceled) return 'closed';
+  if (isCanceledActivity(activity)) return 'closed';
   if (registration) return 'registered';
   if (activity.mode === 'SERIES' && (activity.period.number !== 1 || activity.confirmed)) return 'closed';
-  if (!activity.registrationClosesAt || now >= Date.parse(activity.registrationClosesAt)) return 'closed';
+  if (!activity.registrationClosesAt || !(now < Date.parse(activity.registrationClosesAt))) return 'closed';
   if (activity.capacity !== null && activity.registeredCount >= activity.capacity) return 'full';
   return 'open';
 }
@@ -50,7 +61,7 @@ export function previewRegistrationStatus(
 export function canMovePreviewRegistration(activity: PreviewActivity, now = Date.now()) {
   return (
     activity.scene === 'GAME' &&
-    !activity.canceled &&
+    !isCanceledActivity(activity) &&
     (activity.mode === 'SINGLE' || (activity.period.number === 1 && !activity.confirmed)) &&
     Boolean(activity.registrationClosesAt && now < Date.parse(activity.registrationClosesAt))
   );
@@ -60,7 +71,7 @@ export function previewWithdrawal(
   activity: PreviewActivity,
   now = Date.now()
 ): { allowed: true } | { allowed: false; reason: string } {
-  if (activity.canceled) return { allowed: false, reason: '活动已取消' };
+  if (isCanceledActivity(activity)) return { allowed: false, reason: '活动已取消' };
   if (activity.mode === 'SERIES' || activity.scene === 'OFFLINE') {
     if (activity.mode === 'SERIES') {
       if (activity.confirmed) return { allowed: false, reason: '已成团，名单已锁定' };

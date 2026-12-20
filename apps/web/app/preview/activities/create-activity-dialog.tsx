@@ -96,7 +96,7 @@ const kinds: { value: ActivityKind; label: string; icon: string }[] = [
 ];
 const frequencies = [
   { value: 'SINGLE', label: '单次' },
-  { value: 'SERIES', label: '长期', disabled: true }
+  { value: 'SERIES', label: '长期' }
 ] as const;
 const menuItems = [
   { key: 'save', label: '保存活动模板' },
@@ -213,7 +213,7 @@ function NumberField({
   value,
   onChange,
   suffix,
-  min = 1,
+  min,
   max,
   disabled,
   field,
@@ -234,10 +234,14 @@ function NumberField({
           {...control}
           value={value}
           onChange={onChange}
-          min={min}
+          min={field === 'periodCount' ? undefined : (min ?? 1)}
           max={max}
+          inputMode="numeric"
+          placeholder={
+            field === 'periodCount' ? SERIES_LIMITS.minPeriods + ' 至 ' + SERIES_LIMITS.maxPeriods : undefined
+          }
           disabled={disabled}
-          precision={0}
+          precision={field === 'periodCount' ? undefined : 0}
           suffix={suffix}
           controls={false}
           changeOnWheel
@@ -529,7 +533,7 @@ export default function CreateActivityDialog({
   const startDay = draft.startsAt?.slice(0, 10) ?? chosenDay ?? day;
   const start = fromBeijingPicker(draft.startsAt ?? startDay + 'T00:00');
   const weekday = toBeijingParts(start).weekday || 7;
-  const schedule = draftSchedule(draft, startDay);
+  const schedule = editingSeries ? { periods: [] } : draftSchedule(draft, startDay);
   const periodTotal = schedule.periods?.length || 0;
   const lastPeriod = schedule.periods?.at(-1);
   const freshPreview = activityFromDraft(
@@ -595,11 +599,17 @@ export default function CreateActivityDialog({
   }
 
   function check(template: boolean): PreviewActivityIssue | undefined {
-    const invalid = validatePreviewDraft(draft, schedule, { template, editing, now: currentTime });
+    const invalid = validatePreviewDraft(draft, schedule, {
+      template,
+      editing,
+      now: currentTime,
+      rescheduleAgreed
+    });
     if (invalid) return invalid;
     if (!editing) return;
     if (changesStart && !canChangeStart)
       return { field: 'startsAt', message: '当前活动已不能改期。' } as const;
+    if (editingSeries) return;
     const next = activityFromDraft(draft, editing.id, start);
     if (next.scene === 'OFFLINE' && next.capacity !== null && next.capacity < editing.registeredCount)
       return { field: 'capacity', message: '人数上限不能低于当前已报名人数' } as const;
@@ -715,7 +725,12 @@ export default function CreateActivityDialog({
 
   function confirmTemplate({ id, version, template }: ActivityTemplateRecord) {
     if (templateMenu === 'use') {
-      const next = applyActivityTemplate(template, startDay);
+      let next: PreviewActivityDraft;
+      try {
+        next = applyActivityTemplate(template, startDay);
+      } catch {
+        return fail('模板的排期超出日期范围，请选择其他首日。');
+      }
       rememberDay(startDay);
       loadDraft(next);
       menu(undefined);
@@ -733,7 +748,12 @@ export default function CreateActivityDialog({
     event.preventDefault();
     if (!editing) return void submit({ action: 'create' });
     if (!editing.scheduleVersion) return fail('无法确认活动版本，请重新打开。');
-    void submit({ action: 'edit', id: editing.id, scheduleVersion: editing.scheduleVersion });
+    void submit({
+      action: 'edit',
+      id: editing.id,
+      scheduleVersion: editing.scheduleVersion,
+      ...(editingSeries && changesStart && rescheduleAgreed ? { rescheduleAgreed: true } : {})
+    });
   }
 
   const startField = (
@@ -777,9 +797,11 @@ export default function CreateActivityDialog({
           />
           {!canChangeStart && (
             <p className={styles.caption}>
-              {offlineClosed
-                ? '报名已截止，不能修改开始和截止时间。'
-                : '已有成员报名，距开场不足 4 小时，开始时间不可修改。'}
+              {editingSeries
+                ? '仅可编辑已成团、未开始且未取消的期次。'
+                : offlineClosed
+                  ? '报名已截止，不能修改开始和截止时间。'
+                  : '已有成员报名，距开场不足 4 小时，开始时间不可修改。'}
             </p>
           )}
         </>
@@ -855,7 +877,7 @@ export default function CreateActivityDialog({
                       setDraft((current) => ({
                         ...current,
                         kind,
-                        mode: 'SINGLE',
+                        mode: kind === 'offline' ? 'SINGLE' : current.mode,
                         seatRequirements: [],
                         unlimited: kind === 'offline' && current.unlimited,
                         registrationLeadMinutes: kind === 'offline' ? 0 : undefined
@@ -870,7 +892,7 @@ export default function CreateActivityDialog({
                     {feedback || (blocked ? '当前记点已达 3 点，暂时只能发起线下活动。' : '')}
                   </p>
                 </div>
-                {duty && (
+                {!offline && (
                   <Choices<ActivityMode>
                     label="活动频率"
                     value={draft.mode}
@@ -1032,15 +1054,17 @@ export default function CreateActivityDialog({
                             value={draft.periodCount}
                             onChange={(value) => update('periodCount', value)}
                             suffix="期"
-                            min={SERIES_LIMITS.minPeriods}
-                            max={SERIES_LIMITS.maxPeriods}
                           />
                         ) : (
                           <Field label="结束日期" {...fieldFeedback('seriesEndDate')}>
                             {(control) => (
                               <DatePicker
                                 {...control}
-                                value={draft.seriesEndDate ? dayjs(draft.seriesEndDate) : null}
+                                value={draft.seriesEndDate ? dayjs.utc(draft.seriesEndDate) : null}
+                                minDate={dayjs.utc(startDay).add(1, 'day')}
+                                defaultPickerValue={dayjs.utc(draft.seriesEndDate ?? startDay)}
+                                showToday={false}
+                                inputReadOnly
                                 classNames={{ popup: { root: 'activity-publisher-date-popup' } }}
                                 onChange={(value) =>
                                   update('seriesEndDate', value?.format('YYYY-MM-DD') ?? null)
@@ -1051,7 +1075,7 @@ export default function CreateActivityDialog({
                         )}
                       </div>
                       {lastPeriod && (
-                        <p className={styles.caption}>
+                        <p className={styles.caption} role="status">
                           {`共 ${periodTotal} 期 · 末期 ${toBeijingPicker(lastPeriod.startsAt).slice(0, 10)}`}
                         </p>
                       )}
@@ -1075,7 +1099,11 @@ export default function CreateActivityDialog({
                     </div>
                   )}
                   <p className={styles.caption}>
-                    {offline ? '填 0 表示开场时截止报名。' : '游戏活动提前 30 分钟截止报名。'}
+                    {offline
+                      ? '填 0 表示开场时截止报名。'
+                      : series
+                        ? '首期提前 30 分钟截止报名。'
+                        : '游戏活动提前 30 分钟截止报名。'}
                     {draft.startsAt &&
                       freshPreview.registrationClosesAt &&
                       Date.parse(freshPreview.registrationClosesAt) > 0 &&
@@ -1182,6 +1210,9 @@ export default function CreateActivityDialog({
                   <span>北京时间</span>
                 </div>
                 {startField}
+                <p className={styles.caption}>
+                  改期只影响本期。活动安排和参与要求会同步到所有未开始、未取消的期次。
+                </p>
                 {changesStart && (
                   <div className={styles.field} data-activity-field="rescheduleAgreement">
                     <label className={detailStyles.managementAgreement}>
@@ -1307,7 +1338,14 @@ export default function CreateActivityDialog({
             <button
               type="submit"
               className={detailStyles.register + ' ' + styles.publish}
-              disabled={busy || disconnected || readingCover || blocked || series || !access.canHost}
+              disabled={
+                busy ||
+                disconnected ||
+                readingCover ||
+                blocked ||
+                (editingSeries && !canChangeStart) ||
+                !access.canHost
+              }
             >
               {editing ? '保存修改' : '发布活动'}
             </button>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromBeijingPicker } from '@artzoo/domain';
+import { fromBeijingPicker, toBeijingPicker } from '@artzoo/domain';
 import { errorDetail } from '../../apps/web/components/account/api.ts';
 import { createImageBatch } from '../../apps/web/app/preview/media-client.ts';
 import {
@@ -317,4 +317,175 @@ test('an unchanged write version is not confirmation of a save', async () => {
       save(owner, action, draft(), options()),
       (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE'
     );
+});
+
+const series = (changes = {}) => draft({ mode: 'SERIES', periodCount: 2, ...changes });
+
+test('both game kinds add the first weekday, deduplicate choices, and enforce the first cutoff', () => {
+  for (const kind of ['duty', 'social']) {
+    const state = series({ kind, weekdays: [7, 3, 7], seriesEndDate: '2028-04-01' });
+    const cutoff = start.getTime() - 30 * 60_000;
+    assert.equal(issue(state, { now: cutoff - 1 }), undefined);
+    assert.equal(issue(state, { now: cutoff }), 'startsAt');
+    const body = activityPayload(state);
+    assert.deepEqual(body.weekdays, [2, 3, 7]);
+    assert.equal(body.periodCount, 2);
+    assert.equal(body.seriesEndDate, null);
+    assert.equal(body.capacity, kind === 'duty' ? draftSeatTemplate(state).length : state.capacity);
+    const { periods } = draftSchedule(state, date);
+    assert.deepEqual(
+      periods.map((p) => toBeijingPicker(p.startsAt)),
+      [startsAt, '2028-03-01T23:45']
+    );
+    const seriesId = uuid();
+    const cards = periods.map((p, i) =>
+      activityFromDraft(state, uuid(), p.startsAt, { seriesId, number: i + 1, total: 2 })
+    );
+    assert.equal(cards[0].registrationClosesAt, new Date(cutoff).toISOString());
+    assert.equal(cards[1].registrationClosesAt, undefined);
+    const single = activityPayload({ ...state, mode: 'SINGLE' });
+    assert.deepEqual(single.weekdays, []);
+    assert.equal(single.seriesEndDate, null);
+  }
+  assert.throws(() => activityPayload(series(meeting)), invalid);
+  assert.equal(issue(series(meeting)), 'startsAt');
+  for (const value of ['2027-02-29T23:45', 'bad', null]) {
+    assert.equal(issue(series({ startsAt: value }), { template: true }), 'startsAt');
+    assert.throws(() => activityPayload(series({ startsAt: value })), invalid);
+  }
+});
+
+test('count and inclusive date enforce 2–10 periods and reject overlaps, including across midnight', () => {
+  for (const periodCount of [null, 1, 1.5, 11]) assert.equal(issue(series({ periodCount })), 'periodCount');
+  for (const periodCount of [2, 10])
+    assert.equal(draftSchedule(series({ periodCount }), date).periods.length, periodCount);
+  const repeat = series({ seriesEnd: 'DATE', seriesEndDate: '2028-03-01', weekdays: [3] });
+  const saved = activityPayload(repeat);
+  assert.equal(saved.periodCount, null);
+  assert.equal(saved.seriesEndDate, '2028-03-01');
+  assert.equal(draftSchedule(saved, date).periods.length, 2);
+  for (const seriesEndDate of [null, date, '2028-02-30', '2028-05-09'])
+    assert.equal(issue({ ...repeat, seriesEndDate }), 'seriesEndDate');
+  assert.equal(issue({ ...repeat, duration: 1440 }), undefined);
+  assert.equal(issue({ ...repeat, duration: 1441 }), 'duration');
+  assert.throws(() => activityPayload({ ...repeat, duration: 1441 }), invalid);
+  assert.equal(issue(series({ duration: 7 * 1440 + 1 })), 'duration');
+});
+
+test('templates carry the selected clock time and a relative date across years, without mutating weekdays', async () => {
+  const state = series({ kind: 'social', seriesEnd: 'DATE', seriesEndDate: '2028-03-07' });
+  const save = activityWriter(owner, async (path, { draft }) => {
+    assert.equal(path, 'activities/template-save');
+    assert.deepEqual(draft.weekdays, [2]);
+    assert.equal(draft.periodCount, null);
+    return { id: uuid(), version: 1 };
+  });
+  await assert.rejects(
+    save(owner, { action: 'template-save' }, { ...state, startsAt: null }, options()),
+    invalid
+  );
+  await save(owner, { action: 'template-save' }, state, options());
+  const template = saveActivityTemplate(state, date);
+  assert.equal(template.seriesEndOffset, 7);
+  const chosen = applyActivityTemplate(template, '2028-12-31');
+  assert.equal(chosen.startsAt, '2028-12-31T23:45');
+  assert.equal(chosen.seriesEndDate, '2029-01-07');
+  assert.deepEqual(chosen.weekdays, [2, 7]);
+  assert.deepEqual(template.weekdays, [2]);
+  assert.deepEqual(
+    draftSchedule(chosen, date).periods.map((p) => toBeijingPicker(p.startsAt)),
+    ['2028-12-31T23:45', '2029-01-02T23:45', '2029-01-07T23:45']
+  );
+});
+
+test('a successful series publish requires every unique period, the exact start and the series id', async () => {
+  const state = series({ seriesEnd: 'DATE', seriesEndDate: '2028-03-07', weekdays: [3] });
+  const id = uuid();
+  const accepted = { ...receipt(id), seriesId: uuid(), ids: [id, uuid(), uuid()] };
+  const pending = [
+    { ids: [id] },
+    { ids: [id, uuid(), id] },
+    { ids: [id, uuid(), 'bad'] },
+    { ids: accepted.ids.toReversed() },
+    { seriesId: undefined },
+    { seriesId: id },
+    { startsAt },
+    { startsAt: new Date(start.getTime() + 60_000).toISOString() }
+  ];
+  const attempts = [];
+  const save = activityWriter(owner, async (path, body, requestId) => {
+    attempts.push({ path, body, requestId });
+    return { ...accepted, ...pending.shift() };
+  });
+  const submit = () => save(owner, create, state, options());
+  while (pending.length) await assert.rejects(submit(), (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE');
+  assert.deepEqual(await submit(), accepted);
+  assert.equal(attempts[0].path, 'activities/create');
+  for (const attempt of attempts) assert.deepEqual(attempt, attempts[0]);
+});
+
+test('only future, formed and active periods may move with agreement, even inside the first 30 minutes', () => {
+  const state = series();
+  const editing = {
+    ...activityFromDraft(state, uuid(), start, { seriesId: uuid(), number: 1, total: 2 }),
+    confirmed: true
+  };
+  const current = start.getTime() - 2 * 60_000;
+  const base = { ...draftFromActivity(editing), dutyId: 'old-catalog-id', periodCount: null };
+  const moved = { ...base, startsAt: date + 'T23:44' };
+  const opts = { editing, now: current };
+  assert.equal(issue(base, opts), undefined);
+  assert.equal(issue(moved, opts), 'rescheduleAgreement');
+  assert.equal(issue(moved, { ...opts, rescheduleAgreed: true }), undefined);
+  assert.equal(
+    issue({ ...moved, startsAt: date + 'T23:43' }, { ...opts, rescheduleAgreed: true }),
+    'startsAt'
+  );
+  assert.equal(issue({ ...base, requirements: ' ' }, opts), 'requirements');
+  assert.equal(
+    issue({ ...base, agenda: [{ ...base.agenda[0], minutesAfterStart: 91 }] }, opts),
+    'agenda-time-existing-0'
+  );
+  for (const patch of [
+    { confirmed: false },
+    { seriesCanceled: true },
+    { canceled: true },
+    { startsAt: new Date(current).toISOString() }
+  ])
+    assert.equal(
+      issue(base, { ...opts, editing: { ...editing, ...patch }, rescheduleAgreed: true }),
+      'startsAt'
+    );
+});
+
+test('period edits never upload covers or send immutable fields, and accept only the current period receipt', async () => {
+  const id = uuid();
+  const state = series({ artwork: 'unchanged-cover', periodCount: null, requirements: ' 合照  ' });
+  const command = { action: 'edit', id, scheduleVersion: 5 };
+  const calls = [];
+  const save = activityWriter(owner, async (path, body) => {
+    calls.push({ path, body });
+    const result = {
+      ...receipt(id),
+      startsAt: fromBeijingPicker(body.draft.startsAt).toISOString(),
+      scheduleVersion: 6
+    };
+    return calls.length === 1 ? { ...result, ids: [id, uuid()] } : result;
+  });
+  const opts = { ...options(), cover: { run: () => assert.fail() } };
+  await assert.rejects(
+    save(owner, command, state, opts),
+    (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE'
+  );
+  await save(owner, command, state, opts);
+  const edited = { mode: 'SERIES', startsAt, agenda: state.agenda, requirements: '合照' };
+  assert.deepEqual(calls[1], { path: 'activities/edit', body: { id, scheduleVersion: 5, draft: edited } });
+  const next = date + 'T23:44';
+  await save(owner, { ...command, rescheduleAgreed: true }, { ...state, startsAt: next }, opts);
+  assert.deepEqual(calls[2].body, {
+    id,
+    scheduleVersion: 5,
+    draft: { ...edited, startsAt: next },
+    rescheduleAgreed: true
+  });
 });

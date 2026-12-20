@@ -4,7 +4,9 @@ import { apiWrite } from '../client';
 import type { createImageBatch, MediaProgress } from '../media-client';
 import type { Published } from './activity-client';
 import {
+  draftSchedule,
   draftSeatTemplate,
+  isDraftSeries,
   type PreviewActivityDraft,
   type PreviewActivityTemplate
 } from './preview-activity-draft';
@@ -12,7 +14,7 @@ import {
 export type ActivityTemplateRecord = { id: string; version: number; template: PreviewActivityTemplate };
 export type ActivityCommand =
   | { action: 'create' }
-  | { action: 'edit'; id: string; scheduleVersion: number }
+  | { action: 'edit'; id: string; scheduleVersion: number; rescheduleAgreed?: true }
   | { action: 'template-save'; id?: string; version?: number }
   | { action: 'template-remove'; id: string; version: number };
 type Options = {
@@ -26,10 +28,27 @@ function invalid(message: string): never {
   throw new AccountApiError({ code: 'VALIDATION_ERROR', message });
 }
 
+function descriptionFields(draft: PreviewActivityDraft) {
+  return {
+    mode: draft.mode,
+    startsAt: draft.startsAt,
+    agenda: draft.agenda.map(({ id, minutesAfterStart, description }) => ({
+      id,
+      minutesAfterStart,
+      description: description.trim()
+    })),
+    requirements: draft.requirements.trim()
+  };
+}
+
 // The editor keeps inactive fields when switching tabs. They must not become
 // public data or part of a saved template for the other kind of activity.
 export function activityPayload(draft: PreviewActivityDraft, artwork = draft.artwork): PreviewActivityDraft {
-  if (draft.mode !== 'SINGLE') invalid('请选择单次活动。');
+  const series = isDraftSeries(draft);
+  if (series && !draft.startsAt) invalid('请选择首期日期和时间。');
+  const schedule = draftSchedule(draft, draft.startsAt?.slice(0, 10) ?? '');
+  if (schedule.error) invalid(schedule.error.message);
+
   if (artwork && !isMemberId(/^\/api\/astra\/media\/([^/]+)\/preview$/.exec(artwork)?.[1] ?? ''))
     invalid('封面地址无效，请重新选择图片。');
   const duty = draft.kind === 'duty';
@@ -37,6 +56,11 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
   const seats = draftSeatTemplate(draft);
   return {
     ...draft,
+    ...descriptionFields(draft),
+    weekdays: schedule.weekdays ?? [],
+    seriesEnd: series ? draft.seriesEnd : 'COUNT',
+    periodCount: series ? (draft.seriesEnd === 'COUNT' ? draft.periodCount : null) : 4,
+    seriesEndDate: series && draft.seriesEnd === 'DATE' ? draft.seriesEndDate : null,
     title: draft.title.trim(),
     dutyId: duty && draft.dutyType !== 'OTHER' ? draft.dutyId : undefined,
     customDuty: duty && draft.dutyType === 'OTHER' ? draft.customDuty.trim() : '',
@@ -48,17 +72,42 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
     location: offline ? draft.location.trim() : '',
     meeting: offline ? draft.meeting.trim() : '',
     registrationLeadMinutes: offline ? (draft.registrationLeadMinutes ?? 0) : undefined,
-    agenda: draft.agenda.map(({ id, minutesAfterStart, description }) => ({
-      id,
-      minutesAfterStart,
-      description: description.trim()
-    })),
-    requirements: draft.requirements.trim(),
     artwork: artwork || undefined
   };
 }
 
-function verify(result: unknown, command: ActivityCommand): Published | { id: string } {
+function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, creating: boolean) {
+  const { ids, seriesId, startsAt } = row;
+  if (
+    !Array.isArray(ids) ||
+    ids[0] !== row.id ||
+    ids.some((id) => typeof id !== 'string' || !isMemberId(id)) ||
+    new Set(ids).size !== ids.length
+  )
+    return false;
+  try {
+    if (
+      typeof startsAt !== 'string' ||
+      toBeijingPicker(startsAt, 'millisecond') !== draft.startsAt + ':00.000'
+    )
+      return false;
+  } catch {
+    return false;
+  }
+  if (!creating || draft.mode !== 'SERIES') return ids.length === 1;
+  return (
+    typeof seriesId === 'string' &&
+    isMemberId(seriesId) &&
+    !ids.includes(seriesId) &&
+    ids.length === draftSchedule(draft, draft.startsAt!.slice(0, 10)).periods?.length
+  );
+}
+
+function verify(
+  result: unknown,
+  command: ActivityCommand,
+  draft: PreviewActivityDraft
+): Published | { id: string } {
   const row = result as Partial<Published> & { version?: number };
   if (
     row &&
@@ -70,15 +119,10 @@ function verify(result: unknown, command: ActivityCommand): Published | { id: st
     if (command.action === 'template-save') {
       if (Number.isSafeInteger(row.version) && row.version! > (command.version ?? 0)) return { id: row.id };
     } else if (
-      typeof row.startsAt === 'string' &&
-      Number.isFinite(Date.parse(row.startsAt)) &&
       Number.isSafeInteger(row.scheduleVersion) &&
       row.scheduleVersion! > (command.action === 'edit' ? command.scheduleVersion : 0) &&
-      Array.isArray(row.ids) &&
-      row.ids.length === 1 &&
-      row.ids[0] === row.id
+      receiptMatches(row, draft, command.action === 'create')
     ) {
-      toBeijingPicker(row.startsAt);
       return row as Published;
     }
   }
@@ -94,7 +138,10 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
     if (owner !== viewer || !isMemberId(viewer)) invalid('账号已变更，请重新打开活动。');
     const { action, ...fields } = command;
     let body: object = fields;
-    if (action !== 'template-remove') {
+    if (action === 'edit' && draft.mode === 'SERIES') {
+      if (!isDraftSeries(draft) || !draft.startsAt) invalid('请选择有效的本期开始时间。');
+      body = { ...fields, draft: descriptionFields(draft) };
+    } else if (action !== 'template-remove') {
       const state = activityPayload(draft, options.cover ? '' : draft.artwork);
       const uploaded = await options.cover?.run(viewer, {
         signal: options.signal,
@@ -110,7 +157,7 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
     receipts.set(action, { body: serialized, requestId });
     const result = await send('activities/' + action, body, requestId);
     options.signal.throwIfAborted();
-    const accepted = verify(result, command);
+    const accepted = verify(result, command, draft);
     receipts.delete(action);
     return accepted;
   };

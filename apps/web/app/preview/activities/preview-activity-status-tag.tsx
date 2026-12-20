@@ -12,6 +12,7 @@ export const activityStatusLabels: Record<ReturnType<typeof previewActivityStatu
   CANCELLED: '已取消',
   CONTINUED: '继续举行',
   SERIES_WAITING: '待首期成团',
+  SERIES_PENDING: '待系统处理',
   SERIES_READY: '待确认成团',
   SERIES_FORMED: '已成团',
   SERIES_CANCELED: '整组已取消'

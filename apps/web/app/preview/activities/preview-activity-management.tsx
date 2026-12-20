@@ -28,16 +28,23 @@ export default function PreviewActivityManagement({
       id={useId()}
       activity={activity}
       action={action}
-      title={confirmationLabels[action]}
-      disabled={agreementRequired && !agreed}
+      title={agreementRequired ? '确认取消第 ' + activity.period.number + ' 期' : confirmationLabels[action]}
+      agreed={agreementRequired && agreed}
       conflict={allowed ? undefined : '当前活动状态已变化，请返回活动查看。'}
       onClose={onClose}
     >
-      {action === 'confirm' && <p>成团后名单将锁定，并沿用到后续各期。</p>}
+      {action === 'confirm' && activity.mode === 'SERIES' && (
+        <p>共 {activity.period.total} 期。成团后各期沿用首期名单和席位，成员不能再退出或换位。</p>
+      )}
       {action === 'continue' && <p>报名已截止，席位未满。确认后，活动仍将按时举行。</p>}
       {agreementRequired && (
         <label className={styles.managementAgreement}>
-          <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+          <input
+            type="checkbox"
+            required
+            checked={agreed}
+            onChange={(event) => setAgreed(event.target.checked)}
+          />
           已征得全员同意
         </label>
       )}

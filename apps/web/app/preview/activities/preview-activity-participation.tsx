@@ -13,7 +13,9 @@ import type { PreviewActivity, PreviewRegistration } from './activities-preview-
 import styles from './activity-detail-dialog.module.css';
 import {
   canMovePreviewRegistration,
+  isCanceledActivity,
   isPreviewRegistrationValid,
+  previewActivityStatus,
   previewActivitySeats,
   previewRegistrationStatus,
   previewSeatMember,
@@ -35,7 +37,7 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
   );
 }
 
-function ActivityParticipation({ activity: source }: { activity: PreviewActivity }) {
+function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   const { loginFor } = usePreviewIdentity();
   const {
     access: { signed: logged }
@@ -45,16 +47,16 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   const confirmationId = useId();
   const feedback = useRef<HTMLParagraphElement>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const { roster, registration, registeredCount, withdrawn, blocked } =
-    usePreviewActivityRegistration(source);
-  const activity = source.mode === 'SERIES' && source.period.number > 1 ? source : roster;
+  const { registration, registeredCount, withdrawn, blocked } = usePreviewActivityRegistration(activity);
+  const canceled = isCanceledActivity(activity);
+  const pendingCancellation = previewActivityStatus(activity, registeredCount, now) === 'SERIES_PENDING';
   const status = previewRegistrationStatus(activity, registration, now);
   const withdrawal = previewWithdrawal(activity, now);
   const withdrawing = pending?.action === 'withdraw';
   const moving = pending?.action === 'move';
   const viewing = pending?.action === 'view';
   const draft = pending?.action === 'register' || moving ? pending.registration : null;
-  const seats = roster.scene === 'GAME' ? previewActivitySeats(roster) : [];
+  const seats = activity.scene === 'GAME' ? previewActivitySeats(activity) : [];
   const draftSeat = draft?.scene === 'GAME' ? seats[draft.seatNumber - 1] : undefined;
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const ownSeat = registration?.scene === 'GAME' ? registration : undefined;
@@ -62,10 +64,10 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
   const otherPeriod = activity.mode === 'SERIES' && activity.period.number > 1;
   const confirmed = activity.mode === 'SERIES' && activity.confirmed;
   const member =
-    logged && viewing && roster.scene === 'GAME'
+    logged && viewing && !canceled && activity.scene === 'GAME'
       ? ownSeat?.seatNumber === pending.seatNumber
         ? { name: '你', job: ownSeat.job }
-        : previewSeatMember(roster, pending.seatNumber - 1)
+        : previewSeatMember(activity, pending.seatNumber - 1)
       : undefined;
   const availableJobs =
     dutyType && draftSeat
@@ -89,17 +91,15 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
           .filter(Boolean)
           .join(' · ')
       : messages[status];
-  const message = activity.canceled
-    ? '活动已取消'
-    : otherPeriod && !confirmed
-      ? '仅首期开放报名'
-      : confirmed && !registration
-        ? '已成团 · 名单已锁定'
-        : withdrawn
-          ? status === 'closed'
-            ? '已退出报名 · 报名已截止'
-            : '已退出报名'
-          : registrationMessage;
+  function participationMessage() {
+    if (canceled) return activity.mode === 'SERIES' && activity.seriesCanceled ? '整组已取消' : '活动已取消';
+    if (pendingCancellation) return '未能成团，等待系统处理。';
+    if (otherPeriod && !confirmed) return '仅首期开放报名';
+    if (confirmed && !registration) return '已成团 · 名单已锁定';
+    if (withdrawn) return status === 'closed' ? '已退出报名 · 报名已截止' : '已退出报名';
+    return registrationMessage;
+  }
+  const message = participationMessage();
   let withdrawalNotice: string | undefined;
   if (registration && !otherPeriod) {
     if (!withdrawal.allowed) withdrawalNotice = withdrawal.reason;
@@ -150,7 +150,10 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
             ? null
             : message}
       </p>
-      {registration && !otherPeriod && !confirmed && (
+      {confirmed && registration && !canceled && (
+        <p className={styles.withdrawalNotice}>已成团，不能再退出或换位。</p>
+      )}
+      {registration && !canceled && !otherPeriod && !confirmed && (
         <>
           {withdrawalNotice && <p className={styles.withdrawalNotice}>{withdrawalNotice}</p>}
           <Button
@@ -168,7 +171,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
           </Button>
         </>
       )}
-      {activity.scene === 'GAME' && !activity.canceled ? (
+      {activity.scene === 'GAME' && !canceled ? (
         <PreviewActivityTeamTabs seats={seats} label="报名队伍" ownSeatNumber={ownSeat?.seatNumber}>
           {(teamSeats) => (
             <div className={styles.seats} role="group" aria-label="报名席位">
@@ -254,6 +257,9 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
             if (accepted) requestAnimationFrame(() => feedback.current?.focus({ preventScroll: true }));
           }}
         >
+          {draft && !conflict && activity.mode === 'SERIES' && (
+            <p>本次报名涵盖全部 {activity.period.total} 期。成团后不能退出或换位。</p>
+          )}
           {viewing && !member && <p role="status">席位信息已变化，请返回查看。</p>}
           {member && <p>{[member.name, member.job].filter(Boolean).join(' · ')}</p>}
           {moving && ownSeat && draft?.scene === 'GAME' && (

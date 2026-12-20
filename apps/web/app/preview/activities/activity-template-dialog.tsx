@@ -97,7 +97,13 @@ export function ActivityTemplateDialog({
             style={{ width: '100%' }}
             options={list.map(({ id, template }, index) => ({
               value: id,
-              label: index + 1 + ' · ' + template.title + (template.time ? ' · ' + template.time : '')
+              label:
+                index +
+                1 +
+                ' · ' +
+                template.title +
+                (template.mode === 'SERIES' ? ' · 长期' : '') +
+                (template.time ? ' · ' + template.time : '')
             }))}
             onChange={(id) => choose(list.find((row) => row.id === id))}
           />

@@ -17,6 +17,7 @@ import styles from './activity-detail-dialog.module.css';
 import { ActivityRoster } from './activity-roster';
 import PreviewActivityAttendance from './preview-activity-attendance';
 import { previewManagementAvailability } from './activity-session';
+import { isCanceledActivity } from './registration-rules';
 import PreviewActivityManagement, { type PreviewManagementConfirmation } from './preview-activity-management';
 import PreviewActivityParticipation from './preview-activity-participation';
 import { usePreviewActivityRegistration } from './preview-activity-registrations';
@@ -134,7 +135,10 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
   const { registeredCount } = usePreviewActivityRegistration(activity);
   const available = previewManagementAvailability(activity, registeredCount, now);
   const manageHere = Boolean(
-    access.canHost && activity.creatorId === access.accountId && activity.owned && !activity.canceled
+    access.canHost &&
+    activity.creatorId === access.accountId &&
+    activity.owned &&
+    !isCanceledActivity(activity)
   );
   const managementItems = manageHere
     ? [
@@ -382,6 +386,7 @@ function ActivityDialog({ activity, onEdit, onClose }: DetailProps & { onClose()
         </div>
         {manageHere && management && (
           <PreviewActivityManagement
+            key={access.accountId}
             activity={activity}
             action={management}
             onClose={() => {

@@ -4,7 +4,13 @@ import { useAstra } from '../client';
 import { usePreviewAccount } from '../profile/preview-account';
 
 export const activityChanged = 'astra:activity-change';
-export type Published = { id: string; scheduleVersion: number; startsAt: string; ids: string[] };
+export type Published = {
+  id: string;
+  scheduleVersion: number;
+  startsAt: string;
+  ids: string[];
+  seriesId?: string;
+};
 export function useActivityRead<T>(path: string | null, interval = 30000) {
   const { access } = usePreviewAccount();
   const result = useAstra<T>(path, access.accountId, interval);

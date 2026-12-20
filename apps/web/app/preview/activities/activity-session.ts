@@ -1,7 +1,8 @@
 import { ownsActivity, type PreviewActivity } from './activities-preview-data';
+import { isCanceledActivity } from './registration-rules';
 
 function activeHost(activity: PreviewActivity, owns: boolean, now: number) {
-  return owns && !activity.canceled && Date.parse(activity.startsAt) > now;
+  return owns && !isCanceledActivity(activity) && Date.parse(activity.startsAt) > now;
 }
 
 function canEdit(activity: PreviewActivity, owns: boolean, now: number) {
@@ -37,6 +38,7 @@ export function previewManagementAvailability(
       activity.mode === 'SERIES' &&
       activity.period.number === 1 &&
       !activity.confirmed &&
+      activity.capacity > 0 &&
       registeredCount === activity.capacity
   };
 }

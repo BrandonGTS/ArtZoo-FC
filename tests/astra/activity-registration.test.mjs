@@ -8,8 +8,13 @@ import {
   registrationBody,
   registrationWriter
 } from '../../apps/web/app/preview/activities/activity-registration.ts';
-import { previewManagementAvailability } from '../../apps/web/app/preview/activities/activity-session.ts';
 import {
+  activityTarget,
+  previewManagementAvailability
+} from '../../apps/web/app/preview/activities/activity-session.ts';
+import {
+  canMovePreviewRegistration,
+  previewActivityStatus,
   previewRegistrationStatus,
   previewWithdrawal
 } from '../../apps/web/app/preview/activities/registration-rules.ts';
@@ -250,4 +255,202 @@ test('the same-origin client reports an account switch and sends a viewer expect
     'seatId'
   ]);
   assert.equal(requests[0].body.expectedViewer, viewer);
+});
+
+const series = {
+  ...duty,
+  mode: 'SERIES',
+  durationMinutes: 60,
+  period: { seriesId: uid(), number: 1, total: 10 },
+  confirmed: false,
+  seriesCanceled: false
+};
+const first = {
+  ...series,
+  registration: booking,
+  registeredCount: 1,
+  registrationSeats: joined.registrationSeats
+};
+const full = {
+  ...first,
+  registeredCount: 3,
+  registrationSeats: first.registrationSeats.map((seat) => ({ ...seat, occupied: true }))
+};
+const later = {
+  ...series,
+  id: uid(),
+  registrationClosesAt: undefined,
+  period: { ...series.period, number: 2 }
+};
+const formed = {
+  ...full,
+  id: later.id,
+  period: later.period,
+  registrationClosesAt: undefined,
+  confirmed: true
+};
+
+test('series signup and moves use real seat ids and close at the first deadline, including for the creator', () => {
+  const choice2 = choice(2, '学者');
+  const seatId = series.registrationSeats[1].id;
+  assert.deepEqual(body(series, 'register', choice2, undefined, close - 1), { ...base, seatId, job: '学者' });
+  assert.deepEqual(body({ ...series, dutyType: undefined }, 'register', choice(2)), { ...base, seatId });
+  assert.deepEqual(body(first, 'move', choice2, undefined, close - 1), {
+    ...base,
+    seatId,
+    job: '学者',
+    registrationId: booking.id,
+    version: 9
+  });
+  assert.deepEqual(body(first, 'withdraw', undefined, ownEffect, close - 1), {
+    ...base,
+    registrationId: booking.id,
+    version: 9,
+    expectedPoints: null
+  });
+  for (const time of [close, start - 1, start]) {
+    assert.equal(previewRegistrationStatus(series, undefined, time), 'closed');
+    assert.equal(previewWithdrawal(first, time).allowed, false);
+    assert.equal(canMovePreviewRegistration(first, time), false);
+    no(series, 'register', choice2, undefined, time);
+    no(first, 'move', choice2, undefined, time);
+    no(first, 'withdraw', undefined, ownEffect, time);
+  }
+  no(series, 'register', choice(2, '战士'));
+  no(first, 'move', choice(1, '战士'));
+});
+
+test('later periods, formed teams and cancelled series cannot be booked, moved or withdrawn', () => {
+  for (const event of [
+    { ...series, period: later.period },
+    later,
+    { ...series, confirmed: true },
+    { ...series, seriesCanceled: true },
+    { ...series, canceled: true }
+  ]) {
+    assert.equal(previewRegistrationStatus(event, undefined, close - 1), 'closed');
+    assert.equal(canMovePreviewRegistration(event, close - 1), false);
+    assert.equal(previewWithdrawal(event, close - 1).allowed, false);
+    no(event, 'register', choice(2, '学者'));
+    const occupied = { ...event, registration: booking };
+    no(occupied, 'move', choice(2, '学者'));
+    no(occupied, 'withdraw', undefined, { ...ownEffect, id: event.id });
+  }
+  assert.equal(previewRegistrationStatus(formed, formed.registration, start - 1), 'registered');
+  for (const patch of [
+    { number: 0 },
+    { number: 11 },
+    { number: 1.5 },
+    { total: 1 },
+    { total: 11 },
+    { seriesId: 'invalid' }
+  ])
+    no({ ...series, period: { ...series.period, ...patch } }, 'register', choice(2, '学者'));
+  no({ ...series, scene: 'OFFLINE' }, 'register', { scene: 'OFFLINE' });
+});
+
+test('the first deadline and opening wait for the server cancellation, never invent an active or cancelled period', () => {
+  const status = (event, time) => previewActivityStatus(event, event.registeredCount, time);
+  assert.equal(status(series, close - 1), 'OPEN');
+  assert.equal(status(later, close - 1), 'SERIES_WAITING');
+  assert.equal(status(series, close), 'SERIES_PENDING');
+  assert.equal(status(full, close), 'SERIES_READY');
+  assert.equal(status(full, start - 1), 'SERIES_READY');
+  assert.equal(status(full, start), 'SERIES_PENDING');
+  assert.equal(status({ ...full, seriesCanceled: true, canceled: true }, start), 'SERIES_CANCELED');
+  assert.equal(status(formed, start - 1), 'SERIES_FORMED');
+  assert.equal(status(formed, start), 'IN_PROGRESS');
+  assert.equal(status({ ...formed, canceled: true }, start), 'CANCELLED');
+});
+
+test('only the active creator can confirm a full first period, even after registration closes', () => {
+  for (const time of [close - 1, close, start - 1])
+    assert.deepEqual(body(full, 'confirm', undefined, undefined, time), { ...base, rosterVersion: 7 });
+  no(full, 'confirm', undefined, undefined, start);
+  no(game, 'confirm');
+  no(first, 'confirm');
+  for (const patch of [
+    { period: later.period },
+    { owned: false },
+    { creatorId: uid() },
+    { confirmed: true },
+    { seriesCanceled: true },
+    { canceled: true }
+  ])
+    no({ ...full, ...patch }, 'confirm');
+  for (const event of [first, full, later, formed]) {
+    no(event, 'continue', undefined, undefined, close);
+    if (!event.confirmed) no(event, 'cancel', undefined, { ...effect, id: event.id }, close, true);
+  }
+  for (const patch of [
+    { confirmed: true },
+    { rosterVersion: 8 },
+    { scheduleVersion: 5 },
+    { seriesCanceled: true },
+    { owned: false },
+    { creatorId: uid() },
+    { period: later.period }
+  ])
+    assert.equal(changedAction(full, { ...full, ...patch }, 'confirm'), true);
+  assert.equal(changedAction(full, structuredClone(full), 'confirm'), false);
+});
+
+test('a formed period can be edited until opening and cancelled only with current effects and explicit agreement', () => {
+  const path = '/activities/' + formed.id + '/edit';
+  const route = (event, time = start - 1, host = viewer) =>
+    activityTarget('/activities/' + event.id + '/edit', [event], host, time).kind;
+  assert.equal(activityTarget(path, [formed], viewer, start - 1).kind, 'edit');
+  assert.equal(route(formed, start), 'missing');
+  assert.equal(route(formed, start - 1, uid()), 'missing');
+  assert.equal(route(later), 'missing');
+  assert.equal(route({ ...formed, seriesCanceled: true }), 'missing');
+  assert.equal(route({ ...formed, canceled: true }), 'missing');
+  assert.equal(previewManagementAvailability(formed, 3, start - 1).reschedule, true);
+  const preview = { ...effect, id: formed.id };
+  for (const agreement of [false, undefined, 'true', 1])
+    no(formed, 'cancel', undefined, preview, start - 1, agreement);
+  no(formed, 'cancel', undefined, effect, start - 1, true);
+  no(formed, 'cancel', undefined, { ...preview, rosterVersion: 8 }, start - 1, true);
+  no(formed, 'cancel', undefined, preview, start, true);
+  assert.deepEqual(body(formed, 'cancel', undefined, preview, start - 1, true), {
+    ...base,
+    id: formed.id,
+    rosterVersion: 7,
+    expectedPoints: null,
+    agreed: true
+  });
+  assert.equal(Object.hasOwn(body(game, 'cancel', undefined, effect, start - 1, true), 'agreed'), false);
+});
+
+test('confirm and single-period cancel need matching receipts with both versions advanced, and reuse the request id', async () => {
+  for (const action of ['confirm', 'cancel']) {
+    const event = action === 'confirm' ? full : formed;
+    const calls = [];
+    const save = registrationWriter(viewer, async (path, payload, requestId) => {
+      calls.push({ path, payload, requestId });
+      if (calls.length === 1) throw new Error('response lost');
+      if (calls.length === 2) return { id: event.id, scheduleVersion: 4, rosterVersion: 8 };
+      if (calls.length === 3) return { id: event.id, scheduleVersion: 5, rosterVersion: 7 };
+      if (calls.length === 4) return { id: uid(), scheduleVersion: 5, rosterVersion: 8 };
+      return { id: event.id, scheduleVersion: 5, rosterVersion: 8 };
+    });
+    const preview = action === 'cancel' ? { ...effect, id: event.id } : undefined;
+    const send = () => save(viewer, event, action, undefined, preview, action === 'cancel');
+    if (action === 'cancel')
+      await assert.rejects(save(viewer, event, action, undefined, preview, false), conflict);
+    await assert.rejects(save(uid(), event, action, undefined, preview, true), conflict);
+    assert.equal(calls.length, 0);
+    await assert.rejects(send(), /response lost/);
+    for (let i = 0; i < 3; i++) await assert.rejects(send(), unavailable);
+    assert.equal((await send()).scheduleVersion, 5);
+    assert.equal(calls.length, 5);
+    for (const call of calls) assert.deepEqual(call, calls[0]);
+    assert.equal(calls[0].path, 'activities/' + action);
+    assert.deepEqual(calls[0].payload, {
+      ...base,
+      id: event.id,
+      rosterVersion: 7,
+      ...(action === 'cancel' ? { agreed: true, expectedPoints: null } : {})
+    });
+  }
 });

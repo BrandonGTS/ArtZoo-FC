@@ -33,16 +33,18 @@ export function ActivityConfirmation({
   title,
   children,
   choice,
+  agreed,
   conflict,
   disabled,
   onClose
 }: {
   activity: PreviewActivity;
-  action: ActivityAction | 'view' | 'confirm';
+  action: ActivityAction | 'view';
   id: string;
   title: string;
   children?: ReactNode;
   choice?: PreviewRegistration;
+  agreed?: boolean;
   conflict?: string;
   disabled?: boolean;
   onClose(accepted: boolean): void;
@@ -58,7 +60,8 @@ export function ActivityConfirmation({
   const [busy, mark] = useState(false);
   const [failure, fail] = useState('');
   const preview = action === 'withdraw' || action === 'cancel';
-  const write = action === 'view' || action === 'confirm' ? undefined : action;
+  const write = action === 'view' ? undefined : action;
+  const cancelPeriod = action === 'cancel' && activity.mode === 'SERIES';
   const estimate = useActivityRead<ActivityEffect>(
     preview ? 'activities/effect?id=' + encodeURIComponent(activity.id) + '&action=' + action : null,
     0
@@ -70,12 +73,19 @@ export function ActivityConfirmation({
       (preview && !estimate.loading && !estimate.error && !effectMatches(activity, write, effect)));
   const warning =
     write && offline ? '网络已断开，请联网后再确认。' : conflict || (changed ? stale : undefined);
-  const blocked = busy || disabled || !!warning || !write || estimate.loading || !!estimate.error;
+  const blocked =
+    busy ||
+    disabled ||
+    !!warning ||
+    !write ||
+    estimate.loading ||
+    !!estimate.error ||
+    (cancelPeriod && agreed !== true);
   const danger = action === 'cancel' || action === 'withdraw';
   const back =
     action === 'view'
       ? '关闭'
-      : warning || action === 'cancel' || action === 'continue'
+      : warning || action === 'cancel' || action === 'continue' || action === 'confirm'
         ? '返回活动'
         : '取消';
   const refresh = () => window.dispatchEvent(new Event(activityChanged));
@@ -97,7 +107,7 @@ export function ActivityConfirmation({
     mark(true);
     fail('');
     try {
-      await save(access.accountId, activity, write, choice, effect);
+      await save(access.accountId, activity, write, choice, effect, agreed);
       if (controller.signal.aborted) return;
       accepted.current = true;
       dialog.current?.close();
@@ -152,7 +162,11 @@ export function ActivityConfirmation({
             ) : (
               effect && (
                 <p>
-                  {action === 'withdraw' ? '退出后将释放你的名额。' : '取消后所有报名将失效。'}
+                  {action === 'withdraw'
+                    ? '退出后将释放你的名额。'
+                    : cancelPeriod
+                      ? '取消后仅本期报名失效，不影响其他期次。'
+                      : '取消后所有报名将失效。'}
                   {effect.points !== null && '预计记 ' + effect.points + ' 点。'}
                 </p>
               )
@@ -177,7 +191,7 @@ export function ActivityConfirmation({
                   danger
                   disabled={blocked}
                 >
-                  {busy ? '正在提交…' : confirm[action]}
+                  {busy ? '正在提交…' : cancelPeriod ? '确认取消本期' : confirm[action]}
                 </Button>
               ) : (
                 <button className={styles.register} type="submit" disabled={blocked}>
