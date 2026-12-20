@@ -13,6 +13,8 @@
 ## 函数
 
 ## 序列
+"AlbumPhoto_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AlbumPhoto"."seq"
+"Album_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Album"."seq"
 "DailyPost_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyPost"."seq"
 "DailyReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyReply"."seq"
 "Notification_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Notification"."seq"
@@ -51,6 +53,49 @@
   索引 CREATE INDEX "Account_disabledAt_createdAt_id_idx" ON public."Account" USING btree ("disabledAt", "createdAt", id)
   索引 CREATE UNIQUE INDEX "Account_phoneHash_key" ON public."Account" USING btree ("phoneHash")
   索引 CREATE UNIQUE INDEX "Account_world_name_key" ON public."Account" USING btree (world, name)
+
+### "Album"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"Album_seq_seq"'::regclass)
+  列 "creatorId" uuid NOT NULL
+  列 "name" character varying(100) NOT NULL
+  列 "description" character varying(2000) NOT NULL DEFAULT ''::character varying
+  列 "category" character varying(10) NOT NULL
+  列 "visibility" character varying(10) NOT NULL DEFAULT 'MEMBERS'::character varying
+  列 "uploadMode" character varying(10) NOT NULL DEFAULT 'creator'::character varying
+  列 "uploadsClosed" boolean NOT NULL DEFAULT false
+  列 "coverPhotoId" uuid
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "updatedAt" timestamp(3) with time zone NOT NULL
+  列 "deletedAt" timestamp(3) with time zone
+  约束 "Album_coverPhotoId_id_fkey" FOREIGN KEY ("coverPhotoId", id) REFERENCES "AlbumPhoto"(id, "albumId") ON DELETE RESTRICT
+  约束 "Album_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Album_pkey" PRIMARY KEY (id)
+  约束 "Album_settings" CHECK (char_length(name::text) > 0 AND version > 0 AND (category::text = ANY (ARRAY['活动'::character varying, '摄影'::character varying, '日常'::character varying, '线下'::character varying]::text[])) AND (visibility::text = ANY (ARRAY['PUBLIC'::character varying, 'MEMBERS'::character varying]::text[])) AND ("uploadMode"::text = ANY (ARRAY['creator'::character varying, 'community'::character varying, 'activity'::character varying]::text[])))
+  索引 CREATE UNIQUE INDEX "Album_coverPhotoId_id_key" ON public."Album" USING btree ("coverPhotoId", id)
+  索引 CREATE INDEX "Album_creatorId_deletedAt_idx" ON public."Album" USING btree ("creatorId", "deletedAt")
+  索引 CREATE INDEX "Album_deletedAt_seq_idx" ON public."Album" USING btree ("deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "Album_seq_key" ON public."Album" USING btree (seq)
+
+### "AlbumPhoto"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"AlbumPhoto_seq_seq"'::regclass)
+  列 "albumId" uuid NOT NULL
+  列 "uploaderId" uuid NOT NULL
+  列 "mediaId" uuid NOT NULL
+  列 "name" character varying(180) NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "deletedAt" timestamp(3) with time zone
+  约束 "AlbumPhoto_albumId_fkey" FOREIGN KEY ("albumId") REFERENCES "Album"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "AlbumPhoto_mediaId_fkey" FOREIGN KEY ("mediaId") REFERENCES "MediaAsset"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "AlbumPhoto_pkey" PRIMARY KEY (id)
+  约束 "AlbumPhoto_uploaderId_fkey" FOREIGN KEY ("uploaderId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "AlbumPhoto_albumId_deletedAt_seq_idx" ON public."AlbumPhoto" USING btree ("albumId", "deletedAt", seq)
+  索引 CREATE UNIQUE INDEX "AlbumPhoto_id_albumId_key" ON public."AlbumPhoto" USING btree (id, "albumId")
+  索引 CREATE UNIQUE INDEX "AlbumPhoto_mediaId_key" ON public."AlbumPhoto" USING btree ("mediaId")
+  索引 CREATE UNIQUE INDEX "AlbumPhoto_seq_key" ON public."AlbumPhoto" USING btree (seq)
+  索引 CREATE INDEX "AlbumPhoto_uploaderId_deletedAt_seq_idx" ON public."AlbumPhoto" USING btree ("uploaderId", "deletedAt", seq)
 
 ### "Announcement"
   列 "id" uuid NOT NULL
@@ -161,6 +206,19 @@
   约束 "DailyReplyLike_pkey" PRIMARY KEY ("accountId", "replyId")
   约束 "DailyReplyLike_replyId_fkey" FOREIGN KEY ("replyId") REFERENCES "DailyReply"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   索引 CREATE INDEX "DailyReplyLike_replyId_idx" ON public."DailyReplyLike" USING btree ("replyId")
+
+### "FeaturedBoard"
+  列 "key" text NOT NULL DEFAULT 'site'::text
+  列 "version" integer NOT NULL DEFAULT 0
+  约束 "FeaturedBoard_pkey" PRIMARY KEY (key)
+  约束 "FeaturedBoard_singleton" CHECK (key = 'site'::text AND version >= 0)
+
+### "FeaturedPhoto"
+  列 "photoId" uuid NOT NULL
+  列 "position" integer NOT NULL
+  约束 "FeaturedPhoto_photoId_fkey" FOREIGN KEY ("photoId") REFERENCES "AlbumPhoto"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "FeaturedPhoto_pkey" PRIMARY KEY ("photoId")
+  索引 CREATE UNIQUE INDEX "FeaturedPhoto_position_key" ON public."FeaturedPhoto" USING btree ("position")
 
 ### "Greeting"
   列 "id" uuid NOT NULL

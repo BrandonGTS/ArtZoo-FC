@@ -92,6 +92,8 @@ model Account {
   wishes            Wish[]
   wishReplies       WishReply[]
   interests         WishInterest[]
+  albums            Album[]
+  albumPhotos       AlbumPhoto[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -225,6 +227,7 @@ model MediaAsset {
   removedAt   DateTime?   @db.Timestamptz(3)
   parts       MediaPart[]
   refs        MediaUse[]
+  albumPhoto  AlbumPhoto?
 
   @@unique([ownerId, requestId])
   @@index([ownerId, day])
@@ -472,4 +475,61 @@ model WishReply {
   @@unique([id, wishId])
   @@index([wishId, deletedAt, seq])
   @@index([parentId])
+}
+
+/// Album_settings restricts category, visibility, upload permission and positive version.
+model Album {
+  id            String       @id @default(uuid()) @db.Uuid
+  seq           BigInt       @unique @default(autoincrement())
+  creatorId     String       @db.Uuid
+  creator       Account      @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  name          String       @db.VarChar(100)
+  description   String       @default("") @db.VarChar(2000)
+  category      String       @db.VarChar(10)
+  visibility    String       @default("MEMBERS") @db.VarChar(10)
+  uploadMode    String       @default("creator") @db.VarChar(10)
+  uploadsClosed Boolean      @default(false)
+  coverPhotoId  String?      @db.Uuid
+  cover         AlbumPhoto?  @relation("AlbumCover", fields: [coverPhotoId, id], references: [id, albumId], onDelete: Restrict, onUpdate: NoAction)
+  photos        AlbumPhoto[] @relation("AlbumPhotos")
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt     DateTime?    @db.Timestamptz(3)
+
+  @@unique([coverPhotoId, id])
+  @@index([deletedAt, seq])
+  @@index([creatorId, deletedAt])
+}
+
+model AlbumPhoto {
+  id         String         @id @default(uuid()) @db.Uuid
+  seq        BigInt         @unique @default(autoincrement())
+  albumId    String         @db.Uuid
+  album      Album          @relation("AlbumPhotos", fields: [albumId], references: [id], onDelete: Restrict)
+  uploaderId String         @db.Uuid
+  uploader   Account        @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  mediaId    String         @unique @db.Uuid
+  asset      MediaAsset     @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  name       String         @db.VarChar(180)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?      @db.Timestamptz(3)
+  coverOf    Album?         @relation("AlbumCover")
+  featured   FeaturedPhoto?
+
+  @@unique([id, albumId])
+  @@index([albumId, deletedAt, seq])
+  @@index([uploaderId, deletedAt, seq])
+}
+
+model FeaturedPhoto {
+  photoId  String     @id @db.Uuid
+  photo    AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Restrict)
+  position Int        @unique
+}
+
+/// FeaturedBoard_singleton gives the ordered selection a single revision.
+model FeaturedBoard {
+  key     String @id @default("site")
+  version Int    @default(0)
 }
