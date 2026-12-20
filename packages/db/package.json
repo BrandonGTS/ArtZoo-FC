@@ -8,10 +8,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./lottery-eligibility": {
-      "types": "./dist/lottery-eligibility.d.ts",
-      "import": "./dist/lottery-eligibility.js"
-    },
     "./transaction-retry": {
       "types": "./dist/transaction-retry.d.ts",
       "import": "./dist/transaction-retry.js"
