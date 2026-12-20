@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   lessons,
+  examplePanel,
   nextExample,
   opensExample,
   helpTopics,
@@ -103,4 +104,33 @@ test('rebuilding an example never clicks the highlighted control, even if it ope
   for (const name of ['confirm', 'issue', 'submit', 'publish', 'pin', 'withdraw', 'like', 'code', 'wave']) {
     assert.equal(opensExample([name]), false);
   }
+});
+
+test('every guide can step forward and backward between local panels, with one current target', () => {
+  for (const { id, steps } of lessons) {
+    const indices = [...steps.keys()];
+    for (const index of [...indices, ...indices.reverse()]) {
+      const panel = examplePanel(steps, index);
+      assert.equal(panel.filter(([target]) => target === steps[index][0]).length, 1, id);
+      const start = steps.indexOf(panel[0]);
+      if (start) assert.ok(opensExample(steps[start - 1]), id);
+      assert.ok(!panel.slice(0, -1).some(opensExample), id);
+    }
+  }
+  assert.deepEqual(
+    examplePanel(activity.steps, 4).map(([key]) => key),
+    ['confirm']
+  );
+  assert.deepEqual(
+    examplePanel(activity.steps, 3).map(([key]) => key),
+    ['times', 'seat']
+  );
+  assert.deepEqual(
+    examplePanel(binding.steps, 4).map(([key]) => key),
+    ['group', 'issue']
+  );
+  assert.deepEqual(
+    examplePanel(binding.steps, 0).map(([key]) => key),
+    ['menu']
+  );
 });

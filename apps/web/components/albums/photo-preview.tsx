@@ -21,6 +21,7 @@ import { albumPatch, albumRequest, errorDetail } from './api';
 import { useAlbumResource } from './use-album-resource';
 import './album-detail-qc.css';
 import { ToolIcon, PhotoCanvas } from './photo-canvas';
+export { ToolIcon, PhotoCanvas };
 import OperationMenu from '../operation-menu';
 
 export function AlbumActionMenu({

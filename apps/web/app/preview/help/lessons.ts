@@ -2,76 +2,101 @@ import type { ComponentProps } from 'react';
 import type MenuIcon from '../profile/menu-icon';
 import { getPreviewPage, getStandalonePage } from '../preview-pages';
 
-// Only these controls can open the next example. They navigate inside the demo
-// or select a draft, never issue a code, confirm, or change the visitor's data.
-const openers = {
-  menu: '[aria-label$="的个人菜单"]',
-  post: 'button[aria-label$="的分享详情"]',
-  activity: 'button[aria-label^="活动详情："]',
-  seat: '[aria-label="报名席位"] button:not([data-occupied]):not([data-registered])',
-  album: 'button[aria-label^="打开相册"]:has(img)',
-  wish: '[data-compose]',
-  lottery: 'article:not([data-kind="MONTHLY"]) button[aria-label^="查看详情"]',
-  day: 'button[aria-label="显示创建活动卡片"]',
-  host: '[data-guide="create"]',
-  fishing: 'button[aria-label="活动详情：海钓之夜"]',
-  appeal: '[data-guide="appeal"]',
-  edit: '[data-guide="edit"]',
-  settings: '[data-guide="settings"]',
-  groups: '[data-guide="groups"]'
-};
+// A lesson describes a local illustration. These are labels, never selectors for the live app.
 export const targets = {
-  ...openers,
-  navigation: '[data-preview-nav-scroll]',
-  feature: '[aria-label="相册图片"] a',
-  recent: '[aria-label="近期活动"] button[aria-haspopup="dialog"]',
-  ticket: '[data-depth="0"]',
-  bell: '[aria-label^="消息，"]',
-  searchDaily: '[aria-label="搜索分享"]',
-  compose: '[data-guide="post"]',
-  like: '[aria-label="完整分享内容"] [aria-label="点赞"]',
-  reply: '[aria-label="回复区"] [data-guide="reply"]',
-  today: '[aria-current="date"]',
-  times: 'dialog[open] section:has(dd time)',
-  confirm: 'dialog[open] dialog[open] form',
-  tabs: '[role="tablist"]',
-  upload: '[aria-label="照片缩略图"] li:first-child button',
-  photo: 'button[aria-label^="查看 第"]',
-  shuffle: '[data-shuffle]',
-  title: '[data-wish-form] [name="title"]',
-  time: '[data-wish-form] [name="time"]',
-  pin: '[data-wish-form] [type="submit"]',
-  stamp: 'article[data-kind="MONTHLY"]',
-  prizes: '[aria-label="奖品清单"]',
-  kind: '[role="dialog"] fieldset',
-  name: '[data-guide="title"]',
-  publish: '[aria-label="活动预览"] [type="submit"]',
-  period: '[aria-label="活动时间"]',
-  mine: '[data-registered]',
-  withdraw: 'dialog[open] [data-guide="withdraw"]',
-  standing: '[data-guide="points"]',
-  reason: '[role="dialog"] textarea',
-  unread: '[role="switch"]',
-  wave: '[data-message="wave"] + button',
-  comment: '[data-message="comment"]',
-  searchMembers: '[aria-label="搜索成员昵称"]',
-  member: '[data-home-card-link="guest"]',
-  cover: '[data-guide="cover"]',
-  portrait: '[aria-label="更换头像"]',
-  jobs: '[aria-label="擅长的职业"] button',
-  group: '[role="dialog"] [data-guide="group"]',
-  issue: '[data-guide="issue"]'
+  menu: '个人菜单',
+  post: '分享详情',
+  activity: '部队合照',
+  seat: '选择席位',
+  album: '打开相册',
+  wish: '添加心愿单',
+  lottery: '普通抽奖',
+  day: '创建活动卡片',
+  host: '创建一个活动',
+  fishing: '海钓之夜',
+  appeal: '发起申诉',
+  edit: '编辑资料',
+  settings: '账号设置',
+  groups: '绑定 QQ',
+  navigation: '主导航',
+  feature: '精选相册',
+  recent: '近期活动',
+  ticket: '公会抽奖',
+  bell: '消息',
+  searchDaily: '搜索分享',
+  compose: '说点什么',
+  like: '点赞',
+  reply: '回复',
+  today: '今天',
+  times: '时间信息',
+  confirm: '确认报名',
+  tabs: '全部',
+  upload: '上传照片',
+  photo: '查看照片',
+  shuffle: '重新排列',
+  title: '心愿名称',
+  time: '时间',
+  pin: '发布心愿',
+  stamp: '点击签到',
+  prizes: '奖品清单',
+  kind: '副本 · 聚会 · 线下',
+  name: '活动名称',
+  publish: '发布活动',
+  period: '当前　历史',
+  mine: '我的席位',
+  withdraw: '退出报名',
+  standing: '当前记点',
+  reason: '申诉理由',
+  unread: '仅看未读',
+  wave: '回个招呼',
+  comment: '评论通知',
+  searchMembers: '搜索成员昵称',
+  member: '成员主页',
+  cover: '更换封面',
+  portrait: '更换头像',
+  jobs: '擅长的职业',
+  group: '选择目标群',
+  issue: '生成一次性密钥'
 };
+
+const openers = new Set<keyof typeof targets>([
+  'menu',
+  'post',
+  'activity',
+  'seat',
+  'album',
+  'wish',
+  'lottery',
+  'day',
+  'host',
+  'fishing',
+  'appeal',
+  'edit',
+  'settings',
+  'groups'
+]);
 export type Step = [target: keyof typeof targets, heading: string, detail: string];
 type Icon = ComponentProps<typeof MenuIcon>['name'];
 export type Lesson = { id: string; icon: Icon; title: string; aliases: string; page: string; steps: Step[] };
 
 export function opensExample([key]: Step) {
-  return Object.hasOwn(openers, key);
+  return openers.has(key);
 }
 
 export function nextExample(steps: Step[], opened: number, index: number) {
   return steps.findIndex((step, i) => i >= opened && i < index && opensExample(step));
+}
+
+// Rebuild each panel from its steps so going backwards never has to replay an action.
+export function examplePanel(steps: Step[], index: number) {
+  let start = 0;
+  let next = nextExample(steps, start, index);
+  while (next >= 0) {
+    start = next + 1;
+    next = nextExample(steps, start, index);
+  }
+  const end = nextExample(steps, start, steps.length);
+  return steps.slice(start, end < 0 ? steps.length : end + 1);
 }
 
 const examples: Record<string, string> = {
@@ -182,7 +207,7 @@ export function searchLessons(query: string) {
     .replace(/[?？]$/, '');
   const matches = (s: string) => normalize(s).includes(text);
   const primary = ({ id, title, aliases }: Lesson) => {
-    const path = '/preview/' + id;
+    const path = id === 'home' ? '/' : '/' + id;
     const page = getStandalonePage(path) ?? getPreviewPage(path);
     return [title, page?.label ?? '', ...aliases.split(' ')].some(matches);
   };
