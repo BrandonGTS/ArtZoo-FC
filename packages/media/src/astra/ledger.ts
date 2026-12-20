@@ -38,7 +38,7 @@ export async function usage(tx: Tx, ownerId: string, at: Date) {
   });
   return {
     occupied: space._sum.bytes ?? 0,
-    capacity: limit('ASTRA_MEDIA_TOTAL_BYTES', 10 * gb),
+    capacity: Math.min(limit('ASTRA_MEDIA_TOTAL_BYTES', 10 * gb), 10 * gb),
     uploaded: today._sum.uploaded ?? 0,
     allowance: limit('ASTRA_MEDIA_DAY_BYTES', 2 * gb)
   };
@@ -123,6 +123,9 @@ async function reserve(input: Upload, output: Image, root: string, confirm: Conf
     const state = await usage(tx, input.ownerId, now);
     if (state.uploaded + input.uploaded > state.allowance) quota('今日上传额度不足，请明天再试。');
     if (state.occupied + bytes > state.capacity) quota('站点图片空间不足，请联系管理员。');
+    // ADR-0004 restores all live components in a single, bounded operation.
+    const active = await tx.mediaAsset.count({ where: { stage: { not: 'REMOVED' } } });
+    if ((active + 1) * variants.length > 10_000) quota('图片数量将超出完整恢复上限，请联系管理员。');
     const { mime, width, height, frames, crop } = output;
     return tx.mediaAsset.create({
       data: {

@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, stat, mkdir } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAstraDatabase } from '../_shared/astra-database.mjs';
+import { imageSample } from '../fixtures/astra-images.mjs';
 import { makeAccount } from '../_shared/astra-api.mjs';
 import { hashBytes, persist, usage } from '@artzoo/media/astra/ledger';
 import { processImage } from '@artzoo/media/astra/processor';
@@ -24,7 +25,7 @@ test('loss of session before completion leaves hidden accounted files, same requ
   t.after(() => isolated.close());
   const { db } = isolated;
   const { account } = await makeAccount(db);
-  const input = await readFile(new URL('../../apps/web/public/artzoo/logo-mask.png', import.meta.url));
+  const input = await imageSample();
   const output = await processImage(input, 'daily', 'png');
   const key = {
     ownerId: account.id,
