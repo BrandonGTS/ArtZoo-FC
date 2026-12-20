@@ -2,7 +2,7 @@ import { getDatabase, lock, type Tx } from '@artzoo/db/astra';
 import { AccountError, validatePassword } from '@artzoo/domain';
 import { reject, signed, type Context, type Registry } from '../contract';
 import { charge } from '../service';
-import { revokeCurrent } from '../session';
+import { readIdentity, revokeCurrent } from '../session';
 import { requireInvitation, useInvitation as consumeInvitation } from './invitations';
 import { accountData, hash, matches } from './password';
 import { target, type Purpose } from './sms';
@@ -28,7 +28,6 @@ async function proof(ctx: Context, purpose: Purpose) {
 
 type Proof = Awaited<ReturnType<typeof proof>>;
 async function verify(tx: Tx, { phoneHash, pending, valid, purpose }: Proof, invitationId: string | null) {
-  await lock(tx, 'phone:' + phoneHash);
   if (!pending?.codeHash) return invalid();
   const current = await tx.smsCode.findUnique({ where: { id: pending.id } });
   const now = new Date();
@@ -62,6 +61,7 @@ async function prepareRegistration(ctx: Context) {
 async function register(tx: Tx, ctx: Context) {
   const { data, challenge } = ctx.prepared as Awaited<ReturnType<typeof prepareRegistration>>;
   const invitation = await requireInvitation(tx, ctx.body.token);
+  await lock(tx, 'phone:' + challenge.phoneHash);
   const error = await verify(tx, challenge, invitation.id);
   if (error) return error;
   const { phoneHash, world, name } = data;
@@ -88,10 +88,15 @@ async function preparePassword(ctx: Context, purpose: 'reset' | 'change') {
 async function replacePassword(tx: Tx, ctx: Context) {
   const { challenge, passwordHash, id } = ctx.prepared as Awaited<ReturnType<typeof preparePassword>>;
   if (id) await lock(tx, 'account:' + id);
+  await lock(tx, 'phone:' + challenge.phoneHash);
+  if (challenge.purpose === 'change') {
+    await readIdentity(tx, ctx, true);
+    if (signed(ctx).id !== id) throw invalid();
+  }
   const error = await verify(tx, challenge, null);
   if (error) return error;
   const where = { id, phoneHash: challenge.phoneHash, disabledAt: null };
-  if (!id || (challenge.purpose === 'change' && signed(ctx).id !== id)) throw invalid();
+  if (!id) throw invalid();
   const changed = await tx.account.updateMany({
     where,
     data: { passwordHash, authVersion: { increment: 1 } }

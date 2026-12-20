@@ -1,9 +1,10 @@
 import { randomInt } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getDatabase, lock, type Tx } from '@artzoo/db/astra';
-import { AccountError, beijingDateKey } from '@artzoo/domain';
+import { AccountError } from '@artzoo/domain';
 import { choice, reject, signed, type Context, type Registry } from '../contract';
-import { chargeIn } from '../service';
+import { chargeIn, chargeDailyIn } from '../service';
+import { readIdentity } from '../session';
 import { deliveryMs, productionSender } from './pnvs';
 import { requireInvitation } from './invitations';
 import { hash, normalizePhone, phoneKey, unseal } from './password';
@@ -65,14 +66,13 @@ async function prepareCode(ctx: Context) {
 }
 
 async function quota(tx: Tx, phoneHash: string) {
-  const day = beijingDateKey(Date.now());
   await chargeIn(tx, [
     { key: 'sms:minute:' + phoneHash, limit: 1, seconds: 60 },
     { key: 'sms:hour:' + phoneHash, limit: 5, seconds: 3600 },
     { key: 'sms:day:' + phoneHash, limit: 10, seconds: 86400 }
   ]);
   try {
-    await chargeIn(tx, [{ key: 'sms:global:' + day, limit: 200, seconds: 86400 }]);
+    await chargeDailyIn(tx, 'sms:global', 200);
   } catch (error) {
     if (error instanceof AccountError && error.status === 429) unavailable();
     throw error;
@@ -86,6 +86,14 @@ async function reserve(tx: Tx, ctx: Context) {
   const invitation = purpose === 'register' ? await requireInvitation(tx, ctx.body.token) : null;
   await lock(tx, 'phone:' + phoneHash);
   await quota(tx, phoneHash);
+  // Waiting for the phone and rate locks can outlive an invitation or session.
+  // A rejection here rolls back the reservations before any delivery.
+  if (invitation) await requireInvitation(tx, ctx.body.token);
+  if (purpose === 'change') {
+    const before = signed(ctx).id;
+    await readIdentity(tx, ctx);
+    if (signed(ctx).id !== before) reject('SESSION_CHANGED', '登录状态已变化，请刷新。', 401);
+  }
   const sendable =
     purpose !== 'reset' ||
     !!(await tx.account.findFirst({

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { lock, lockAll, transaction, type Prisma, type Tx } from '@artzoo/db/astra';
-import { AccountError } from '@artzoo/domain';
+import { AccountError, beijingDateKey } from '@artzoo/domain';
 import { conflict, reject } from './contract';
 
 export function secret(name = 'ASTRA_SIGNING_KEY') {
@@ -20,8 +20,7 @@ function rateWindows(limits: Limit[]) {
   return limits.map((rule) => ({ ...rule, bucket: fingerprint('quota:' + rule.key) }));
 }
 
-async function checkLimits(tx: Tx, windows: ReturnType<typeof rateWindows>) {
-  const now = Date.now();
+async function checkLimits(tx: Tx, windows: ReturnType<typeof rateWindows>, now = Date.now()) {
   for (const { bucket, seconds, limit } of windows) {
     const where = { bucket, createdAt: { gt: new Date(now - seconds * 1000) } };
     const count = await tx.rateSample.count({ where });
@@ -35,7 +34,13 @@ async function checkLimits(tx: Tx, windows: ReturnType<typeof rateWindows>) {
       throw new AccountError('RATE_LIMITED', '操作过于频繁，请稍后重试。', 429, undefined, retry);
     }
   }
-  return now;
+}
+
+async function record(tx: Tx, windows: ReturnType<typeof rateWindows>, now: number) {
+  await checkLimits(tx, windows, now);
+  await tx.rateSample.createMany({
+    data: windows.map(({ bucket }) => ({ bucket, createdAt: new Date(now) }))
+  });
 }
 
 export async function chargeIn(tx: Tx, limits: Limit[]) {
@@ -44,11 +49,22 @@ export async function chargeIn(tx: Tx, limits: Limit[]) {
     tx,
     windows.map((item) => 'quota:' + item.bucket)
   );
-  const now = await checkLimits(tx, windows);
-  await tx.rateSample.createMany({
-    data: windows.map(({ bucket }) => ({ bucket, createdAt: new Date(now) }))
-  });
+  await record(tx, windows, Date.now());
 }
+
+// A waiter can acquire yesterday's lock after midnight. Reserve only under the
+// correct Beijing day's lock, using the same instant for the bucket and record.
+export async function chargeDailyIn(tx: Tx, key: string, limit: number) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const day = beijingDateKey(Date.now());
+    const windows = rateWindows([{ key: key + ':' + day, limit, seconds: 86400 }]);
+    await lock(tx, 'quota:' + windows[0]!.bucket);
+    const now = Date.now();
+    if (beijingDateKey(now) === day) return record(tx, windows, now);
+  }
+  reject('SERVICE_UNAVAILABLE', '暂时无法确认当日额度，请稍后重试。', 503);
+}
+
 function writeRules(source: string, account?: string) {
   const rules = [
     { key: 'write', limit: 10000, seconds: 900 },
