@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { ConfigProvider } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { replaceListParam } from '../list-navigation';
@@ -48,11 +49,23 @@ export default function ManagementPage() {
 function Desk({ superAdmin }: { superAdmin: boolean }) {
   const section = useSearchParams().get('tab');
   const { management } = usePreviewAccount();
+  const { tasks } = management;
   function choose(tab: string) {
     replaceListParam('tab', tab);
   }
   const visible = sections.filter((item) => superAdmin || !item.superOnly);
   const { View, key, label } = visible.find((item) => item.key === section) ?? visible[0]!;
+  useEffect(() => {
+    if (section !== null && section !== key) replaceListParam('tab', key);
+  }, [section, key]);
+  const counts = tasks.data;
+  const entries: [string, string, number][] = counts
+    ? [
+        ['appeals', '申诉', counts.appeals],
+        ['letters', '留言', counts.letters]
+      ]
+    : [];
+  if (superAdmin && counts?.qq !== undefined) entries.push(['robot', 'QQ 投递', counts.qq]);
   return (
     <>
       <div className={members.page}>
@@ -87,6 +100,33 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
         data-management-list
         className={[shared.list, home.previewScrollbar, s.list].join(' ')}
       >
+        <div className={s.taskbar} role="group" aria-label="我可处理的待办">
+          {counts ? (
+            <>
+              <strong>我的待办</strong>
+              {entries.map(([tab, title, count]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => choose(tab)}
+                  aria-label={title + '待办 ' + count + ' 项'}
+                  aria-current={tab === key ? 'page' : undefined}
+                >
+                  {title} <b>{count}</b>
+                </button>
+              ))}
+            </>
+          ) : tasks.error ? (
+            <span role="alert">
+              待办暂时无法加载。
+              <button type="button" onClick={tasks.refresh}>
+                重试
+              </button>
+            </span>
+          ) : (
+            <span role="status">正在核对待办…</span>
+          )}
+        </div>
         {management.errors.length > 0 && (
           <p role="alert">
             部分管理数据暂不可用。<button onClick={management.retry}>重试</button>

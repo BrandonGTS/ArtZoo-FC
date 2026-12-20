@@ -1,18 +1,21 @@
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import { useScoreData } from '../activity-penalties/use-score-data';
-import { readReviews } from '../activity-penalties/score-client';
-import { attendanceLabels, earlierRound, reviewOutcome, type Review } from '../activity-penalties/reviews';
+import { readAdminReviews } from '../activity-penalties/score-client';
+import { attendanceLabels, reviewOutcome, type Review } from '../activity-penalties/reviews';
 import { formatPreviewDateTime } from '../preview-format';
 import MenuIcon from '../profile/menu-icon';
 import { usePreviewAccount } from '../profile/preview-account';
-import { Chevron, Queue, SectionIcon, Tag, usePanel } from './controls';
+import { queuePath } from './queue';
+import { Chevron, Queue, SectionIcon, Tag, usePanel, useQueuePosition } from './controls';
 import ReviewDialog from './review-dialog';
 import s from './management.module.css';
 
 export default function Appeals() {
   const { access } = usePreviewAccount();
-  const query = useScoreData(access.admin ? 'scores/reviews?scope=admin' : null, readReviews);
+  const position = useQueuePosition();
+  const path = queuePath('scores/reviews?scope=admin', position.history, position.requested);
+  const query = useScoreData(access.admin ? path : null, readAdminReviews);
   const { selected, open, success, contextHolder } = usePanel<Review>();
   if (!access.admin) return null;
   return (
@@ -28,7 +31,7 @@ export default function Appeals() {
           )}
         </div>
       ) : (
-        <Queue items={query.data} kind="申诉" done={(r) => r.appeal.status !== 'PENDING'}>
+        <Queue data={query.data} kind="申诉" position={position}>
           {(r) => {
             const { record, appeal } = r;
             const { activity } = record;
@@ -103,7 +106,6 @@ export default function Appeals() {
         <ReviewDialog
           id={selected.id}
           key={access.accountId + ':' + selected.id}
-          previous={earlierRound(query.data, selected)}
           close={() => open(undefined)}
           onDecision={(approved, current) => {
             open(undefined);

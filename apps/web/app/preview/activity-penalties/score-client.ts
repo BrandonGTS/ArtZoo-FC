@@ -1,3 +1,4 @@
+import { parseQueue, type QueuePage } from '../management/queue';
 import { isMemberId } from '@artzoo/domain';
 import { AccountApiError } from '../../../components/account/api';
 import { apiRead, apiWrite } from '../client';
@@ -124,6 +125,16 @@ async function collect<T extends { id: string }>(
 export function readRecords(path: string, signal: AbortSignal) {
   return collect<RecordItem>(path, signal, validRecord);
 }
+export async function readAdminReviews(path: string, signal: AbortSignal) {
+  const value = await apiRead<QueuePage<Review>>(path, signal);
+  signal.throwIfAborted();
+  return parseQueue(
+    value,
+    path,
+    (r) => (validReview(r) ? r : invalid()),
+    (r) => r.appeal.status !== 'PENDING'
+  );
+}
 export function readReviews(path: string, signal: AbortSignal) {
   const params = new URLSearchParams(path.split('?')[1]);
   const viewer = params.get('expectedViewer');
@@ -136,7 +147,12 @@ export function readReviews(path: string, signal: AbortSignal) {
 export async function readReview(path: string, signal: AbortSignal) {
   const review = await apiRead<Review>(path, signal);
   signal.throwIfAborted();
-  if (!validReview(review) || review.id !== new URLSearchParams(path.split('?')[1]).get('id')) invalid();
+  if (
+    !validReview(review) ||
+    (review.earlier && !validAppeal(review.earlier)) ||
+    review.id !== new URLSearchParams(path.split('?')[1]).get('id')
+  )
+    invalid();
   return review;
 }
 

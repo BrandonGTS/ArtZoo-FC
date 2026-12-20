@@ -17,7 +17,7 @@ export default function Letters() {
   return (
     <>
       {contacts.data ? (
-        <Queue items={contacts.data} kind="留言" done={(item) => !!item.processed}>
+        <Queue data={contacts.data} kind="留言" position={contacts.position}>
           {(item) => (
             <button
               key={item.id}

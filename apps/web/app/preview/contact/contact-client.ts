@@ -1,3 +1,4 @@
+import { parseQueue, type QueuePage } from '../management/queue';
 import { isMemberId as isUuid } from '@artzoo/domain';
 import { AccountApiError } from '../../../components/account/api';
 import { apiRead, apiWrite, errorDetail } from '../client';
@@ -67,6 +68,11 @@ function summary(item: Summary): Summary {
   };
 }
 
+export async function readContactQueue(path: string, signal: AbortSignal) {
+  const value = await apiRead<QueuePage<Summary>>(path, signal);
+  signal.throwIfAborted();
+  return parseQueue(value, path, summary, (item) => !!item.processed);
+}
 export async function readContacts(path: string, signal: AbortSignal) {
   const rows: Summary[] = [];
   const seen = new Set<string>();

@@ -29,7 +29,11 @@ export default function ReviewDialog({ id, previous, onDecision, close }: Props)
   const [intent, confirm] = useState<boolean>();
   const [note, change] = useState('');
   const allowed = onDecision ? access.admin : access.signed;
-  const query = useScoreData(allowed && isMemberId(id) ? 'scores/review?id=' + id : null, readReview, false);
+  const query = useScoreData(
+    allowed && isMemberId(id) ? 'scores/review?id=' + id + (onDecision ? '&previous=1' : '') : null,
+    readReview,
+    false
+  );
   const action = useScoreAction();
   const review = query.data;
   if (!allowed || !review || (!onDecision && review.member !== access.accountId)) {
@@ -48,6 +52,7 @@ export default function ReviewDialog({ id, previous, onDecision, close }: Props)
     );
   }
   const { record, appeal, member, points } = review;
+  const prior = review.earlier ?? previous?.appeal;
   const { activity } = record;
   const attendance = 'seat' in record;
   const kind = attendance ? '到场申诉' : '处罚申诉';
@@ -235,12 +240,12 @@ export default function ReviewDialog({ id, previous, onDecision, close }: Props)
             {!onDecision && attendance && appeal.status === 'REJECTED' && (
               <p>如需补充理由，请在原活动的到场记录中查看是否还能申请更正。</p>
             )}
-            {previous && (
+            {prior && (
               <details>
                 <summary>上一次申诉</summary>
-                <p>{previous.appeal.reason}</p>
+                <p>{prior.reason}</p>
                 <strong>处理说明</strong>
-                <p>{previous.appeal.decisionReason}</p>
+                <p>{prior.decisionReason}</p>
               </details>
             )}
           </>

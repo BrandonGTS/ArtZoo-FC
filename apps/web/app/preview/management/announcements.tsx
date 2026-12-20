@@ -73,7 +73,13 @@ export default function Announcements() {
       <div className={s.tools}>
         <div className={s.line}>
           <h2>发布历史</h2>
-          <small>共 {announcements.length} 条</small>
+          <small>
+            {management.announcementVersion === undefined
+              ? management.announcementLoading
+                ? '正在读取…'
+                : '暂不可用'
+              : '共 ' + management.announcementPages.total + ' 条'}
+          </small>
         </div>
         <NewButton
           onClick={() => {
@@ -84,7 +90,12 @@ export default function Announcements() {
           创建公告
         </NewButton>
       </div>
-      <Records items={announcements} key={announcements.length} label="发布历史">
+      <Records
+        items={announcements}
+        remote={management.announcementPages}
+        label="发布历史"
+        empty={management.announcementVersion !== undefined ? '暂无公告' : undefined}
+      >
         {(item) => (
           <article key={item.id} className={s.row + ' ' + s.article}>
             <button className={s.details} type="button" aria-haspopup="dialog" onClick={() => open({ item })}>

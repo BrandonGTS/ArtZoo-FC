@@ -26,7 +26,7 @@ export type Edit =
 type Query = { data?: AdminBoard; loading: boolean; error?: string; refresh(): void };
 
 export function useAdminPost(query: Query, success: (message: string) => void) {
-  const { access } = usePreviewAccount();
+  const { access, management } = usePreviewAccount();
   const [write] = useState(() => adminWriter(access.accountId));
   const [busy, pending] = useState(false);
   const [problem, fail] = useState('');
@@ -57,6 +57,7 @@ export function useAdminPost(query: Query, success: (message: string) => void) {
       if (['NOT_FOUND', 'CONFLICT'].includes(code)) query.refresh();
     } finally {
       if (!task.signal.aborted) {
+        if (request.action === 'resolve') management.tasks.refresh();
         active.current = null;
         pending(false);
       }

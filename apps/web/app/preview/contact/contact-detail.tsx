@@ -14,7 +14,7 @@ import { contactTime } from './preview-contact';
 import s from './contact.module.css';
 
 export default function ContactDetail({ id, now, close }: { id: string; now: number; close(): void }) {
-  const { contacts, viewerId, access } = usePreviewAccount();
+  const { contacts, viewerId, access, management } = usePreviewAccount();
   const { refresh: refreshInbox } = useInbox();
   const detail = useContactDetail(viewerId, access.admin, id);
   const { data: entry } = detail;
@@ -68,6 +68,7 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
   function refresh() {
     detail.refresh();
     contacts.refresh();
+    management.tasks.refresh();
     refreshInbox();
   }
   async function process() {

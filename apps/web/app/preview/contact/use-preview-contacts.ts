@@ -4,7 +4,8 @@ import { canAdminister, isMemberId } from '@artzoo/domain';
 import { sessionInvalid, useAstra } from '../client';
 import { managementPath } from '../preview-pages';
 import { usePreviewIdentity } from '../profile/preview-identity';
-import { readContacts, readContactDetail, submitContact } from './contact-client';
+import { queuePath } from '../management/queue';
+import { readContactQueue, readContactDetail, submitContact } from './contact-client';
 
 // Keep the day headings and relative times on the same clock, without refreshing other preview pages.
 export function useInboxClock(live: boolean) {
@@ -71,8 +72,12 @@ export function usePreviewContacts(viewer: string, admin: boolean) {
   const path = usePathname();
   const tab = useSearchParams().get('tab');
   const enabled = admin && path === managementPath && tab === 'letters';
-  const list = useContactQuery(viewer, enabled ? 'management/contacts' : null, readContacts);
-  return { ...list, submit: viewer === 'anonymous' ? submitContact : undefined };
+  const [current, set] = useState({ history: false, requested: 1 });
+  if (!enabled && (current.history || current.requested !== 1)) set({ history: false, requested: 1 });
+  const position = { ...current, move: (history: boolean, requested: number) => set({ history, requested }) };
+  const route = queuePath('management/contacts?expectedViewer=' + viewer, current.history, current.requested);
+  const list = useContactQuery(viewer, enabled ? route : null, readContactQueue);
+  return { ...list, position, submit: viewer === 'anonymous' ? submitContact : undefined };
 }
 
 // Mounted by the open detail dialog only, including when launched from a bell on another page.

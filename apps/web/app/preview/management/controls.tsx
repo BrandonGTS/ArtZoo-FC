@@ -1,3 +1,4 @@
+import type { QueuePage, QueuePosition } from './queue';
 import { Button, Input } from 'antd';
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ListPagination } from '../../../components/collection-controls';
@@ -91,23 +92,25 @@ export function Records<T>({
   label,
   items,
   size = 4,
+  remote,
   empty,
   children
 }: {
   label: string;
   items: T[];
   size?: number;
+  remote?: { page: number; total: number; go(value: number): void };
   empty?: ReactNode;
   children(item: T): ReactNode;
 }) {
   const [requested, go] = useState(1);
-  const pages = Math.ceil(items.length / size);
-  const page = Math.max(1, Math.min(pages, requested));
+  const pages = Math.ceil((remote?.total ?? items.length) / size);
+  const page = remote?.page ?? Math.max(1, Math.min(pages, requested));
   return (
     <>
       <section className={sheet.sheet + ' ' + s.records} aria-label={label}>
         {items.length ? (
-          items.slice((page - 1) * size, page * size).map(children)
+          (remote ? items : items.slice((page - 1) * size, page * size)).map(children)
         ) : (
           <div className={shared.empty} role="status">
             <MenuIcon name="resolved" />
@@ -120,33 +123,39 @@ export function Records<T>({
         label={label + '分页'}
         page={page}
         totalPages={pages}
-        onPageChange={go}
+        onPageChange={remote?.go ?? go}
         getScrollContainer={(el) => el.closest('[data-management-list]')}
       />
     </>
   );
 }
 
+export function useQueuePosition() {
+  const [position, set] = useState({ history: false, requested: 1 });
+  return { ...position, move: (history: boolean, requested: number) => set({ history, requested }) };
+}
 export function Queue<T>({
-  items,
+  data,
   kind,
-  done,
+  position,
   children
 }: {
-  items: T[];
+  data: QueuePage<T>;
   kind: string;
-  done(item: T): boolean;
+  position: QueuePosition;
   children(item: T): ReactNode;
 }) {
-  const [history, select] = useState(false);
-  const waiting = items.filter((item) => !done(item));
-  const past = items.filter(done);
+  const { history, move } = position;
+  const { items, waiting, handled, page } = data;
+  function select(next: boolean) {
+    if (next !== history) move(next, 1);
+  }
   return (
     <>
       <div className={s.tools}>
         <div className={shared.period} role="group" aria-label="处理状态">
           <button type="button" aria-pressed={!history} onClick={() => select(false)}>
-            待处理 <b className={s.count}>{waiting.length}</b>
+            待处理 <b className={s.count}>{waiting}</b>
           </button>
           <button type="button" aria-pressed={history} onClick={() => select(true)}>
             <MenuIcon name="history" />
@@ -157,14 +166,15 @@ export function Queue<T>({
       <Records
         key={String(history)}
         label={kind + '列表'}
-        items={history ? past : waiting}
+        items={items}
+        remote={{ page, total: history ? handled : waiting, go: (next) => move(history, next) }}
         empty={
           <>
             <p>
               暂无{history ? '已' : '待'}处理的{kind}
             </p>
             <span>{history ? '处理后的记录会保留在这里。' : '新提交的' + kind + '会显示在这里。'}</span>
-            {!history && past.length > 0 && (
+            {!history && handled > 0 && (
               <Button shape="round" onClick={() => select(true)}>
                 查看已处理
               </Button>

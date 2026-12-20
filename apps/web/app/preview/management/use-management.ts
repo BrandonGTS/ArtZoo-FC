@@ -1,7 +1,9 @@
-import { usePathname } from 'next/navigation';
+import { readCounts, type DeskCounts } from './queue';
+import { scoresChanged } from '../activity-penalties/use-reviews';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { readPages } from '../paged-client';
-import { apiWrite, errorDetail, useAstra } from '../client';
+import { apiRead, apiWrite, errorDetail, useAstra } from '../client';
 import type { PreviewAccess } from '../profile/preview-access';
 import { managementPath } from '../preview-pages';
 import type { Announcement, Invitation, InviteDraft } from './desk';
@@ -11,12 +13,47 @@ export function useManagement(access: PreviewAccess) {
   const active = usePathname() === managementPath;
   const staff = active && access.admin;
   const scope = access.accountId;
-  const board = useAstra<{ current: Announcement | null; items: Announcement[]; version: number }>(
-    staff ? 'management/announcements' : 'announcement',
+  const tab = useSearchParams().get('tab');
+  const detail = staff && tab === 'announcements';
+  const [page, go] = useState(1);
+  if (!detail && page !== 1) go(1);
+  const counts = useCallback(
+    async (path: string, signal: AbortSignal) =>
+      readCounts(await apiRead<DeskCounts>(path, signal), access.superAdmin),
+    [access.superAdmin]
+  );
+  const tasks = useAstra(
+    staff ? 'management/tasks?expectedViewer=' + scope : null,
+    scope + ':' + access.superAdmin,
+    30000,
+    counts
+  );
+  const board = useAstra<{
+    current: Announcement | null;
+    items?: Announcement[];
+    version: number;
+    page?: number;
+    total?: number;
+  }>(
+    detail ? 'management/announcements?page=' + page + '&expectedViewer=' + scope : 'announcement',
     scope,
     30000
   );
   const reload = board.refresh;
+  const refreshTasks = tasks.refresh;
+  useEffect(() => {
+    if (!staff) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    const sync = () => {
+      if (!document.hidden) refreshTasks();
+    };
+    window.addEventListener(scoresChanged, refreshTasks, options);
+    window.addEventListener('focus', sync, options);
+    window.addEventListener('online', sync, options);
+    document.addEventListener('visibilitychange', sync, options);
+    return () => controller.abort();
+  }, [refreshTasks, staff]);
   useEffect(() => {
     const onFocus = () => {
       if (!document.hidden) reload();
@@ -36,6 +73,7 @@ export function useManagement(access: PreviewAccess) {
         requestId
       );
       if (saved?.version !== version + 1) return '无法确认公告保存结果，请重试。';
+      if (path === 'publish') go(1);
       reload();
     } catch (e) {
       const problem = errorDetail(e);
@@ -44,6 +82,8 @@ export function useManagement(access: PreviewAccess) {
     }
   }
   return {
+    tasks,
+    announcementPages: { page: board.data?.page ?? page, total: board.data?.total ?? 0, go },
     current: board.data?.current,
     announcements: board.data?.items ?? [],
     announcementVersion: board.data?.version,
@@ -51,7 +91,7 @@ export function useManagement(access: PreviewAccess) {
     announcementLoading: board.loading,
     reloadAnnouncement: reload,
     announcement,
-    errors: [staff && board.error].filter(Boolean),
+    errors: [detail && board.error].filter(Boolean),
     retry: reload
   };
 }
