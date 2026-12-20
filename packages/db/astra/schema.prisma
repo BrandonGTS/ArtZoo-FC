@@ -95,6 +95,7 @@ model Account {
   albums            Album[]
   albumPhotos       AlbumPhoto[]
   activities        Activity[]
+  registrations     Registration[]
   activityTemplates ActivityTemplate[]
 
   @@unique([world, name])
@@ -538,35 +539,38 @@ model FeaturedBoard {
 
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
 model Activity {
-  id                   String    @id @default(uuid()) @db.Uuid
-  creatorId            String    @db.Uuid
-  creator              Account   @relation(fields: [creatorId], references: [id], onDelete: Restrict)
-  title                String    @db.VarChar(100)
-  kind                 String    @db.VarChar(10)
-  startsAt             DateTime  @db.Timestamptz(3)
-  endsAt               DateTime  @db.Timestamptz(3)
-  registrationClosesAt DateTime  @db.Timestamptz(3)
+  id                   String         @id @default(uuid()) @db.Uuid
+  creatorId            String         @db.Uuid
+  creator              Account        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title                String         @db.VarChar(100)
+  kind                 String         @db.VarChar(10)
+  startsAt             DateTime       @db.Timestamptz(3)
+  endsAt               DateTime       @db.Timestamptz(3)
+  registrationClosesAt DateTime       @db.Timestamptz(3)
   capacity             Int?
   dutyId               String?
   dutyType             String?
-  dutyName             String?   @db.VarChar(160)
+  dutyName             String?        @db.VarChar(160)
   composition          String?
   dutyRevision         Int?
   catalogVersion       String?
-  address              String?   @db.VarChar(500)
-  meeting              String?   @db.VarChar(2000)
+  address              String?        @db.VarChar(500)
+  meeting              String?        @db.VarChar(2000)
   agenda               Json
-  requirements         String    @db.VarChar(2000)
+  requirements         String         @db.VarChar(2000)
   coverUrl             String?
-  scheduleVersion      Int       @default(1)
-  rosterVersion        Int       @default(0)
-  canceledAt           DateTime? @db.Timestamptz(3)
+  scheduleVersion      Int            @default(1)
+  rosterVersion        Int            @default(0)
+  canceledAt           DateTime?      @db.Timestamptz(3)
   cancelCause          String?
-  continuedAt          DateTime? @db.Timestamptz(3)
-  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
+  continuedAt          DateTime?      @db.Timestamptz(3)
+  createdAt            DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime       @updatedAt @db.Timestamptz(3)
+  checkedAt            DateTime?      @db.Timestamptz(3)
   seats                Seat[]
+  registrations        Registration[]
 
+  @@index([checkedAt, canceledAt, startsAt])
   @@index([startsAt, id])
   @@index([creatorId, endsAt])
   @@index([canceledAt, registrationClosesAt])
@@ -575,13 +579,14 @@ model Activity {
 
 /// Seat_position keeps permanent slots within 1..200. Retired slots can still identify historical signups.
 model Seat {
-  id          String   @id @default(uuid()) @db.Uuid
-  activityId  String   @db.Uuid
-  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Restrict)
-  number      Int
-  active      Boolean  @default(true)
-  groupKey    String?  @db.VarChar(1)
-  requirement Json
+  id            String         @id @default(uuid()) @db.Uuid
+  activityId    String         @db.Uuid
+  activity      Activity       @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  number        Int
+  active        Boolean        @default(true)
+  groupKey      String?        @db.VarChar(1)
+  requirement   Json
+  registrations Registration[]
 
   @@unique([id, activityId])
   @@unique([activityId, number])
@@ -597,4 +602,27 @@ model ActivityTemplate {
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
   @@index([ownerId, updatedAt, id])
+}
+
+/// Registration_person and Registration_position are unique for active rows only.
+/// Registration_history pairs an ending time with an exit reason, and preserves the chosen slot.
+model Registration {
+  id             String    @id @default(uuid()) @db.Uuid
+  activityId     String    @db.Uuid
+  activity       Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  accountId      String    @db.Uuid
+  account        Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  seatId         String?   @db.Uuid
+  seat           Seat?     @relation(fields: [seatId, activityId], references: [id, activityId], onDelete: Restrict)
+  seatNumber     Int?
+  job            String?   @db.VarChar(40)
+  registeredAt   DateTime  @default(now()) @db.Timestamptz(3)
+  freeWithdrawal Boolean   @default(false)
+  version        Int       @default(1)
+  endedAt        DateTime? @db.Timestamptz(3)
+  exit           String?   @db.VarChar(12)
+
+  @@index([accountId, endedAt, activityId])
+  @@index([activityId, endedAt, seatNumber])
+  @@index([seatId, activityId])
 }

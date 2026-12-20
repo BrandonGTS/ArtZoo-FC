@@ -81,10 +81,12 @@
   列 "continuedAt" timestamp(3) with time zone
   列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
   列 "updatedAt" timestamp(3) with time zone NOT NULL
+  列 "checkedAt" timestamp(3) with time zone
   约束 "Activity_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR (kind::text = ANY (ARRAY['duty'::character varying, 'social'::character varying]::text[])) AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
   约束 "Activity_pkey" PRIMARY KEY (id)
   索引 CREATE INDEX "Activity_canceledAt_registrationClosesAt_idx" ON public."Activity" USING btree ("canceledAt", "registrationClosesAt")
+  索引 CREATE INDEX "Activity_checkedAt_canceledAt_startsAt_idx" ON public."Activity" USING btree ("checkedAt", "canceledAt", "startsAt")
   索引 CREATE INDEX "Activity_creatorId_endsAt_idx" ON public."Activity" USING btree ("creatorId", "endsAt")
   索引 CREATE INDEX "Activity_endsAt_id_idx" ON public."Activity" USING btree ("endsAt", id)
   索引 CREATE INDEX "Activity_startsAt_id_idx" ON public."Activity" USING btree ("startsAt", id)
@@ -422,6 +424,29 @@
   约束 "ReadBatch_recipientId_fkey" FOREIGN KEY ("recipientId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   索引 CREATE UNIQUE INDEX "ReadBatch_id_recipientId_key" ON public."ReadBatch" USING btree (id, "recipientId")
   索引 CREATE INDEX "ReadBatch_recipientId_createdAt_idx" ON public."ReadBatch" USING btree ("recipientId", "createdAt")
+
+### "Registration"
+  列 "id" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "seatId" uuid
+  列 "seatNumber" integer
+  列 "job" character varying(40)
+  列 "registeredAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "freeWithdrawal" boolean NOT NULL DEFAULT false
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "endedAt" timestamp(3) with time zone
+  列 "exit" character varying(12)
+  约束 "Registration_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Registration_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Registration_history" CHECK (version > 0 AND ("seatId" IS NULL AND "seatNumber" IS NULL AND job IS NULL OR "seatId" IS NOT NULL AND "seatNumber" IS NOT NULL AND "seatNumber" >= 1 AND "seatNumber" <= 200) AND ("endedAt" IS NULL AND exit IS NULL OR "endedAt" IS NOT NULL AND exit IS NOT NULL AND (exit::text = ANY (ARRAY['WITHDRAWN'::character varying, 'CANCELED'::character varying, 'DISABLED'::character varying]::text[]))))
+  约束 "Registration_pkey" PRIMARY KEY (id)
+  约束 "Registration_seatId_activityId_fkey" FOREIGN KEY ("seatId", "activityId") REFERENCES "Seat"(id, "activityId") ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "Registration_accountId_endedAt_activityId_idx" ON public."Registration" USING btree ("accountId", "endedAt", "activityId")
+  索引 CREATE INDEX "Registration_activityId_endedAt_seatNumber_idx" ON public."Registration" USING btree ("activityId", "endedAt", "seatNumber")
+  索引 CREATE UNIQUE INDEX "Registration_person" ON public."Registration" USING btree ("activityId", "accountId") WHERE ("endedAt" IS NULL)
+  索引 CREATE UNIQUE INDEX "Registration_position" ON public."Registration" USING btree ("activityId", "seatId") WHERE (("endedAt" IS NULL) AND ("seatId" IS NOT NULL))
+  索引 CREATE INDEX "Registration_seatId_activityId_idx" ON public."Registration" USING btree ("seatId", "activityId")
 
 ### "RequestReceipt"
   列 "id" uuid NOT NULL
