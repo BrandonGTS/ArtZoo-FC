@@ -21,6 +21,7 @@ type CardCarouselProps = {
   markerLabels?: readonly string[];
   wheel?: boolean;
   initialSlide?: number;
+  onPrepareSlide?: (index: number) => void;
   children: ReactNode;
 };
 
@@ -47,19 +48,31 @@ function scrollToSlide(track: HTMLDivElement, index: number, behavior: ScrollBeh
   if (slide instanceof HTMLElement) track.scrollTo({ left: slide.offsetLeft, behavior });
 }
 
+// The page owns vertical scrolling. Only the keepsake viewer uses a vertical wheel.
+export function cardWheelDelta(event: globalThis.WheelEvent) {
+  if (event.ctrlKey || !(event.target instanceof Element)) return 0;
+  const cards = event.target.closest('[data-wheel-cards], [data-ticket-stack]');
+  if (!cards || cards.querySelector('dialog[open]')) return 0;
+  const dialog = event.target.closest('dialog, [role="dialog"]');
+  if (dialog && !dialog.contains(cards)) return 0;
+  const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  if (cards.matches('[data-wheel-cards="horizontal"], [data-ticket-stack]')) {
+    return horizontal ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+  }
+  return horizontal || event.shiftKey ? 0 : -event.deltaY;
+}
+
 // Keep the rest of a trackpad swipe from advancing another card after the animation.
-export function useCardWheel(move: (step: number) => void, allowHorizontal = false) {
+export function useCardWheel(move: (step: number) => void) {
   const gesture = useRef({ last: -Infinity, next: 0, distance: 0 });
   const coolDown = () => (gesture.current.next = performance.now() + 50);
   const locked = () => performance.now() < gesture.current.next;
   function onWheel(e: WheelEvent) {
-    const horizontal = Math.abs(e.deltaX) >= Math.abs(e.deltaY);
-    if (e.ctrlKey || e.shiftKey || (horizontal && !allowHorizontal)) return;
-    const dialog = e.target instanceof Element && e.target.closest('dialog, [role="dialog"]');
-    if (dialog && !dialog.contains(e.currentTarget)) return;
+    const distance = cardWheelDelta(e.nativeEvent);
+    if (!distance) return;
     const g = gesture.current;
     const gap = e.timeStamp - g.last;
-    const delta = (horizontal ? e.deltaX : -e.deltaY) * (e.deltaMode ? 24 : 1);
+    const delta = distance * (e.deltaMode ? 24 : 1);
     g.last = e.timeStamp;
     if (gap > 180 || (Math.abs(delta) >= 24 && (gap >= 50 || delta * g.distance < 0))) g.distance = 0;
     if (locked() || Math.abs(g.distance) >= 24) return;
@@ -76,6 +89,7 @@ export default function CardCarousel({
   markerLabels,
   wheel,
   initialSlide = 0,
+  onPrepareSlide,
   children
 }: CardCarouselProps) {
   const keyboardHintId = useId();
@@ -91,7 +105,7 @@ export default function CardCarousel({
     const track = trackRef.current;
     if (track && !dragRef.current)
       scrollToSlide(track, (nearestSlide(track) + step + slideCount) % slideCount);
-  }, true);
+  });
 
   useLayoutEffect(() => {
     if (trackRef.current && initialSlide > 0) scrollToSlide(trackRef.current, initialSlide, 'instant');
@@ -127,18 +141,19 @@ export default function CardCarousel({
         if (wheel && track.contains(focus) && !track.children[index]?.contains(focus))
           track.focus({ preventScroll: true });
         setMarker(index);
+        onPrepareSlide?.(clampSlide(track, index + 1));
       });
     };
 
     track.addEventListener(eventName, listener);
-    if (showMarkers) track.addEventListener('scroll', updateMarker, { passive: true });
+    if (showMarkers || onPrepareSlide) track.addEventListener('scroll', updateMarker, { passive: true });
     return () => {
       track.removeEventListener(eventName, listener);
       track.removeEventListener('scroll', updateMarker);
       if (markerFrame !== undefined) window.cancelAnimationFrame(markerFrame);
       window.clearTimeout(timeout);
     };
-  }, [showMarkers, wheel]);
+  }, [showMarkers, wheel, onPrepareSlide]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const track = event.currentTarget;
@@ -192,8 +207,10 @@ export default function CardCarousel({
     <section
       className={styles.cardCarousel}
       data-markers={showMarkers ? '' : undefined}
-      data-wheel-cards={(wheel && canSlide) || undefined}
+      data-wheel-cards={wheel && canSlide ? 'horizontal' : undefined}
       onWheel={wheel && canSlide ? onWheel : undefined}
+      onPointerEnter={() => onPrepareSlide?.(Math.min(activeMarker + 1, slideCount - 1))}
+      onFocusCapture={() => onPrepareSlide?.(Math.min(activeMarker + 1, slideCount - 1))}
       aria-labelledby={headingId}
       aria-label={headingId ? undefined : cardName}
       aria-roledescription="轮播"
@@ -235,6 +252,7 @@ export default function CardCarousel({
               aria-current={index === activeMarker ? 'true' : undefined}
               onClick={() => {
                 const track = trackRef.current;
+                onPrepareSlide?.(index);
                 if (track) scrollToSlide(track, index);
               }}
             />

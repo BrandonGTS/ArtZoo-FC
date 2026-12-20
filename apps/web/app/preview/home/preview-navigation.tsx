@@ -18,6 +18,7 @@ import {
   type PreviewPage,
   previewPages
 } from '../preview-pages';
+import { cardWheelDelta } from './card-carousel';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
 import PreviewOtherLanding from '../other/preview-other-landing';
@@ -202,13 +203,13 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const handleWheel = (event: WheelEvent) => {
       const screen = screenRef.current;
-      if (!screen || event.ctrlKey || event.shiftKey) return;
+      if (!screen || event.ctrlKey) return;
       const target = event.target instanceof Node ? event.target : null;
       const element = target instanceof Element ? target : target?.parentElement;
-      const cards = element?.closest('[data-ticket-stack], [data-wheel-cards]:not(:has(dialog[open]))');
+      const cards = cardWheelDelta(event) !== 0;
       // Detail pages still have local wheel controls, but never turn the whole page.
       if (cards && event.cancelable) event.preventDefault();
-      if (detail) return;
+      if (detail || event.shiftKey) return;
       if (
         cards ||
         screen.querySelector('[aria-haspopup="menu"][aria-expanded="true"]') ||
@@ -312,6 +313,9 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       }
       data-peeking={presentation.revealed ? edge : undefined}
     >
+      <a className={styles.skipLink} href="#astra-content">
+        跳至正文
+      </a>
       <PreviewSidebar
         page={standalone ? undefined : page}
         navRef={navRef}
@@ -342,6 +346,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         </div>
         <div
           key={standalone ? pathname + viewer + admin : pathname}
+          id="astra-content"
           ref={screenRef}
           className={standalone ? scrollableScreenClassName : screenClassName(page)}
           data-preview-page={active}

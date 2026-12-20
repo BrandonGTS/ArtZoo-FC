@@ -1,8 +1,9 @@
 'use client';
 
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
+import Image from 'next/image';
 import Link from 'next/link';
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { previewToday } from '../activities/activities-preview-data';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import activityStyles from '../activities/activities-preview.module.css';
@@ -14,6 +15,10 @@ import styles from './home-preview.module.css';
 
 export default function EventPreview({ empty }: { empty: boolean }) {
   const [openId, setOpenId] = useState<string>();
+  const [prepared, setPrepared] = useState(0);
+  const prepareSlide = useCallback((index: number) => {
+    setPrepared((current) => Math.max(current, index));
+  }, []);
   const items = useOpenActivities(openId).slice(0, 3);
   if (!empty && items.length) {
     const markers = items.map(({ activity }, i) => `显示第 ${i + 1} 场，${activity.title}`);
@@ -21,10 +26,11 @@ export default function EventPreview({ empty }: { empty: boolean }) {
       <CardCarousel
         wheel
         cardName="近期活动"
+        onPrepareSlide={prepareSlide}
         slideClassName={styles.event}
         markerLabels={items.length > 1 ? markers : undefined}
       >
-        {items.map(({ activity, registeredCount }) => {
+        {items.map(({ activity, registeredCount }, index) => {
           const { date, time } = formatPreviewDateTime(activity.startsAt);
           const today = beijingDateKey(activity.startsAt) === beijingDateKey(previewToday);
           const day = today ? (toBeijingParts(activity.startsAt).hour >= 18 ? '今晚' : '今天') : date;
@@ -32,11 +38,11 @@ export default function EventPreview({ empty }: { empty: boolean }) {
             activity.id === 'group-photo' ? '/artzoo/preview/activities/stargazing.webp' : activity.artwork;
           return (
             <Fragment key={activity.id}>
-              <div
-                className={styles.eventArt}
-                aria-hidden="true"
-                style={artwork ? { backgroundImage: `url("${artwork}")` } : undefined}
-              />
+              <div className={styles.eventArt} aria-hidden="true">
+                {artwork && index <= prepared && (
+                  <Image src={artwork} alt="" fill unoptimized loading="eager" />
+                )}
+              </div>
               <div className={styles.eventInfo}>
                 <div className={styles.cardHeader}>
                   <strong>近期活动</strong>

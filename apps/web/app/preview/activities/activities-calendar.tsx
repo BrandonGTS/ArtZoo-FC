@@ -4,6 +4,7 @@ import { useListState } from '../list-history';
 import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
 import {
   type CSSProperties,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   useCallback,
@@ -200,7 +201,9 @@ export default function ActivitiesCalendar() {
   const calendarCardRef = useRef<HTMLDivElement>(null);
   const editSession = useRef(0);
   const restoreDayFocus = useRef(false);
-  const focusSelectedDayButton = useCallback((button: HTMLButtonElement | null) => {
+  // Arrow keys move focus only. Enter, Space or a click commits the date.
+  const [cursor, setCursor] = useState<Date>();
+  const focusDayButton = useCallback((button: HTMLButtonElement | null) => {
     if (!button || !restoreDayFocus.current) return;
     restoreDayFocus.current = false;
     button.focus();
@@ -217,15 +220,26 @@ export default function ActivitiesCalendar() {
     }
     return grouped;
   }, [activities]);
-  const monthNumber = month.getUTCMonth();
-  const year = month.getUTCFullYear();
+  const year = (cursor ?? month).getUTCFullYear();
+  const monthNumber = (cursor ?? month).getUTCMonth();
+  const visibleMonth = cursor ? new Date(Date.UTC(year, monthNumber, 1)) : month;
+  const tabStop = cursor?.toISOString().slice(0, 10) ?? selectedDay ?? month.toISOString().slice(0, 10);
+
+  function moveDay(event: KeyboardEvent<HTMLButtonElement>, date: Date) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    const step = days[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = new Date(date);
+    next.setUTCDate(next.getUTCDate() + step);
+    restoreDayFocus.current = true;
+    setCursor(next);
+  }
 
   function selectDay(date: Date, key: string) {
-    if (date.getUTCMonth() === monthNumber) {
-      setCalendar({ month, selectedDay: key });
-      return;
-    }
-    restoreDayFocus.current = true;
+    setCursor(undefined);
+    restoreDayFocus.current = date.getUTCMonth() !== monthNumber;
     setCalendar({
       month: new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1)),
       selectedDay: key
@@ -299,7 +313,15 @@ export default function ActivitiesCalendar() {
             </button>
           </div>
         </div>
-        <table className={styles.monthTable} aria-label={`${year}年${monthNumber + 1}月活动月历`}>
+        <table
+          role="grid"
+          className={styles.monthTable}
+          aria-label={`${year}年${monthNumber + 1}月活动月历`}
+          onBlur={(event) => {
+            if (!restoreDayFocus.current && !event.currentTarget.contains(event.relatedTarget))
+              setCursor(undefined);
+          }}
+        >
           <thead>
             <tr>
               {previewWeekdays.map((day) => (
@@ -310,7 +332,7 @@ export default function ActivitiesCalendar() {
             </tr>
           </thead>
           <tbody>
-            {calendarWeeks(month).map((week, weekIndex) => (
+            {calendarWeeks(visibleMonth).map((week, weekIndex) => (
               <tr key={weekIndex}>
                 {week.map((date) => {
                   const key = date.toISOString().slice(0, 10);
@@ -321,7 +343,9 @@ export default function ActivitiesCalendar() {
                   return (
                     <td className={dayMonth !== monthNumber ? styles.adjacentDay : undefined} key={key}>
                       <button
-                        ref={isSelected ? focusSelectedDayButton : undefined}
+                        ref={tabStop === key ? focusDayButton : undefined}
+                        tabIndex={tabStop === key ? 0 : -1}
+                        onKeyDown={(event) => moveDay(event, date)}
                         className={
                           dayActivities ? `${styles.calendarDay} ${styles.eventDay}` : styles.calendarDay
                         }

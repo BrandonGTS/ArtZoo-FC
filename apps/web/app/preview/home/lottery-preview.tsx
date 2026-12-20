@@ -99,7 +99,7 @@ function TicketDeck({ owner }: { owner?: string }) {
       data-ticket-stack={stacked || list.loading || undefined}
       tabIndex={stacked ? 0 : undefined}
       role="group"
-      aria-label={stacked ? '抽奖券，可滚动、横滑或按上下方向键翻券' : '抽奖券'}
+      aria-label={stacked ? '抽奖券，可横滑、按住 Shift 滚动或按上下方向键翻券' : '抽奖券'}
       onTransitionEnd={({ target, propertyName }) => {
         if (propertyName === 'transform' && target instanceof HTMLElement && target.dataset.depth === '0')
           coolDown();

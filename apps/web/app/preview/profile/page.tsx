@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import Profile from './profile';
+
+export const metadata: Metadata = { title: '个人主页' };
 
 export default async function ProfilePage({
   searchParams
