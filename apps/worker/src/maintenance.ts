@@ -79,6 +79,10 @@ function drawJob(notices: boolean): Job {
   };
 }
 export const maintenance: Tasks = {
+  async qq({ now }) {
+    const { maintainQq } = await import('@artzoo/db/astra');
+    await maintainQq(now);
+  },
   lottery: drawJob(false),
   lotteryNotices: drawJob(true),
   ...requestCleanup,

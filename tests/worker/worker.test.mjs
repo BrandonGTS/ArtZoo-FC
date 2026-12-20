@@ -68,8 +68,17 @@ const fullRound = [
   'lottery',
   'lottery-check',
   'lotteryNotices',
-  'lotteryNotices-check'
+  'lotteryNotices-check',
+  'qq'
 ];
+test('QQ recovery failure has its own redacted step and preserves the previous jobs', () => {
+  const result = run('qq');
+  assert.equal(result.status, 1);
+  assert.equal(result.beats[0].database, 'ok');
+  assert.deepEqual(result.beats[0].failedSteps, ['qq']);
+  assert.deepEqual(result.notes, [...fullRound, 'disconnected']);
+  assert.deepEqual(result.errors, [{ step: 'qq', name: 'Error', code: 'P2024' }]);
+});
 test('one healthy tick runs only the configured Astra jobs and disconnects exactly once', () => {
   const result = run('normal');
   assert.equal(result.status, 0);

@@ -1,4 +1,4 @@
-import type { Tx } from '@artzoo/db/astra';
+import { retireQq, type Tx } from '@artzoo/db/astra';
 import {
   assertVersion,
   conflict,
@@ -79,6 +79,7 @@ async function configure(tx: Tx, ctx: Context, total: boolean) {
     },
     select: fields
   });
+  if (!value) await retireQq(tx, { groupId: targetId }, now);
   if (total)
     await tx.qqCode.updateMany({
       where: { groupId: targetId, usedAt: null, canceledAt: null },

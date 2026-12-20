@@ -1,5 +1,6 @@
 import {
   activityNotice,
+  scheduleQq,
   deliverNotices,
   enrolled,
   type Activity,
@@ -62,6 +63,7 @@ export async function formSeries(tx: Tx, ctx: Context, first: WithSeries) {
     data: { scheduleVersion: { increment: 1 }, rosterVersion: { increment: 1 } }
   });
   const saved = await tx.activity.findUniqueOrThrow({ where: { id: first.id } });
+  await scheduleQq(tx, saved, 'CHANGED', ctx.now);
   await deliverNotices(
     tx,
     people.map((person) =>
@@ -135,6 +137,19 @@ export async function revisePeriod(tx: Tx, ctx: Context, row: WithSeries) {
       scheduleVersion: { increment: 1 }
     }
   });
+  if (saved.periodNumber === 1) await scheduleQq(tx, saved, 'CHANGED', ctx.now);
+  else if (textChanged) {
+    const first = await tx.activity.findFirst({
+      where: {
+        seriesId: row.seriesId,
+        periodNumber: 1,
+        canceledAt: null,
+        startsAt: { gt: ctx.now }
+      }
+    });
+    if (first) await scheduleQq(tx, first, 'CHANGED', ctx.now);
+  }
+
   if (textChanged || moved) {
     const people = await tx.registration.findMany({ where: enrolled(row.id), select: { accountId: true } });
     await deliverNotices(

@@ -1,4 +1,5 @@
 import { lock, type Activity, type Prisma, type Tx } from './astra-client.js';
+import { scheduleQq } from './astra-qq.js';
 import { deliverNotices, type Delivery } from './astra-notices.js';
 
 export const calendarKey = 'activity-calendar';
@@ -50,6 +51,7 @@ export async function cancelActivity(
     where,
     data: { exit: 'CANCELED', endedAt: now, version: { increment: 1 } }
   });
+  await scheduleQq(tx, updated, 'CANCELED', now);
   const recipients = new Set(registrations.map((r) => r.accountId));
   const automatic = cause === 'AUTOMATIC';
   if (automatic) recipients.add(row.creatorId);

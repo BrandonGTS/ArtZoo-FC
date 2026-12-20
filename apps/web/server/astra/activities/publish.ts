@@ -1,5 +1,6 @@
 import {
   activityNotice,
+  scheduleQq,
   addScore,
   assessment,
   cancelActivity,
@@ -82,6 +83,7 @@ export async function insertActivity(
   });
   await writeSeats(tx, activity.id, plan);
   if (activity.coverUrl) await attach(tx, activity);
+  await scheduleQq(tx, activity, 'PUBLISHED', createdAt);
   return activity;
 }
 
@@ -184,6 +186,7 @@ async function edit(tx: Tx, ctx: Context) {
   });
   await writeSeats(tx, previous.id, plan, true);
   if (previous.coverUrl !== saved.coverUrl) await attach(tx, saved);
+  await scheduleQq(tx, saved, 'CHANGED', ctx.now);
   if (
     changesStart ||
     changesClose ||
@@ -241,6 +244,7 @@ async function continueHosting(tx: Tx, ctx: Context) {
     where: { id: row.id },
     data: { continuedAt: ctx.now, scheduleVersion: { increment: 1 } }
   });
+  await scheduleQq(tx, saved, 'CHANGED', ctx.now);
   return bookingReceipt(saved);
 }
 async function confirm(tx: Tx, ctx: Context) {

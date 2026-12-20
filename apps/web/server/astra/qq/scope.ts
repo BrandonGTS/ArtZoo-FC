@@ -1,25 +1,12 @@
-import { lock, lockShared, qqKey, type Tx } from '@artzoo/db/astra';
+import { configuredQq, type QqConfig, lock, lockShared, qqKey, type Tx } from '@artzoo/db/astra';
 import { reject, signed, type Context } from '../contract';
 import { fingerprint } from '../service';
 import { readIdentity } from '../session';
 
-export type QqConfig = { mode: 'mock' | 'official'; appId: string; botId: string; appHash: string };
 export function settings(): QqConfig | null {
   const mode = process.env.ASTRA_QQ_MODE;
   if (!mode || mode === 'off') return null;
-  const local = process.env.ARTZOO_DEPLOYMENT_ENV === 'local';
-  const appId = process.env.ASTRA_QQ_APP_ID ?? '',
-    botId = process.env.ASTRA_QQ_BOT_ID ?? '';
-  if (
-    (mode !== 'mock' && mode !== 'official') ||
-    (mode === 'mock' && !local) ||
-    (mode === 'official' && local) ||
-    !validId(appId) ||
-    !validId(botId) ||
-    !/^[0-9a-f]{64}$/.test(process.env.ASTRA_QQ_BRIDGE_KEY ?? '')
-  )
-    reject('SERVICE_UNAVAILABLE', '机器人尚未正确配置。', 503);
-  return { mode, appId, botId, appHash: fingerprint(['qq-app', mode, appId, botId].join(':')) };
+  return configuredQq() ?? reject('SERVICE_UNAVAILABLE', '机器人尚未正确配置。', 503);
 }
 export function enabled() {
   return settings() ?? reject('SERVICE_UNAVAILABLE', '机器人尚未启用。', 503);

@@ -95,6 +95,12 @@ export function getDatabase() {
   };
 }
 
+export async function maintainQq(now) {
+  if (!(now instanceof Date)) throw new Error('Invalid cutoff');
+  note('qq');
+  if (scenario === 'qq') throw fault();
+  return 0;
+}
 export async function disconnectDatabase() {
   if (active || scenario === 'disconnect') throw fault();
   await delay(10);
