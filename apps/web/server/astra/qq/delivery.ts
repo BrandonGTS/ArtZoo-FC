@@ -2,7 +2,7 @@ import { calendarKey, lock, qqKey, recoverQq, type QqGroup, type Tx } from '@art
 import { choice, conflict, forbidden, id, integer, missing, reject, type Input } from '../contract';
 import { nativeMessage, only } from './commands';
 import { messageHash } from './booking';
-import { renderQq } from './templates';
+import { noticeTitle, renderQq } from './templates';
 
 const minute = 60000;
 const lease = (now: Date) => new Date(now.getTime() + 30000);
@@ -51,6 +51,8 @@ async function begin(tx: Tx, group: QqGroup, now: Date, ticket: Ticket) {
           activity: {
             select: {
               title: true,
+              periodNumber: true,
+              cancelCause: true,
               startsAt: true,
               registrationClosesAt: true,
               kind: true,
@@ -80,7 +82,19 @@ async function begin(tx: Tx, group: QqGroup, now: Date, ticket: Ticket) {
     });
     if (count >= maximum) reject('RATE_LIMITED', '本群通知已达到限额。', 429);
   }
-  const text = renderQq(job.kind, row, job.listing.code, now, !!row.series?.confirmedAt);
+  const text = renderQq(
+    job.kind,
+    {
+      title: noticeTitle(job.kind, row),
+      startsAt: row.startsAt,
+      registrationClosesAt: row.registrationClosesAt,
+      kind: row.kind,
+      composition: row.composition
+    },
+    job.listing.code,
+    now,
+    !!row.series?.confirmedAt
+  );
   const leaseUntil = lease(now);
   await tx.qqDelivery.update({
     where: { ...ticket, state: 'CLAIMED' },

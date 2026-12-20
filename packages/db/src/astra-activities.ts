@@ -1,5 +1,5 @@
 import { lock, type Activity, type Prisma, type Tx } from './astra-client.js';
-import { scheduleQq } from './astra-qq.js';
+import { retireQq, scheduleQq } from './astra-qq.js';
 import { deliverNotices, type Delivery } from './astra-notices.js';
 
 export const calendarKey = 'activity-calendar';
@@ -33,7 +33,8 @@ export async function cancelActivity(
   now: Date,
   cause: 'HOST' | 'AUTOMATIC' | 'DISABLED' | 'SERIES',
   pending: Delivery[],
-  actorId?: string
+  actorId?: string,
+  announce = true
 ) {
   const where = enrolled(row.id);
   const registrations = await tx.registration.findMany({ where, select: { accountId: true } });
@@ -51,7 +52,10 @@ export async function cancelActivity(
     where,
     data: { exit: 'CANCELED', endedAt: now, version: { increment: 1 } }
   });
-  await scheduleQq(tx, updated, 'CANCELED', now);
+  // Disabling a host holds the group lock and announces the series once.
+  // Each remaining period still has to retire its own unsent tasks.
+  if (announce) await scheduleQq(tx, updated, 'CANCELED', now);
+  else await retireQq(tx, { activityId: row.id }, now);
   const recipients = new Set(registrations.map((r) => r.accountId));
   const automatic = cause === 'AUTOMATIC';
   if (automatic) recipients.add(row.creatorId);

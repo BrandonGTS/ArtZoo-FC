@@ -12,7 +12,7 @@ import {
   type Context,
   type Registry
 } from '../contract';
-import { kindName, templates } from './templates';
+import { kindName, noticeTitle, templates } from './templates';
 import { enabled, groupScope, settings, websiteGate } from './scope';
 
 const fields = {
@@ -46,7 +46,12 @@ async function board(tx: Tx, ctx: Context) {
           startedAt: true,
           fence: true,
           scheduleVersion: true,
-          listing: { select: { code: true, activity: { select: { title: true } } } }
+          listing: {
+            select: {
+              code: true,
+              activity: { select: { title: true, periodNumber: true, cancelCause: true } }
+            }
+          }
         }
       })
     : [];
@@ -56,7 +61,7 @@ async function board(tx: Tx, ctx: Context) {
     fence,
     kind: kindName(kind),
     startedAt: startedAt!.getTime(),
-    summary: listing.activity.title + ' · 第 ' + scheduleVersion + ' 版 · ' + listing.code
+    summary: noticeTitle(kind, listing.activity) + ' · 第 ' + scheduleVersion + ' 版 · ' + listing.code
   }));
   return { now: now.getTime(), mode: config?.mode ?? 'off', groups, templates: templates(), unknown };
 }

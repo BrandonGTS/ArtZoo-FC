@@ -39,6 +39,7 @@ async function preview(tx: Tx, ctx: Context) {
 async function closeActivities(tx: Tx, plan: Impact, now: Date, pending: Delivery[]) {
   const targetId = plan.data.id;
   const seriesIds = new Set<string>();
+  const announced = new Set<string>();
   const corrections = new Set<string>();
   for (const row of plan.rows) {
     const affected = affectedRegistrations(row, targetId);
@@ -49,7 +50,10 @@ async function closeActivities(tx: Tx, plan: Impact, now: Date, pending: Deliver
     }
     if (row.creatorId === targetId) {
       if (row.seriesId && !row.series?.confirmedAt) seriesIds.add(row.seriesId);
-      await cancelActivity(tx, row, now, 'DISABLED', pending);
+      // The impact plan is ordered by start time and excludes completed periods.
+      const announce = !row.seriesId || !announced.has(row.seriesId);
+      if (row.seriesId) announced.add(row.seriesId);
+      await cancelActivity(tx, row, now, 'DISABLED', pending, undefined, announce);
     } else {
       const record = affected[0];
       if (!record || affected.length !== 1) conflict();

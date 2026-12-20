@@ -16,6 +16,14 @@ export function kindName(kind: string) {
   return style[1];
 }
 
+// Expose only the public scope of the cancellation, never its internal cause.
+export function noticeTitle(kind: string, row: Pick<Activity, 'title' | 'periodNumber' | 'cancelCause'>) {
+  if (row.periodNumber === null) return row.title;
+  if (kind === 'CANCELED' && (row.cancelCause === 'AUTOMATIC' || row.cancelCause === 'DISABLED'))
+    return row.title + '（系列未结束的全部期次）';
+  return row.title + '（第 ' + row.periodNumber + ' 期）';
+}
+
 function summary(row: PublicFields) {
   const title = row.title
     .replace(/[\p{C}\s]+/gu, ' ')

@@ -116,14 +116,15 @@ export async function revisePeriod(tx: Tx, ctx: Context, row: WithSeries) {
     });
     if (collision) conflict('改期时间不能和同系列其他期次重叠。');
   }
+  const siblings = {
+    seriesId: row.seriesId,
+    id: { not: row.id },
+    canceledAt: null,
+    startsAt: { gt: ctx.now }
+  };
   if (textChanged) {
     await tx.activity.updateMany({
-      where: {
-        seriesId: row.seriesId,
-        id: { not: row.id },
-        canceledAt: null,
-        startsAt: { gt: ctx.now }
-      },
+      where: siblings,
       data: { ...changes, scheduleVersion: { increment: 1 } }
     });
   }
@@ -137,17 +138,12 @@ export async function revisePeriod(tx: Tx, ctx: Context, row: WithSeries) {
       scheduleVersion: { increment: 1 }
     }
   });
-  if (saved.periodNumber === 1) await scheduleQq(tx, saved, 'CHANGED', ctx.now);
-  else if (textChanged) {
-    const first = await tx.activity.findFirst({
-      where: {
-        seriesId: row.seriesId,
-        periodNumber: 1,
-        canceledAt: null,
-        startsAt: { gt: ctx.now }
-      }
-    });
-    if (first) await scheduleQq(tx, first, 'CHANGED', ctx.now);
+  await scheduleQq(tx, saved, 'CHANGED', ctx.now);
+  if (textChanged) {
+    // Only the selected period announces this edit. A synchronized first period
+    // keeps its reminders under its new version. Later periods have none.
+    const synchronized = await tx.activity.findMany({ where: siblings });
+    for (const other of synchronized) await scheduleQq(tx, other, 'REFRESH', ctx.now);
   }
 
   if (textChanged || moved) {

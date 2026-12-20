@@ -41,13 +41,17 @@ export async function retireQq(tx: Tx, where: { groupId: string } | { activityId
   });
 }
 
-type Kind = 'PUBLISHED' | 'CHANGED' | 'CANCELED';
+// A synchronized description revision invalidates the old version of every
+// affected period. REFRESH replaces reminders without sending duplicate changes.
+type Kind = 'PUBLISHED' | 'CHANGED' | 'CANCELED' | 'REFRESH';
 function windows(row: Activity, kind: Kind, now: Date) {
   const start = row.startsAt.getTime();
   const stale = now.getTime() + 10 * minute;
   const result: { kind: string; dueAt: Date; expiresAt: Date }[] = [];
   if (kind === 'CANCELED') return [{ kind, dueAt: now, expiresAt: new Date(stale) }];
-  if (now.getTime() < start) result.push({ kind, dueAt: now, expiresAt: new Date(Math.min(start, stale)) });
+  if (kind !== 'REFRESH' && now.getTime() < start)
+    result.push({ kind, dueAt: now, expiresAt: new Date(Math.min(start, stale)) });
+  if (row.periodNumber !== null && row.periodNumber !== 1) return result;
   for (const lead of [120, 60]) {
     const due = start - lead * minute;
     if (due >= now.getTime())
@@ -74,7 +78,7 @@ async function reserveCode(tx: Tx, groupId: string) {
 
 // Called only inside the activity transaction, before the recipient locks.
 export async function scheduleQq(tx: Tx, row: Activity, kind: Kind, now: Date) {
-  if (row.periodNumber !== null && row.periodNumber !== 1) return;
+  if (kind === 'PUBLISHED' && row.periodNumber !== null && row.periodNumber !== 1) return;
   const config = configuredQq();
   if (!config && kind === 'PUBLISHED') return;
   await lock(tx, qqKey);
