@@ -1,20 +1,13 @@
 'use client';
 
-import {
-  createContext,
-  startTransition,
-  useContext,
-  useRef,
-  useState,
-  type ReactNode,
-  type SetStateAction
-} from 'react';
+import { createContext, startTransition, useContext, useRef, useState, type ReactNode } from 'react';
 import type { Identity } from '@artzoo/domain';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { apiWrite, errorDetail, useAstra } from '../client';
+import { readPages } from '../paged-client';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';
 import type { DirectoryMember } from '../members/directory';
@@ -65,8 +58,24 @@ function useAccount() {
   const management = useManagement(access);
   const reviews = useReviews(logged ? accountId : null, access.admin);
   const contacts = usePreviewContacts(accountId, access.admin);
-  const people = useAstra<DirectoryMember[]>(logged ? 'members' : null, accountId);
+  type Candidate = Pick<DirectoryMember, 'id' | 'name' | 'membership' | 'avatar' | 'location'>;
+  const people = useAstra<Candidate[]>(
+    logged ? 'members/candidates' : null,
+    accountId,
+    60000,
+    readPages<Candidate>
+  );
   const directory = people.data ?? (user ? [person] : []);
+  async function refreshPerson() {
+    await identity.refresh();
+    people.refresh();
+  }
+  async function saveProfile(command: string, body: { version?: number }, requestId?: string) {
+    const saved = await apiWrite<{ version: number }>(command, body, requestId);
+    if (!saved || saved.version !== (body.version ?? 0) + 1)
+      throw new Error('无法确认保存结果，请刷新后重试。');
+    await refreshPerson();
+  }
   const community = directory.map(({ id, name, location, avatar }) => ({
     id,
     name,
@@ -100,12 +109,13 @@ function useAccount() {
     role,
     reviews,
     person,
-    async setPerson(update: SetStateAction<DirectoryMember>) {
-      const { name, location, bio, jobs, avatar, cover } =
-        typeof update === 'function' ? update(person) : update;
-      await apiWrite('profile', { name, location, bio, jobs, avatar, cover, version: user?.version });
-      await identity.refresh();
-      people.refresh();
+    refreshPerson,
+    setPerson({ name, location, bio, jobs, avatar, version }: DirectoryMember, requestId?: string) {
+      const update = { name, location, bio, jobs, avatar, version };
+      return saveProfile('profile', update, requestId);
+    },
+    setCover(update: { cover: string; coverX: number; coverY: number; version: number }, requestId?: string) {
+      return saveProfile('profile/cover', update, requestId);
     },
     settings: {
       phone: user?.phoneTail ?? '',

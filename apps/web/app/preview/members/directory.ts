@@ -3,6 +3,9 @@ export type DirectoryMember = {
   name: string;
   avatar: string;
   cover: string;
+  coverX?: number;
+  coverY?: number;
+  version?: number;
   bio: string;
   membership: string;
   location: string[];
