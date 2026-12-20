@@ -75,6 +75,7 @@ model Account {
   audits       Audit[]
   invitations  Invitation[]
   registration InvitationUse?
+  images       MediaAsset[]
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -160,4 +161,87 @@ model SmsCode {
   @@index([phoneHash, consumedAt, createdAt])
   @@index([invitationId])
   @@index([createdAt])
+}
+
+enum MediaStage {
+  WRITING
+  READY
+  REMOVING
+  REMOVED
+}
+
+enum MediaAudience {
+  PUBLIC
+  SIGNED
+  MEMBER
+  OWNER
+}
+
+/// MediaRoot_single binds all occupied space to one trusted root, updated only by offline registration.
+model MediaRoot {
+  name     String @id
+  identity String @db.Char(64)
+}
+
+/// MediaAsset_limits requires positive pixel, frame and transfer counts.
+model MediaAsset {
+  id          String      @id @default(uuid()) @db.Uuid
+  ownerId     String      @db.Uuid
+  owner       Account     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  requestId   String      @db.Uuid
+  fingerprint String      @db.Char(64)
+  kind        String      @db.VarChar(24)
+  stage       MediaStage  @default(WRITING)
+  day         String      @db.Char(10)
+  uploaded    Int
+  bytes       Int
+  mime        String
+  width       Int
+  height      Int
+  frames      Int
+  crop        Json?
+  generation  String      @unique @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime?   @db.Timestamptz(3)
+  releasedAt  DateTime?   @db.Timestamptz(3)
+  attempts    Int         @default(0)
+  retryAt     DateTime?   @db.Timestamptz(3)
+  removedAt   DateTime?   @db.Timestamptz(3)
+  parts       MediaPart[]
+  refs        MediaUse[]
+
+  @@unique([ownerId, requestId])
+  @@index([ownerId, day])
+  @@index([stage, expiresAt, id])
+  @@index([retryAt, id])
+}
+
+/// MediaPart_content restricts roles and size. Removal is acknowledged once per part.
+model MediaPart {
+  id         String     @id @default(uuid()) @db.Uuid
+  mediaId    String     @db.Uuid
+  media      MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  variant    String     @db.VarChar(12)
+  bytes      Int
+  hash       String     @db.Char(64)
+  identity   String?    @db.Char(64)
+  removingAt DateTime?  @db.Timestamptz(3)
+  removedAt  DateTime?  @db.Timestamptz(3)
+
+  @@unique([mediaId, variant])
+}
+
+/// Public visibility belongs to a live business reference, never to the upload itself.
+model MediaUse {
+  id        String        @id @default(uuid()) @db.Uuid
+  mediaId   String        @db.Uuid
+  media     MediaAsset    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  subject   String        @db.VarChar(32)
+  targetId  String        @db.Uuid
+  audience  MediaAudience
+  original  Boolean       @default(false)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@unique([mediaId, subject, targetId])
+  @@index([subject, targetId])
 }

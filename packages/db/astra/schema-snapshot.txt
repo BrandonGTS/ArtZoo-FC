@@ -6,6 +6,8 @@
 
 ## 枚举
 "AdminRole" = NONE | ADMIN | SUPER_ADMIN
+"MediaAudience" = PUBLIC | SIGNED | MEMBER | OWNER
+"MediaStage" = WRITING | READY | REMOVING | REMOVED
 "Membership" = MEMBER | FRIEND
 
 ## 函数
@@ -94,6 +96,70 @@
   约束 "InvitationUse_pkey" PRIMARY KEY (id)
   索引 CREATE UNIQUE INDEX "InvitationUse_accountId_key" ON public."InvitationUse" USING btree ("accountId")
   索引 CREATE INDEX "InvitationUse_invitationId_createdAt_idx" ON public."InvitationUse" USING btree ("invitationId", "createdAt")
+
+### "MediaAsset"
+  列 "id" uuid NOT NULL
+  列 "ownerId" uuid NOT NULL
+  列 "requestId" uuid NOT NULL
+  列 "fingerprint" character(64) NOT NULL
+  列 "kind" character varying(24) NOT NULL
+  列 "stage" "MediaStage" NOT NULL DEFAULT 'WRITING'::"MediaStage"
+  列 "day" character(10) NOT NULL
+  列 "uploaded" integer NOT NULL
+  列 "bytes" integer NOT NULL
+  列 "mime" text NOT NULL
+  列 "width" integer NOT NULL
+  列 "height" integer NOT NULL
+  列 "frames" integer NOT NULL
+  列 "crop" jsonb
+  列 "generation" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "expiresAt" timestamp(3) with time zone
+  列 "releasedAt" timestamp(3) with time zone
+  列 "attempts" integer NOT NULL DEFAULT 0
+  列 "retryAt" timestamp(3) with time zone
+  列 "removedAt" timestamp(3) with time zone
+  约束 "MediaAsset_limits" CHECK (bytes > 0 AND uploaded >= 1 AND uploaded <= 31457280 AND attempts >= 0 AND width > 0 AND height > 0 AND frames >= 1 AND frames <= 300 AND (width::bigint * height) <= 40000000 AND (width::bigint * height * frames) <= 80000000 AND (stage = 'REMOVED'::"MediaStage") = ("removedAt" IS NOT NULL))
+  约束 "MediaAsset_ownerId_fkey" FOREIGN KEY ("ownerId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "MediaAsset_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "MediaAsset_generation_key" ON public."MediaAsset" USING btree (generation)
+  索引 CREATE INDEX "MediaAsset_ownerId_day_idx" ON public."MediaAsset" USING btree ("ownerId", day)
+  索引 CREATE UNIQUE INDEX "MediaAsset_ownerId_requestId_key" ON public."MediaAsset" USING btree ("ownerId", "requestId")
+  索引 CREATE INDEX "MediaAsset_retryAt_id_idx" ON public."MediaAsset" USING btree ("retryAt", id)
+  索引 CREATE INDEX "MediaAsset_stage_expiresAt_id_idx" ON public."MediaAsset" USING btree (stage, "expiresAt", id)
+
+### "MediaPart"
+  列 "id" uuid NOT NULL
+  列 "mediaId" uuid NOT NULL
+  列 "variant" character varying(12) NOT NULL
+  列 "bytes" integer NOT NULL
+  列 "hash" character(64) NOT NULL
+  列 "identity" character(64)
+  列 "removingAt" timestamp(3) with time zone
+  列 "removedAt" timestamp(3) with time zone
+  约束 "MediaPart_content" CHECK ((variant::text = ANY (ARRAY['original'::character varying, 'preview'::character varying, 'thumbnail'::character varying]::text[])) AND bytes >= 1 AND bytes <= 62914560 AND ("removedAt" IS NULL OR "removingAt" IS NOT NULL))
+  约束 "MediaPart_mediaId_fkey" FOREIGN KEY ("mediaId") REFERENCES "MediaAsset"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "MediaPart_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "MediaPart_mediaId_variant_key" ON public."MediaPart" USING btree ("mediaId", variant)
+
+### "MediaRoot"
+  列 "name" text NOT NULL
+  列 "identity" character(64) NOT NULL
+  约束 "MediaRoot_pkey" PRIMARY KEY (name)
+  约束 "MediaRoot_single" CHECK (name = 'primary'::text)
+
+### "MediaUse"
+  列 "id" uuid NOT NULL
+  列 "mediaId" uuid NOT NULL
+  列 "subject" character varying(32) NOT NULL
+  列 "targetId" uuid NOT NULL
+  列 "audience" "MediaAudience" NOT NULL
+  列 "original" boolean NOT NULL DEFAULT false
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  约束 "MediaUse_mediaId_fkey" FOREIGN KEY ("mediaId") REFERENCES "MediaAsset"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "MediaUse_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "MediaUse_mediaId_subject_targetId_key" ON public."MediaUse" USING btree ("mediaId", subject, "targetId")
+  索引 CREATE INDEX "MediaUse_subject_targetId_idx" ON public."MediaUse" USING btree (subject, "targetId")
 
 ### "RateSample"
   列 "id" uuid NOT NULL
