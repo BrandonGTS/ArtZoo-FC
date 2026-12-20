@@ -439,6 +439,7 @@ model Wish {
   createdAt DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt DateTime       @updatedAt @db.Timestamptz(3)
   deletedAt DateTime?      @db.Timestamptz(3)
+  link      WishActivity?
   interests WishInterest[]
   replies   WishReply[]
 
@@ -540,6 +541,7 @@ model FeaturedBoard {
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
 /// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
+  wishLink             WishActivity?
   id                   String          @id @default(uuid()) @db.Uuid
   creatorId            String          @db.Uuid
   creator              Account         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
@@ -642,4 +644,13 @@ model ActivitySeries {
   remindedAt  DateTime?  @db.Timestamptz(3)
   createdAt   DateTime   @default(now()) @db.Timestamptz(3)
   activities  Activity[]
+}
+
+model WishActivity {
+  wishId     String    @id @db.Uuid
+  wish       Wish      @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  activityId String    @unique @db.Uuid
+  activity   Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  detachedAt DateTime? @db.Timestamptz(3)
 }

@@ -539,6 +539,16 @@
   索引 CREATE INDEX "Wish_deletedAt_seq_idx" ON public."Wish" USING btree ("deletedAt", seq)
   索引 CREATE UNIQUE INDEX "Wish_seq_key" ON public."Wish" USING btree (seq)
 
+### "WishActivity"
+  列 "wishId" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
+  列 "detachedAt" timestamp(3) with time zone
+  约束 "WishActivity_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "WishActivity_pkey" PRIMARY KEY ("wishId")
+  约束 "WishActivity_wishId_fkey" FOREIGN KEY ("wishId") REFERENCES "Wish"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE UNIQUE INDEX "WishActivity_activityId_key" ON public."WishActivity" USING btree ("activityId")
+
 ### "WishInterest"
   列 "accountId" uuid NOT NULL
   列 "wishId" uuid NOT NULL
