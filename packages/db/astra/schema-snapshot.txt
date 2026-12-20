@@ -15,9 +15,11 @@
 ## 序列
 "AlbumPhoto_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "AlbumPhoto"."seq"
 "Album_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Album"."seq"
+"Appeal_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Appeal"."seq"
 "DailyPost_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyPost"."seq"
 "DailyReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "DailyReply"."seq"
 "Notification_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Notification"."seq"
+"ScoreEvent_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "ScoreEvent"."seq"
 "WishReply_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "WishReply"."seq"
 "Wish_seq_seq" bigint start 1 step 1 min 1 max 9223372036854775807 属于 "Wish"."seq"
 
@@ -84,6 +86,7 @@
   列 "checkedAt" timestamp(3) with time zone
   列 "periodNumber" integer
   列 "seriesId" uuid
+  列 "settledAt" timestamp(3) with time zone
   约束 "Activity_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
   约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR (kind::text = ANY (ARRAY['duty'::character varying, 'social'::character varying]::text[])) AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
   约束 "Activity_period" CHECK ("seriesId" IS NULL AND "periodNumber" IS NULL OR "seriesId" IS NOT NULL AND "periodNumber" IS NOT NULL AND "periodNumber" >= 1 AND "periodNumber" <= 10 AND kind::text <> 'offline'::text AND "continuedAt" IS NULL)
@@ -95,6 +98,7 @@
   索引 CREATE INDEX "Activity_endsAt_id_idx" ON public."Activity" USING btree ("endsAt", id)
   索引 CREATE INDEX "Activity_periodNumber_canceledAt_registrationClosesAt_idx" ON public."Activity" USING btree ("periodNumber", "canceledAt", "registrationClosesAt")
   索引 CREATE UNIQUE INDEX "Activity_seriesId_periodNumber_key" ON public."Activity" USING btree ("seriesId", "periodNumber")
+  索引 CREATE INDEX "Activity_settledAt_canceledAt_endsAt_idx" ON public."Activity" USING btree ("settledAt", "canceledAt", "endsAt")
   索引 CREATE INDEX "Activity_startsAt_id_idx" ON public."Activity" USING btree ("startsAt", id)
 
 ### "ActivitySeries"
@@ -183,11 +187,56 @@
   约束 "AnnouncementBoard_singleton" CHECK (key = 'site'::text AND version >= 0)
   索引 CREATE UNIQUE INDEX "AnnouncementBoard_currentId_key" ON public."AnnouncementBoard" USING btree ("currentId")
 
+### "Appeal"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"Appeal_seq_seq"'::regclass)
+  列 "applicantId" uuid NOT NULL
+  列 "registrationId" uuid
+  列 "eventId" uuid
+  列 "sourceVersion" integer NOT NULL
+  列 "original" character varying(8)
+  列 "requested" character varying(8)
+  列 "originalRecorderId" uuid
+  列 "status" character varying(10) NOT NULL DEFAULT 'PENDING'::character varying
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "reason" character varying(1000) NOT NULL
+  列 "createdAt" timestamp(3) with time zone NOT NULL
+  列 "handlerId" uuid
+  列 "decisionReason" character varying(1000)
+  列 "decidedAt" timestamp(3) with time zone
+  列 "pointsBefore" integer
+  列 "pointsAfter" integer
+  约束 "Appeal_applicantId_fkey" FOREIGN KEY ("applicantId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Appeal_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "ScoreEvent"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Appeal_handlerId_fkey" FOREIGN KEY ("handlerId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Appeal_pkey" PRIMARY KEY (id)
+  约束 "Appeal_registrationId_fkey" FOREIGN KEY ("registrationId") REFERENCES "Registration"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Appeal_state" CHECK (version > 0 AND "sourceVersion" > 0 AND length(TRIM(BOTH FROM reason)) > 0 AND ("eventId" IS NOT NULL AND "registrationId" IS NULL AND original IS NULL AND requested IS NULL AND "originalRecorderId" IS NULL OR "eventId" IS NULL AND "registrationId" IS NOT NULL AND original IS NOT NULL AND requested IS NOT NULL AND (original::text = ANY (ARRAY['PRESENT'::character varying, 'ABSENT'::character varying]::text[])) AND (requested::text = ANY (ARRAY['PRESENT'::character varying, 'ABSENT'::character varying]::text[])) AND original::text <> requested::text) AND (status::text = 'PENDING'::text AND "handlerId" IS NULL AND "decidedAt" IS NULL AND "decisionReason" IS NULL AND "pointsBefore" IS NULL AND "pointsAfter" IS NULL OR (status::text = ANY (ARRAY['APPROVED'::character varying, 'REJECTED'::character varying]::text[])) AND "handlerId" IS NOT NULL AND "handlerId" <> "applicantId" AND "handlerId" IS DISTINCT FROM "originalRecorderId" AND "decidedAt" IS NOT NULL AND "decidedAt" >= "createdAt" AND "decisionReason" IS NOT NULL AND length(TRIM(BOTH FROM "decisionReason")) > 0 AND "pointsBefore" IS NOT NULL AND "pointsAfter" IS NOT NULL AND "pointsBefore" >= 0 AND "pointsAfter" >= 0))
+  索引 CREATE INDEX "Appeal_applicantId_seq_idx" ON public."Appeal" USING btree ("applicantId", seq)
+  索引 CREATE INDEX "Appeal_eventId_seq_idx" ON public."Appeal" USING btree ("eventId", seq)
+  索引 CREATE UNIQUE INDEX "Appeal_pending_event" ON public."Appeal" USING btree ("eventId") WHERE (((status)::text = 'PENDING'::text) AND ("eventId" IS NOT NULL))
+  索引 CREATE UNIQUE INDEX "Appeal_pending_registration" ON public."Appeal" USING btree ("registrationId") WHERE (((status)::text = 'PENDING'::text) AND ("registrationId" IS NOT NULL))
+  索引 CREATE INDEX "Appeal_registrationId_seq_idx" ON public."Appeal" USING btree ("registrationId", seq)
+  索引 CREATE UNIQUE INDEX "Appeal_seq_key" ON public."Appeal" USING btree (seq)
+
 ### "AstraSystem"
   列 "marker" text NOT NULL
   列 "version" integer NOT NULL DEFAULT 1
   约束 "AstraSystem_one" CHECK (marker = 'astra'::text AND version > 0)
   约束 "AstraSystem_pkey" PRIMARY KEY (marker)
+
+### "Attendance"
+  列 "registrationId" uuid NOT NULL
+  列 "status" character varying(8) NOT NULL
+  列 "version" integer NOT NULL DEFAULT 1
+  列 "source" character varying(8) NOT NULL
+  列 "recorderId" uuid
+  列 "recordedAt" timestamp(3) with time zone NOT NULL
+  列 "settledAt" timestamp(3) with time zone
+  约束 "Attendance_pkey" PRIMARY KEY ("registrationId")
+  约束 "Attendance_recorderId_fkey" FOREIGN KEY ("recorderId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Attendance_registrationId_fkey" FOREIGN KEY ("registrationId") REFERENCES "Registration"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Attendance_state" CHECK ((status::text = ANY (ARRAY['PRESENT'::character varying, 'ABSENT'::character varying]::text[])) AND version > 0 AND ((source::text = ANY (ARRAY['HOST'::character varying, 'REVIEW'::character varying]::text[])) AND "recorderId" IS NOT NULL OR source::text = 'AUTO'::text AND status::text = 'ABSENT'::text AND "recorderId" IS NULL AND "settledAt" IS NOT NULL))
 
 ### "Audit"
   列 "id" uuid NOT NULL
@@ -480,6 +529,45 @@
   索引 CREATE INDEX "RequestReceipt_expiresAt_id_idx" ON public."RequestReceipt" USING btree ("expiresAt", id)
   索引 CREATE UNIQUE INDEX "RequestReceipt_scope_requestId_key" ON public."RequestReceipt" USING btree (scope, "requestId")
 
+### "ScoreChange"
+  列 "id" uuid NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "version" integer NOT NULL
+  列 "before" integer NOT NULL
+  列 "after" integer NOT NULL
+  列 "reason" character varying(80) NOT NULL
+  列 "effectiveAt" timestamp(3) with time zone NOT NULL
+  列 "recordedAt" timestamp(3) with time zone NOT NULL
+  列 "sourceId" uuid
+  约束 "ScoreChange_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "ScoreChange_balance" CHECK (version > 0 AND before >= 0 AND after >= 0 AND length(TRIM(BOTH FROM reason)) > 0)
+  约束 "ScoreChange_pkey" PRIMARY KEY (id)
+  索引 CREATE UNIQUE INDEX "ScoreChange_accountId_version_key" ON public."ScoreChange" USING btree ("accountId", version)
+
+### "ScoreEvent"
+  列 "id" uuid NOT NULL
+  列 "seq" bigint NOT NULL DEFAULT nextval('"ScoreEvent_seq_seq"'::regclass)
+  列 "eventKey" character varying(128) NOT NULL
+  列 "accountId" uuid NOT NULL
+  列 "activityId" uuid NOT NULL
+  列 "registrationId" uuid
+  列 "kind" character varying(12) NOT NULL
+  列 "delta" integer NOT NULL
+  列 "occurredAt" timestamp(3) with time zone NOT NULL
+  列 "recordedAt" timestamp(3) with time zone NOT NULL
+  列 "revokedAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "ScoreEvent_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "ScoreEvent_activityId_fkey" FOREIGN KEY ("activityId") REFERENCES "Activity"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "ScoreEvent_kind" CHECK ((kind::text = 'CANCEL'::text) = ("registrationId" IS NULL) AND version > 0 AND ((kind::text = ANY (ARRAY['ABSENT'::character varying, 'CANCEL'::character varying]::text[])) AND delta = 2 OR kind::text = 'WITHDRAW'::text AND delta = 1 OR kind::text = 'COMPLETE'::text AND delta = '-1'::integer))
+  约束 "ScoreEvent_pkey" PRIMARY KEY (id)
+  约束 "ScoreEvent_registrationId_fkey" FOREIGN KEY ("registrationId") REFERENCES "Registration"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  索引 CREATE INDEX "ScoreEvent_accountId_occurredAt_seq_idx" ON public."ScoreEvent" USING btree ("accountId", "occurredAt", seq)
+  索引 CREATE INDEX "ScoreEvent_activityId_accountId_idx" ON public."ScoreEvent" USING btree ("activityId", "accountId")
+  索引 CREATE UNIQUE INDEX "ScoreEvent_eventKey_key" ON public."ScoreEvent" USING btree ("eventKey")
+  索引 CREATE INDEX "ScoreEvent_registrationId_revokedAt_idx" ON public."ScoreEvent" USING btree ("registrationId", "revokedAt")
+  索引 CREATE UNIQUE INDEX "ScoreEvent_seq_key" ON public."ScoreEvent" USING btree (seq)
+
 ### "Seat"
   列 "id" uuid NOT NULL
   列 "activityId" uuid NOT NULL
@@ -522,6 +610,17 @@
   索引 CREATE INDEX "SmsCode_createdAt_idx" ON public."SmsCode" USING btree ("createdAt")
   索引 CREATE INDEX "SmsCode_invitationId_idx" ON public."SmsCode" USING btree ("invitationId")
   索引 CREATE INDEX "SmsCode_phoneHash_consumedAt_createdAt_idx" ON public."SmsCode" USING btree ("phoneHash", "consumedAt", "createdAt")
+
+### "Standing"
+  列 "accountId" uuid NOT NULL
+  列 "points" integer NOT NULL
+  列 "restrictedSince" timestamp(3) with time zone
+  列 "nextDecayAt" timestamp(3) with time zone
+  列 "version" integer NOT NULL DEFAULT 1
+  约束 "Standing_accountId_fkey" FOREIGN KEY ("accountId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
+  约束 "Standing_pkey" PRIMARY KEY ("accountId")
+  约束 "Standing_state" CHECK (version > 0 AND points >= 0 AND (points < 3 AND "restrictedSince" IS NULL AND "nextDecayAt" IS NULL OR points >= 3 AND "restrictedSince" IS NOT NULL AND "nextDecayAt" IS NOT NULL AND "nextDecayAt" > "restrictedSince"))
+  索引 CREATE INDEX "Standing_nextDecayAt_accountId_idx" ON public."Standing" USING btree ("nextDecayAt", "accountId")
 
 ### "Wish"
   列 "id" uuid NOT NULL

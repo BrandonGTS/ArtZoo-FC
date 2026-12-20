@@ -97,6 +97,12 @@ model Account {
   activities        Activity[]
   registrations     Registration[]
   activityTemplates ActivityTemplate[]
+  marks             Attendance[]
+  scoreEvents       ScoreEvent[]
+  standing          Standing?
+  scoreChanges      ScoreChange[]
+  appeals           Appeal[]           @relation("applicant")
+  decisions         Appeal[]           @relation("adjudicator")
 
   @@unique([world, name])
   @@index([disabledAt, createdAt, id])
@@ -544,6 +550,8 @@ model FeaturedBoard {
 /// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
 /// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
+  scoreEvents          ScoreEvent[]
+  settledAt            DateTime?       @db.Timestamptz(3)
   album                Album?
   wishLink             WishActivity?
   id                   String          @id @default(uuid()) @db.Uuid
@@ -581,6 +589,7 @@ model Activity {
   registrations        Registration[]
 
   @@unique([seriesId, periodNumber])
+  @@index([settledAt, canceledAt, endsAt])
   @@index([periodNumber, canceledAt, registrationClosesAt])
   @@index([checkedAt, canceledAt, startsAt])
   @@index([startsAt, id])
@@ -619,20 +628,23 @@ model ActivityTemplate {
 /// Registration_person and Registration_position are unique for active rows only.
 /// Registration_history pairs an ending time with an exit reason, and preserves the chosen slot.
 model Registration {
-  id             String    @id @default(uuid()) @db.Uuid
-  activityId     String    @db.Uuid
-  activity       Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
-  accountId      String    @db.Uuid
-  account        Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  seatId         String?   @db.Uuid
-  seat           Seat?     @relation(fields: [seatId, activityId], references: [id, activityId], onDelete: Restrict)
+  attendance     Attendance?
+  scoreEvents    ScoreEvent[]
+  appeals        Appeal[]
+  id             String       @id @default(uuid()) @db.Uuid
+  activityId     String       @db.Uuid
+  activity       Activity     @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  accountId      String       @db.Uuid
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  seatId         String?      @db.Uuid
+  seat           Seat?        @relation(fields: [seatId, activityId], references: [id, activityId], onDelete: Restrict)
   seatNumber     Int?
-  job            String?   @db.VarChar(40)
-  registeredAt   DateTime  @default(now()) @db.Timestamptz(3)
-  freeWithdrawal Boolean   @default(false)
-  version        Int       @default(1)
-  endedAt        DateTime? @db.Timestamptz(3)
-  exit           String?   @db.VarChar(12)
+  job            String?      @db.VarChar(40)
+  registeredAt   DateTime     @default(now()) @db.Timestamptz(3)
+  freeWithdrawal Boolean      @default(false)
+  version        Int          @default(1)
+  endedAt        DateTime?    @db.Timestamptz(3)
+  exit           String?      @db.VarChar(12)
 
   @@index([accountId, endedAt, activityId])
   @@index([activityId, endedAt, seatNumber])
@@ -657,4 +669,100 @@ model WishActivity {
   activity   Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   detachedAt DateTime? @db.Timestamptz(3)
+}
+
+/// Attendance_state limits the result, source and version and requires a human recorder except for automatic absence.
+model Attendance {
+  registrationId String       @id @db.Uuid
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  status         String       @db.VarChar(8)
+  version        Int          @default(1)
+  source         String       @db.VarChar(8)
+  recorderId     String?      @db.Uuid
+  recorder       Account?     @relation(fields: [recorderId], references: [id], onDelete: Restrict)
+  recordedAt     DateTime     @db.Timestamptz(3)
+  settledAt      DateTime?    @db.Timestamptz(3)
+}
+
+/// ScoreEvent_kind pairs a named event with a fixed nominal delta and a valid source.
+model ScoreEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  seq            BigInt        @unique @default(autoincrement())
+  eventKey       String        @unique @db.VarChar(128)
+  accountId      String        @db.Uuid
+  account        Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  activityId     String        @db.Uuid
+  activity       Activity      @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  registrationId String?       @db.Uuid
+  registration   Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  kind           String        @db.VarChar(12)
+  delta          Int
+  occurredAt     DateTime      @db.Timestamptz(3)
+  recordedAt     DateTime      @db.Timestamptz(3)
+  revokedAt      DateTime?     @db.Timestamptz(3)
+  version        Int           @default(1)
+  appeals        Appeal[]
+
+  @@index([accountId, occurredAt, seq])
+  @@index([registrationId, revokedAt])
+  @@index([activityId, accountId])
+}
+
+/// Standing_state requires a decay schedule exactly when restricted.
+model Standing {
+  accountId       String    @id @db.Uuid
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  points          Int
+  restrictedSince DateTime? @db.Timestamptz(3)
+  nextDecayAt     DateTime? @db.Timestamptz(3)
+  version         Int       @default(1)
+
+  @@index([nextDecayAt, accountId])
+}
+
+/// ScoreChange_balance preserves nonnegative balances for every recalculation and natural decrement.
+model ScoreChange {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @db.Uuid
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version     Int
+  before      Int
+  after       Int
+  reason      String   @db.VarChar(80)
+  effectiveAt DateTime @db.Timestamptz(3)
+  recordedAt  DateTime @db.Timestamptz(3)
+  sourceId    String?  @db.Uuid
+
+  @@unique([accountId, version])
+}
+
+/// Appeal_pending_event and Appeal_pending_registration allow one open case per source.
+/// Appeal_state requires exactly one source, a decision and reason together, and a decision maker other than the applicant.
+model Appeal {
+  id                 String        @id @default(uuid()) @db.Uuid
+  seq                BigInt        @unique @default(autoincrement())
+  applicantId        String        @db.Uuid
+  applicant          Account       @relation("applicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  registrationId     String?       @db.Uuid
+  registration       Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  eventId            String?       @db.Uuid
+  event              ScoreEvent?   @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  sourceVersion      Int
+  original           String?       @db.VarChar(8)
+  requested          String?       @db.VarChar(8)
+  originalRecorderId String?       @db.Uuid
+  status             String        @default("PENDING") @db.VarChar(10)
+  version            Int           @default(1)
+  reason             String        @db.VarChar(1000)
+  createdAt          DateTime      @db.Timestamptz(3)
+  handlerId          String?       @db.Uuid
+  handler            Account?      @relation("adjudicator", fields: [handlerId], references: [id], onDelete: Restrict)
+  decisionReason     String?       @db.VarChar(1000)
+  decidedAt          DateTime?     @db.Timestamptz(3)
+  pointsBefore       Int?
+  pointsAfter        Int?
+
+  @@index([applicantId, seq])
+  @@index([eventId, seq])
+  @@index([registrationId, seq])
 }
