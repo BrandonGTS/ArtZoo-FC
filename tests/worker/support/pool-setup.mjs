@@ -4,7 +4,7 @@ const root = new URL('../../../', import.meta.url);
 const stub = new URL('./pool-stubs.mjs', import.meta.url).href;
 registerHooks({
   resolve(s, c, next) {
-    if (s === '@artzoo/db' && c.parentURL?.endsWith('/api/health/route.ts'))
+    if (s === '@artzoo/db' && c.parentURL?.endsWith('/fixtures/retired/health.ts'))
       return { url: stub, shortCircuit: true };
     if (
       c.parentURL === new URL('packages/db/src/pool-health.ts', root).href &&

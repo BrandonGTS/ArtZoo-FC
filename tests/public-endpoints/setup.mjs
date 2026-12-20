@@ -11,7 +11,7 @@ registerHooks({
       specifier.endsWith('/auth/runtime') ||
       (parent.endsWith('/auth/http.ts') && specifier === './runtime') ||
       (parent.endsWith('/guest-contact/http.ts') && specifier === './service') ||
-      (parent.endsWith('/api/me/avatar/route.ts') && specifier.endsWith('/media/service'))
+      (parent.endsWith('/fixtures/retired/avatar.ts') && specifier.endsWith('/media/service'))
     ) {
       return { url: stub, shortCircuit: true };
     }
