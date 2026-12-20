@@ -108,3 +108,42 @@ class CommandTests(Offline):
             await self.parse(event).submit(self.bridge)
         self.assertTrue(event.stopped)
         self.wire.assert_not_awaited()
+
+    async def test_native_self_alias_is_event_local_and_keeps_the_configured_scope(self):
+        event = Event("报名 82345670 H1 白魔")
+        content = '<qqbot-at-user id="mock_alias"/>\t报名\u300082345670\u00a0H1\n白魔'
+        event.raw["content"] = content
+        event.message_obj.raw_message.mentions = [SimpleNamespace(is_you=True, id="mock_alias")]
+        self.wire.return_value = response({"code": "BOOKED", "reply": None})
+        command = self.parse(event)
+        self.assertTrue(event.stopped)
+        await command.submit(self.bridge)
+        body = self.body()
+        self.assertEqual(body["text"], event.text)
+        for key, value in self.scope.wire().items():
+            self.assertEqual(body[key], value)
+        for markers in ([], [SimpleNamespace(is_you=1, id="mock_alias")],
+                        [SimpleNamespace(is_you=True, id="mock_other")]):
+            next_event = Event(event.text)
+            next_event.raw["content"] = content
+            next_event.message_obj.raw_message.mentions = markers
+            with self.assertRaises(Rejected):
+                self.parse(next_event)
+            self.assertTrue(next_event.stopped)
+        self.assertEqual(self.wire.await_count, 1)
+
+    def test_missing_or_nested_native_ids_cannot_be_replaced_by_legacy_indices(self):
+        for fields in (
+            {"id": None, "message_scene": {"ext": ["msg_idx=mock_index"]}},
+            {"id": 123}, {"author": {"id": "mock_member"}},
+            {"author": {"member_openid": False}},
+            {"message_reference": {"id": "mock_indirect"}},
+            {"message_reference": {"message_id": "mock_quote", "message_reference": {}}},
+            {"message_reference": {"message_id": "mock_quote", "channel_id": "mock_channel"}},
+        ):
+            event = Event()
+            event.raw.update(fields)
+            with self.assertRaises(Rejected):
+                self.parse(event)
+            self.assertTrue(event.stopped)
+        self.wire.assert_not_called()

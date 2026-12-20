@@ -1,5 +1,6 @@
 """Run the real Astra runtime with isolated platform, HTTPS and QQ substitutes."""
 import asyncio
+import os
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -173,3 +174,70 @@ class RuntimeTests(RuntimeCase):
         path.write_bytes((self.key+"\n").encode())
         with self.assertRaises(Rejected):
             signing_key(policy,directory,{})
+
+    def test_sdk_positive_uint64_identity_is_exact_for_both_app_and_robot(self):
+        runtime = self.runtime()
+        for target, key, expected in (
+            (self.adapter, "appid", "app_id"), (self.adapter.client.robot, "id", "bot_id"),
+        ):
+            for number in (1, 2**63 + 1, 2**64 - 1):
+                with patch.object(runtime.settings, expected, str(number)):
+                    for value in (number, str(number)):
+                        with patch.object(target, key, value):
+                            self.assertIs(runtime._client(), self.adapter.client)
+                    with patch.object(target, key, number - 1), self.assertRaises(Rejected):
+                        runtime._client()
+            for invalid in (True, False, -1, 0, 2**64, float(2**63 + 1), object(), None):
+                # The configured representation would match a naive str() conversion.
+                with patch.object(runtime.settings, expected, str(invalid)), \
+                        patch.object(target, key, invalid), self.assertRaises(Rejected):
+                    runtime._client()
+        self.wire.assert_not_called()
+        self.api.post_group_message.assert_not_called()
+
+    async def test_same_native_event_id_is_independent_per_group_and_unapproved_replay_is_denied(self):
+        runtime = self.runtime(allow_groups=[self.scope.group_open_id, self.other.group_open_id])
+        self.wire.return_value = response({"code": "BOOKED", "reply": "已处理。"})
+        for scope in (self.scope, self.other):
+            for _ in range(2):
+                event = Event()
+                event.raw["group_openid"] = scope.group_open_id
+                self.assertTrue(await runtime.handle(event))
+                self.assertTrue(event.stopped)
+                self.assertEqual(self.body()["groupOpenId"], scope.group_open_id)
+        calls = [call.kwargs for call in self.api.post_group_message.await_args_list]
+        self.assertEqual([call["group_openid"] for call in calls],
+                         [self.scope.group_open_id, self.other.group_open_id])
+        self.assertEqual([call["msg_id"] for call in calls], ["mock_event"] * 2)
+        command = runtime.accept(event)
+        restricted = self.runtime()
+        with self.assertRaises(Rejected):
+            await restricted.execute(command)
+        self.assertEqual(self.wire.await_count, 4)
+        self.assertEqual(self.api.post_group_message.await_count, 2)
+
+    def test_configured_private_key_fails_closed_for_missing_directory_and_linked_files(self):
+        cfg = {**self.cfg, "simulation": False, "allow_real_send": True,
+               "approved_test_groups": ["mock_group"], "bridge_secret_from_data_file": True}
+        policy = Settings(cfg, {"ASTRA_QQ_MODE": "official"}, mock=False)
+        folder = self.root / "private"
+        folder.mkdir(mode=0o700)
+        key = folder / "bridge.key"
+
+        def refused():
+            # A configured file must not silently fall back to an environment key.
+            with self.assertRaises(Rejected):
+                signing_key(policy, folder, {"ASTRA_QQ_BRIDGE_KEY": self.key})
+
+        refused()
+        key.mkdir(mode=0o700)
+        refused()
+        key.rmdir()
+        target = folder / "elsewhere"
+        target.write_bytes(self.key.encode("ascii"))
+        target.chmod(0o600)
+        key.symlink_to(target)
+        refused()
+        key.unlink()
+        os.link(target, key)
+        refused()

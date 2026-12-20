@@ -3,6 +3,7 @@ import asyncio
 import importlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 import sys
 from types import ModuleType, SimpleNamespace
@@ -12,6 +13,22 @@ from test_astra_bridge import response
 from test_astra_commands import Event, NativeGroup
 from test_astra_runtime import RuntimeCase
 from plugins.astrbot_plugin_artzoo import sdk
+
+
+def metadata_version(text):
+    """Parse the project's restricted semver YAML scalar, not source spelling."""
+    versions = []
+    for line in text.splitlines():
+        if not re.match(r"^version\s*:", line):
+            continue
+        value = line.split(":", 1)[1].strip()
+        match = re.fullmatch(r"""(['"]?)v(\d+\.\d+\.\d+)\1\s*(?:#.*)?""", value)
+        if not match:
+            raise AssertionError("Unexpected metadata version scalar")
+        versions.append(match[2])
+    if len(versions) != 1:
+        raise AssertionError("Expected exactly one top-level metadata version")
+    return versions[0]
 
 
 def modules(path):
@@ -31,7 +48,7 @@ def modules(path):
     star = bundle["astrbot.api.star"]
     star.Context, star.Star = object, Star
     star.StarTools = SimpleNamespace(get_data_dir=Mock(return_value=path))
-    star.register = lambda *args: lambda cls: cls
+    star.register = Mock(return_value=lambda cls: cls)
     bundle["botpy.message"].GroupMessage = NativeGroup
 
     class BotHttp:
@@ -47,6 +64,7 @@ class PluginTests(RuntimeCase):
         super().setUp()
         name = "plugins.astrbot_plugin_artzoo.main"
         doubles = modules(self.root)
+        self.register = doubles["astrbot.api.star"].register
         stubs = patch.dict(sys.modules, doubles)
         stubs.start()
         self.addCleanup(stubs.stop)
@@ -157,3 +175,82 @@ class PluginTests(RuntimeCase):
                     "max_proactive_attempts","max_passive_attempts"):
             self.assertFalse(sample[key])
         self.assertFalse(any(key in sample for key in ("token", "secret", "bridge_key")))
+
+    def test_metadata_and_registered_plugin_versions_match(self):
+        root = Path(__file__).resolve().parents[2] / "plugins" / "astrbot_plugin_artzoo"
+        self.register.assert_called_once()
+        name, _, _, version = self.register.call_args.args
+        self.assertEqual(name, "astrbot_plugin_artzoo")
+        self.assertEqual(version, "0.3.6")
+        self.assertEqual(metadata_version((root / "metadata.yaml").read_text(encoding="utf-8")), version)
+
+    def test_version_scalar_accepts_yaml_spacing_quotes_and_rejects_changed_or_duplicate_values(self):
+        for line in ["version: v0.3.6", "version : 'v0.3.6' # comment", 'version: "v0.3.6"']:
+            self.assertEqual(metadata_version(line), "0.3.6")
+        self.assertNotEqual(metadata_version("version: v0.3.7"), "0.3.6")
+        for text in ["# version: v0.3.6", "version: other", "version: v0.3.6\nversion: v0.3.6",
+                     "version: 'v0.3.6\"", "  version: v0.3.6", "version: v0.3.6 suffix"]:
+            with self.assertRaises(AssertionError):
+                metadata_version(text)
+
+    def test_sdk_rejects_replaced_method_subclass_and_uninspectable_request(self):
+        http_class = sys.modules["botpy.http"].BotHttp
+
+        class AlternateHttp(http_class):
+            pass
+
+        replaced = http_class()
+        replaced.request = object()
+        for http in (replaced, AlternateHttp()):
+            client = SimpleNamespace(api=SimpleNamespace(_http=http))
+            with patch.object(sdk, "version", return_value="1.2.1") as distribution:
+                with self.assertRaisesRegex(sdk.Rejected, "unrecognized_sdk_http"):
+                    sdk.SingleAttemptAPI(client)
+                distribution.assert_called_once_with("qq-botpy")
+        client = SimpleNamespace(api=SimpleNamespace(_http=http_class()))
+        for error in (OSError(), TypeError()):
+            with patch.object(sdk, "version", return_value="1.2.1"), \
+                    patch.object(sdk.inspect, "getsource", side_effect=error):
+                with self.assertRaisesRegex(sdk.Rejected, "uninspectable_sdk_request"):
+                    sdk.SingleAttemptAPI(client)
+
+    async def test_rejected_commands_and_unexpected_errors_never_format_untrusted_arguments(self):
+        rendered = []
+
+        class Untrusted:
+            def __str__(self):
+                rendered.append(True)
+                return "untrusted"
+
+            __repr__ = __str__
+
+        plugin = self.main.ArtZooPlugin(self.context, self.cfg, simulation=self.fake)
+        runtime = plugin.runtime = self.runtime()
+        warning = self.main.logger.warning
+        for error in (self.main.Rejected(Untrusted()), RuntimeError(Untrusted()), RuntimeError(self.key)):
+            warning.reset_mock()
+            event = Event()
+            with patch.object(runtime, "execute", side_effect=error):
+                await plugin.handle_group(event)
+            self.assertTrue(event.stopped)
+            self.assertFalse(plugin._handlers)
+            if isinstance(error, self.main.Rejected):
+                warning.assert_not_called()
+            else:
+                self.assertEqual(warning.call_count, 1)
+                self.assertFalse(warning.call_args.kwargs)
+                self.assertTrue(warning.call_args.args == ("[ArtZoo] 机器人操作未完成。",))
+        self.assertFalse(rendered)
+        self.wire.assert_not_awaited()
+        self.api.post_group_message.assert_not_awaited()
+
+    async def test_poll_cancellation_propagates_without_logging_or_delay(self):
+        plugin = self.main.ArtZooPlugin(self.context, self.cfg, simulation=self.fake)
+        runtime = plugin.runtime = self.runtime()
+        with patch.object(runtime, "poll_once", side_effect=asyncio.CancelledError()), \
+                patch.object(self.main.asyncio, "sleep") as delay:
+            with self.assertRaises(asyncio.CancelledError):
+                await plugin._poll(runtime)
+            delay.assert_not_awaited()
+        self.main.logger.warning.assert_not_called()
+        self.wire.assert_not_awaited()
