@@ -5,11 +5,13 @@ import { apiWrite, errorDetail, sessionInvalid } from '../client';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { useManagedMembers } from './use-management';
 import MemberHistory, { Changes } from './member-history';
+import MemberStatus from './member-status';
 import { CollectionSearch } from '../../../components/collection-controls';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Chevron, Choices, Dialog, Explanation, Records, Tag, usePanel } from './controls';
 import {
   canAdjust,
+  canChangeStatus,
   duties,
   memberChanges,
   memberReasonError,
@@ -58,6 +60,7 @@ function EditMember({
     disabled: member.disabled
   });
   const [confirm, review] = useState(false);
+  const [status, showStatus] = useState(false);
   const [reason, change] = useState('');
   const [problem, fail] = useState<string>();
   const [conflict, setConflict] = useState(false);
@@ -98,7 +101,7 @@ function EditMember({
       if (command.current?.key !== key) command.current = { key, id: crypto.randomUUID() };
       const response = await apiWrite<{ id: string; version: number }>(
         'management/members/update',
-        payload,
+        { ...payload, expectedViewer: access.accountId },
         command.current.id
       );
       if (!panel.current?.isConnected) return;
@@ -119,6 +122,22 @@ function EditMember({
     }
   }
 
+  const identity = (
+    <div className={s.line + ' ' + s.note} ref={panel}>
+      <Identity member={member} self={self} />
+    </div>
+  );
+  if (status)
+    return (
+      <MemberStatus
+        member={member}
+        identity={identity}
+        draft={changes.length > 0}
+        back={() => showStatus(false)}
+        reload={reload}
+        saved={saved}
+      />
+    );
   return (
     <Dialog
       title={confirm ? title : '成员信息'}
@@ -159,9 +178,7 @@ function EditMember({
         )
       }
     >
-      <div className={s.line + ' ' + s.note} ref={panel}>
-        <Identity member={member} self={self} />
-      </div>
+      {identity}
       {confirm ? (
         <>
           <Changes before={member} after={next} />
@@ -223,7 +240,14 @@ function EditMember({
           <section className={s.setting}>
             <div className={s.field}>
               <strong>账号状态</strong>
-              <strong>{member.disabled ? '已停用' : '正常'}</strong>
+              <div className={s.line}>
+                <strong>{member.disabled ? '已停用' : '正常'}</strong>
+                {canChangeStatus(access, member) && (
+                  <Button danger={!member.disabled} onClick={() => showStatus(true)}>
+                    {member.disabled ? '恢复账号' : '停用账号'}
+                  </Button>
+                )}
+              </div>
             </div>
           </section>
           {!editable && <p>{blocked}</p>}
@@ -263,7 +287,7 @@ export default function Members() {
     );
   const tabs = <Choices label="成员与邀请" options={['邀请链接', '成员身份']} value={view} choose={choose} />;
   if (view === '邀请链接') return <Invitations tabs={tabs} />;
-  return <MemberList tabs={tabs} query={query} search={search} />;
+  return <MemberList key={access.accountId} tabs={tabs} query={query} search={search} />;
 }
 
 function MemberList({

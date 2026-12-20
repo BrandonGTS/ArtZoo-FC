@@ -6,6 +6,7 @@ import { formatPreviewDateTime } from '../preview-format';
 import { usePreviewAccount } from '../profile/preview-account';
 import { memberChanges, type MemberSettings } from './members';
 import { useMemberHistory } from './use-management';
+import { HistoricalImpact } from './member-impact';
 import p from '../activity-penalties/penalties.module.css';
 import s from './management.module.css';
 
@@ -42,20 +43,26 @@ function HistoryList({ memberId }: { memberId: string }) {
   const page = Math.min(count, requested);
   return (
     <>
-      {items.slice((page - 1) * size, page * size).map(({ id, actor, createdAt, before, after, reason }) => (
-        <section key={id} className={s.setting}>
-          <div className={s.field}>
-            <strong>
-              {actor.name} · {actor.location.join(' · ')}
-            </strong>
-            <time dateTime={new Date(createdAt).toISOString()}>
-              {toBeijingParts(createdAt).year}年{formatPreviewDateTime(createdAt).label}
-            </time>
-          </div>
-          <Changes before={before} after={after} />
-          <p>调整原因　{reason}</p>
-        </section>
-      ))}
+      {items
+        .slice((page - 1) * size, page * size)
+        .map(({ id, actor, createdAt, before, after, reason, action }) => (
+          <section key={id} className={s.setting}>
+            <div className={s.field}>
+              <strong>
+                {actor.name} · {actor.location.join(' · ')}
+              </strong>
+              <time dateTime={new Date(createdAt).toISOString()}>
+                {toBeijingParts(createdAt).year}年{formatPreviewDateTime(createdAt).label}
+              </time>
+            </div>
+            <Changes before={before} after={after} />
+            <p>
+              {action === 'MEMBER_DISABLED' ? '停用' : action === 'MEMBER_RESTORED' ? '恢复' : '调整'}原因　
+              {reason}
+            </p>
+            {action !== 'MEMBER_CHANGED' && <HistoricalImpact before={before} memberId={memberId} />}
+          </section>
+        ))}
       <ListPagination
         numbered
         label="变更记录分页"

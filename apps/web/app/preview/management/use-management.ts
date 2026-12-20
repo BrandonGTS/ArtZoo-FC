@@ -160,6 +160,8 @@ type Rows<T> = { key: string; revision: number; items?: T[]; error?: string };
 // Lists and audit entries are scoped to the signed-in owner and the selected member.
 function useMemberRows<T extends { id: string }>(access: PreviewAccess, path: string) {
   const owner = usePathname() === managementPath && access.superAdmin;
+  const scoped =
+    path + (path.includes('?') ? '&' : '?') + 'expectedViewer=' + encodeURIComponent(access.accountId);
   const key = access.accountId + ':' + path;
   const [rows, setRows] = useState<Rows<T>>();
   const [revision, change] = useState(0);
@@ -167,7 +169,7 @@ function useMemberRows<T extends { id: string }>(access: PreviewAccess, path: st
     if (!owner) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void readPages<T>(path, signal).then(
+    void readPages<T>(scoped, signal).then(
       (items) => {
         if (!signal.aborted) setRows({ key, revision, items });
       },
@@ -176,7 +178,19 @@ function useMemberRows<T extends { id: string }>(access: PreviewAccess, path: st
       }
     );
     return () => controller.abort();
-  }, [owner, key, path, revision]);
+  }, [owner, key, scoped, revision]);
+  useEffect(() => {
+    if (!owner || !path.startsWith('management/members/history?')) return;
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    const trigger = () => {
+      if (!document.hidden) change((value) => value + 1);
+    };
+    window.addEventListener('focus', trigger, options);
+    window.addEventListener('online', trigger, options);
+    document.addEventListener('visibilitychange', trigger, options);
+    return () => events.abort();
+  }, [owner, path]);
   const current = owner && rows?.key === key ? rows : undefined;
   return {
     items: current?.items ?? [],

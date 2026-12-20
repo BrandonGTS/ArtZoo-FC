@@ -1,4 +1,5 @@
 import type { AdminRole } from '@artzoo/domain';
+import type { MemberImpact } from './member-lifecycle';
 import type { DirectoryMember } from '../members/directory';
 import type { PreviewAccess } from '../profile/preview-access';
 
@@ -12,24 +13,31 @@ export type ManagedMember = Pick<DirectoryMember, 'id' | 'name' | 'avatar' | 'lo
 export type MemberAudit = {
   id: string;
   actor: Pick<DirectoryMember, 'id' | 'name' | 'location'>;
-  action: 'MEMBER_CHANGED';
+  action: 'MEMBER_CHANGED' | 'MEMBER_DISABLED' | 'MEMBER_RESTORED';
   reason: string;
   createdAt: number;
-  before: MemberSettings & { version: number };
+  before: MemberSettings & { version: number; impact?: MemberImpact };
   after: MemberSettings & { version: number };
 };
 
 export const duties = { NONE: '无', ADMIN: '管理员', SUPER_ADMIN: '超级管理员' };
 
-export function canAdjust(access: Pick<PreviewAccess, 'superAdmin' | 'accountId'>, target: ManagedMember) {
+export function canChangeStatus(
+  access: Pick<PreviewAccess, 'superAdmin' | 'accountId'>,
+  target: ManagedMember
+) {
   return (
     access.superAdmin &&
     target.id !== access.accountId &&
-    target.disabled === false &&
+    typeof target.disabled === 'boolean' &&
     Number.isSafeInteger(target.version) &&
     target.version >= 0 &&
     (target.role === 'NONE' || target.role === 'ADMIN')
   );
+}
+
+export function canAdjust(access: Pick<PreviewAccess, 'superAdmin' | 'accountId'>, target: ManagedMember) {
+  return canChangeStatus(access, target) && !target.disabled;
 }
 
 export function memberReasonError(reason: string) {

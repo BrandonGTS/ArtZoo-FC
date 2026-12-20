@@ -303,6 +303,35 @@ button.row:focus-visible,
   background: var(--ink);
   color: var(--cream);
 }
+.dialog .confirmStatus {
+  justify-content: flex-start;
+  gap: 0.55rem;
+  min-block-size: 2.75rem;
+  margin: 0.5rem 0 0;
+  cursor: pointer;
+}
+.confirmStatus input {
+  accent-color: var(--artzoo-primary);
+}
+.dialog :is(summary, .confirmStatus input):focus-visible {
+  outline: 2px solid var(--artzoo-primary);
+  outline-offset: 3px;
+}
+.memberImpact,
+.impactRows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+  margin: 0.5rem 0 0;
+}
+.impactRows {
+  padding-inline-start: 1.6rem;
+  font-size: 0.875rem;
+}
+.dialog .impactRows details {
+  margin-block-start: 0.5rem;
+  padding-block-start: 0.5rem;
+}
 .pair {
   display: contents;
 }
