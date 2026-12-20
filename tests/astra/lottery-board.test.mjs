@@ -6,9 +6,11 @@ import {
   readTickets,
   lotteryCommand,
   lotteryWriter,
+  mayKeepReason,
   moderationError
 } from '../../apps/web/app/preview/lotteries/lottery-client.ts';
 import { displayPrizeImage } from '../../apps/web/app/preview/lotteries/ticket-state.ts';
+import { deckRow, turnDeck, startDeck } from '../../apps/web/app/preview/lotteries/lottery-deck.ts';
 
 const uid = () => crypto.randomUUID();
 const me = uid(),
@@ -45,6 +47,68 @@ const auto = { ...active, mode: 'AUTO', kind: 'MONTHLY' };
 const page = { items: [card], now: Date.parse(serverNow), page: 1, pageSize: 5, total: 1, totalPages: 1 };
 const path = lotteryPath({ category: 'ongoing' }, me);
 const signal = new AbortController().signal;
+
+test('a temporary read failure retains only the unsent reason for this moderator, id and revision', () => {
+  const draft = { owner: me, id, revision: 2, reason: '需核对' };
+  const row = { ...ticket, canModerate: true };
+  assert.equal(mayKeepReason(draft, owner, id, row), true);
+  for (const code of ['NETWORK_ERROR', 'SERVICE_UNAVAILABLE', 'RATE_LIMITED'])
+    assert.equal(mayKeepReason(draft, owner, id, undefined, code), true);
+  for (const code of ['NOT_FOUND', 'FORBIDDEN', 'SESSION_CHANGED', 'UNAUTHENTICATED', 'CONFLICT', undefined])
+    assert.equal(mayKeepReason(draft, owner, id, undefined, code), false);
+  for (const account of [member, guest, { ...owner, accountId: uid() }])
+    assert.equal(mayKeepReason(draft, account, id, undefined, 'NETWORK_ERROR'), false);
+  assert.equal(mayKeepReason(draft, owner, uid(), row), false);
+  for (const patch of [{ revision: 3 }, { id: uid() }, { canModerate: false }, { isCreator: true }])
+    assert.equal(mayKeepReason(draft, owner, id, { ...row, ...patch }), false);
+});
+
+const homeData = (page, total = 151) => ({
+  page,
+  total,
+  pageSize: 50,
+  items: Array.from({ length: Math.min(50, total - (page - 1) * 50) }, (_, i) => ({
+    id: String((page - 1) * 50 + i + 1)
+  }))
+});
+
+test('home deck reaches the last draw and wraps in either direction without hydrating the whole catalog', () => {
+  for (const total of [2, 49, 50, 51, 52, 100, 101, 151, 302]) {
+    for (const step of [1, -1]) {
+      let state = startDeck;
+      for (let n = 0; n < total + 2; n++) {
+        const current = homeData(state.page, total);
+        const buffer = state.standby ? homeData(state.standby, total) : undefined;
+        assert.equal(
+          deckRow(state, 0, current, buffer).id,
+          String(((((n * step) % total) + total) % total) + 1)
+        );
+        const requested = turnDeck(state, current, step, buffer);
+        if (requested.waiting) {
+          assert.equal(deckRow(requested, 0, current), deckRow(state, 0, current));
+          state = turnDeck(requested, current, step, homeData(requested.standby, total));
+        } else state = requested;
+        assert.equal(state.waiting, undefined);
+        assert.equal(state.turns, (n + 1) * step);
+      }
+    }
+  }
+});
+
+test('an incomplete adjacent page cannot replace the front card or steer an action to a removed draw', () => {
+  const current = homeData(1);
+  const requested = turnDeck(startDeck, current, -1);
+  assert.equal(requested.standby, 4);
+  for (const other of [homeData(4, 152), homeData(2), { ...homeData(4), items: [] }]) {
+    const state = turnDeck(requested, current, -1, other);
+    assert.equal(state.waiting, -1);
+    assert.equal(deckRow(state, 0, current, other).id, '1');
+  }
+  const last = turnDeck(requested, current, -1, homeData(4));
+  assert.equal(deckRow(last, 0, homeData(4)).id, '151');
+  assert.equal(deckRow(last, 1, homeData(4), current).id, '1');
+  assert.equal(deckRow({ ...last, index: 49 }, 0, homeData(2, 53)).id, '53');
+});
 
 test('catalog paths encode only requested criteria, guest and inactive pages issue no private request', async () => {
   assert.equal(lotteryPath(undefined, me), null);

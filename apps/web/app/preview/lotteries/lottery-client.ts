@@ -157,6 +157,20 @@ export async function readTickets(
 }
 
 export type Action = LotteryAction | 'moderate';
+export type ModerationDraft = { owner: string; id: string; revision: number; reason: string };
+export function mayKeepReason(
+  draft: ModerationDraft,
+  access: PreviewAccess,
+  id: string | undefined,
+  row: TicketRow | undefined,
+  code?: string
+) {
+  if (!access.signed || !access.superAdmin || access.accountId !== draft.owner || draft.id !== id)
+    return false;
+  if (code) return ['NETWORK_ERROR', 'SERVICE_UNAVAILABLE', 'RATE_LIMITED'].includes(code);
+  return !!row && row.id === id && row.revision === draft.revision && !!row.canModerate && !row.isCreator;
+}
+
 export function moderationError(reason: string) {
   return memberReasonError(reason)?.replace('调整原因', '处理原因');
 }

@@ -10,7 +10,15 @@ import { artzooTheme } from '../../../components/astra-theme';
 import { apiRead, errorDetail, useAstra } from '../client';
 import { useOffline } from '../use-offline';
 import { checkinPath, checkinWriter, readCheckins, nextMidnight } from './checkin-client';
-import { lotteryPath, lotteryWriter, readTickets, type LotteryLookup, type Action } from './lottery-client';
+import {
+  lotteryPath,
+  lotteryWriter,
+  readTickets,
+  mayKeepReason,
+  type ModerationDraft,
+  type LotteryLookup,
+  type Action
+} from './lottery-client';
 import { invalidateTickets, useTicketChannel, useLotteryRefresh } from './lottery-signals';
 import styles from './tickets.module.css';
 
@@ -117,6 +125,23 @@ export function usePreviewTickets(lookup?: LotteryLookup) {
   const write = useMemo(() => lotteryWriter(scope), [scope]);
   const { submit, offline, busy, ...feedback } = useSubmission(scope + ':' + path);
   const rows = page.data?.items ?? [];
+  // Keep only unsent text through a transient outage. The old ticket and
+  // private choices are not a source of authority while fresh data is missing.
+  const id = lookup && 'id' in lookup ? lookup.id : undefined;
+  const [saved, save] = useState<ModerationDraft>();
+  const keep = saved && mayKeepReason(saved, access, id, rows[0], page.code);
+  if (saved && !keep) save(undefined);
+  const draft = {
+    reason: keep ? saved.reason : '',
+    change(reason: string) {
+      const row = rows[0];
+      save(
+        reason && id && row?.canModerate && access.superAdmin && !row.isCreator
+          ? { owner: scope, id, revision: row.revision, reason }
+          : undefined
+      );
+    }
+  };
   const now = page.data?.now ?? 0;
   const deadline = Math.min(...rows.map((row) => Date.parse(row.drawAt)).filter((t) => t > now));
   useLotteryRefresh(!!path, page.refresh, deadline - now);
@@ -127,5 +152,5 @@ export function usePreviewTickets(lookup?: LotteryLookup) {
     if (!row || page.loading || !access.signed) return false;
     return submit(() => write(access, row, action, reason), success[action]);
   }
-  return { ...page, ...feedback, rows, seen, busy, offline, change, unavailable, reveal: unavailable };
+  return { ...page, ...feedback, rows, seen, busy, offline, change, draft, unavailable, reveal: unavailable };
 }

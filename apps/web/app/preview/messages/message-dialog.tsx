@@ -24,7 +24,7 @@ import { closeNotice } from './inbox';
 import GreetingResponse from './greeting-response';
 
 function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close(): void }) {
-  const { rows, change, seen, reveal, busy, loading, error, code, refresh, contextHolder } =
+  const { rows, change, seen, reveal, busy, loading, error, code, refresh, contextHolder, draft } =
     usePreviewTickets({ id });
   const row = rows[0];
   const sealed = !!row && participated(row) && !seen.has(id);
@@ -37,7 +37,8 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
           <p role="status">正在读取抽奖详情…</p>
         ) : (
           <p role="alert">
-            {error} <Button onClick={refresh}>重试</Button>
+            {error} {draft.reason && '处理原因已保留，请重试后重新确认。'}{' '}
+            <Button onClick={refresh}>重试</Button>
           </p>
         )}
       </PaperModal>
@@ -71,6 +72,7 @@ function DrawNotice({ id, prize, close }: { id: string; prize: boolean; close():
           row={row}
           view={sealed ? 'sealed' : view}
           busy={busy}
+          draft={draft}
           refreshing={loading}
           change={(action) => change(row.id, action)}
           close={close}

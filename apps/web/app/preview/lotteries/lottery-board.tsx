@@ -233,7 +233,7 @@ function Catalog({ announcement }: { announcement: string }) {
         <PaperModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
           {selected.error ? (
             <p role="alert">
-              {selected.error}{' '}
+              {selected.error} {selected.draft.reason && '处理原因已保留，请重试后重新确认。'}
               <Button disabled={selected.loading} onClick={selected.refresh}>
                 重试
               </Button>
@@ -250,6 +250,7 @@ function Catalog({ announcement }: { announcement: string }) {
             row={detail}
             view={participated(detail) && !selected.seen.has(detail.id) ? 'sealed' : view}
             busy={selected.busy}
+            draft={selected.draft}
             refreshing={selected.loading}
             moderate={(reason) => selected.change(detail.id, 'moderate', reason)}
             change={(action) => selected.change(detail.id, action)}

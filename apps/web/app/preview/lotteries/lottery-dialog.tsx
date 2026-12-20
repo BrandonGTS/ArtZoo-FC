@@ -30,6 +30,7 @@ type Props = {
   view: TicketView;
   busy: boolean;
   refreshing?: boolean;
+  draft: { reason: string; change(reason: string): void };
   change(action: LotteryAction): Promise<boolean>;
   moderate(reason: string): Promise<boolean> | void;
   close(): void;
@@ -336,16 +337,19 @@ export default function LotteryDialog(props: Props) {
   const { dialog } = usePreviewIdentity();
   const calendar = useCheckin();
   const offline = useOffline();
-  const [request, ask] = useState<{
+  const { reason, change: setReason } = props.draft;
+  type Request = {
     by: string;
     action: Confirmation;
     revision?: number;
     entryVersion?: number;
-  }>();
+  };
+  const [request, ask] = useState<Request | undefined>(() =>
+    reason ? { by: access.accountId, action: 'moderate', revision: row.revision } : undefined
+  );
   const confirm = request?.action;
   const setConfirm = (action?: Confirmation) =>
     ask(action && { by: access.accountId, action, revision: row.revision, entryVersion: row.entryVersion });
-  const [reason, setReason] = useState('');
   const canCancel = access.signed && row.isCreator && row.state === 'OPEN' && Date.parse(row.drawAt) > now;
   const canModerate = access.superAdmin && !row.isCreator && row.canModerate && row.revision !== undefined;
   const items = [
@@ -357,7 +361,8 @@ export default function LotteryDialog(props: Props) {
       ? request?.entryVersion === row.entryVersion &&
         lotteryControls(row, now).some((c) => c.action === 'leave')
       : items.some((item) => item.key === confirm);
-  if (request && (request.by !== access.accountId || request.revision !== row.revision || !allowed)) back();
+  if (request && (request.by !== access.accountId || request.revision !== row.revision || !allowed))
+    ask(undefined);
   const secondary = !!confirm || !!dialog || calendar.open;
   const disabled = busy || offline || !!props.refreshing;
   const leaving = confirm === 'leave';
