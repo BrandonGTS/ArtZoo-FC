@@ -2,7 +2,9 @@
 
 import { Button } from 'antd';
 import PreviewImage from '../preview-image';
-import { useCallback, useState, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import { mediaVariant } from '../media-client';
 import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-canvas';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
@@ -12,6 +14,11 @@ import styles from './album-preview.module.css';
 export default function AlbumPhotoViewer({
   album,
   origin = '相册',
+  offset = 0,
+  total = album.photos.length,
+  loading = false,
+  error,
+  onRetry,
   index,
   open,
   onChange,
@@ -21,6 +28,11 @@ export default function AlbumPhotoViewer({
   album: { name: string; photos: PreviewPhoto[] };
   origin?: '相册' | '日常' | '个人主页';
   index: number;
+  offset?: number;
+  total?: number;
+  loading?: boolean;
+  error?: string;
+  onRetry?(): void;
   open: boolean;
   onChange: (index: number) => void;
   onClose: () => void;
@@ -29,7 +41,34 @@ export default function AlbumPhotoViewer({
   const photo = album.photos[index];
   const [failed, setFailed] = useState<string>();
   const [attempt, retry] = useState(0);
-  const last = album.photos.length - 1;
+  const position = offset + index + 1;
+  const blocked = loading || !!error;
+  const hydrated = useHydrated();
+  const panel = useRef<HTMLDivElement>(null);
+  const focus = useRef<string>(undefined);
+  function move(next: number) {
+    if (blocked || index === next || offset + next < 0 || offset + next >= total) return;
+    const button = document.activeElement?.closest('button');
+    if (button?.closest('.album-photo-navigation')) focus.current = next < index ? 'previous' : 'next';
+    else if (button?.closest('.album-photo-filmstrip')) focus.current = 'thumbnail';
+    onChange(next);
+  }
+  useLayoutEffect(() => {
+    if (!open) {
+      focus.current = undefined;
+      return;
+    }
+    if (!focus.current || blocked) return;
+    const target =
+      focus.current === 'thumbnail'
+        ? '.album-photo-filmstrip [aria-current="true"]'
+        : '[data-step="' + focus.current + '"]:enabled';
+    const button =
+      panel.current?.querySelector<HTMLButtonElement>(target) ??
+      panel.current?.querySelector<HTMLButtonElement>('[data-step]:enabled');
+    button?.focus({ preventScroll: true });
+    focus.current = undefined;
+  }, [open, photo?.id, blocked]);
   const revealThumbnail = useCallback((button: HTMLButtonElement | null) => {
     if (!button) return;
     const frame = requestAnimationFrame(() => {
@@ -38,8 +77,8 @@ export default function AlbumPhotoViewer({
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  if (!photo) return null;
-  const originalName = previewPhotoName(photo, index);
+  if (!hydrated || !photo) return null;
+  const originalName = previewPhotoName(photo, position - 1);
   const canvasPhoto = {
     originalName,
     description: '',
@@ -54,7 +93,7 @@ export default function AlbumPhotoViewer({
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     const step = event.key === 'ArrowLeft' ? -1 : 1;
-    onChange(Math.max(0, Math.min(last, index + step)));
+    move(index + step);
   }
 
   return (
@@ -79,6 +118,10 @@ export default function AlbumPhotoViewer({
     >
       <div
         className={`album-photo-viewer ${styles.viewerPanel}`}
+        ref={panel}
+        role="region"
+        aria-label={album.name}
+        aria-roledescription="照片轮播"
         onErrorCapture={({ target }) => {
           if (target instanceof HTMLImageElement && target.closest('.album-photo-canvas'))
             setFailed(photo.id);
@@ -93,19 +136,30 @@ export default function AlbumPhotoViewer({
             返回{origin}
           </Button>
         </div>
-        {failed === photo.id && (
+        {error ? (
           <div className={styles.retryPhoto}>
-            <span role="status">这张照片暂时无法显示</span>
-            <Button
-              shape="round"
-              onClick={() => {
-                setFailed(undefined);
-                retry(attempt + 1);
-              }}
-            >
-              重新加载
-            </Button>
+            <span role="alert">{error}</span>
+            {onRetry && (
+              <Button disabled={loading} shape="round" onClick={onRetry}>
+                重试
+              </Button>
+            )}
           </div>
+        ) : (
+          failed === photo.id && (
+            <div className={styles.retryPhoto}>
+              <span role="status">这张照片暂时无法显示</span>
+              <Button
+                shape="round"
+                onClick={() => {
+                  setFailed(undefined);
+                  retry(attempt + 1);
+                }}
+              >
+                重新加载
+              </Button>
+            </div>
+          )
         )}
         <PhotoCanvas
           key={photo.id + ':' + attempt}
@@ -115,21 +169,23 @@ export default function AlbumPhotoViewer({
               <Button
                 type="text"
                 aria-label="上一张照片"
-                disabled={index === 0}
-                onClick={() => onChange(index - 1)}
+                data-step="previous"
+                disabled={position === 1}
+                aria-disabled={blocked || position === 1}
+                onClick={() => move(index - 1)}
                 icon={<ToolIcon kind="previous" />}
               />
               <Button
                 type="text"
                 aria-label="下一张照片"
-                disabled={index === last}
-                onClick={() => onChange(index + 1)}
+                data-step="next"
+                disabled={position === total}
+                aria-disabled={blocked || position === total}
+                onClick={() => move(index + 1)}
                 icon={<ToolIcon kind="next" />}
               />
               <div className={styles.viewerPosition}>
-                <span role="status">
-                  {index + 1} / {album.photos.length}
-                </span>
+                <span role="status">{loading ? '正在加载…' : position + ' / ' + total}</span>
                 <span className={styles.viewerShortcut}>← → 切换</span>
               </div>
             </div>
@@ -138,7 +194,9 @@ export default function AlbumPhotoViewer({
         <div
           className="album-photo-filmstrip"
           role="group"
-          aria-label={origin === '相册' ? '整个相册的照片' : album.name}
+          aria-label={
+            total > album.photos.length ? '本页照片缩略图' : origin === '相册' ? '整个相册的照片' : album.name
+          }
         >
           {album.photos.map((item, position) => (
             <button
@@ -148,10 +206,11 @@ export default function AlbumPhotoViewer({
               className={styles.viewerThumbnail}
               aria-current={position === index}
               aria-label={`查看 ${previewPhotoName(item, position)}`}
-              onClick={() => onChange(position)}
+              aria-disabled={blocked}
+              onClick={() => move(position)}
             >
               {'url' in item ? (
-                <PreviewImage src={item.url} alt="" fill />
+                <PreviewImage src={item.thumbnail ?? mediaVariant(item.url, 'thumbnail')} alt="" fill />
               ) : (
                 <span className={styles.sampleThumbnail} style={{ backgroundColor: item.color }} />
               )}
