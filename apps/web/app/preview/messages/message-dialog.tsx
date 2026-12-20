@@ -133,8 +133,8 @@ export default function MessageDialog({ notice }: { notice: string }) {
       </PaperModal>
     );
   const source = active.target;
-  if (source === 'contact')
-    return <ContactDetail id={active.subjectId ?? active.id} now={now} close={close} />;
+  if (source === 'contact' && active.subjectId)
+    return <ContactDetail id={active.subjectId} now={now} close={close} />;
   if (source === 'wish' && active.subjectId)
     return (
       <AuthorProfiles key={active.id}>

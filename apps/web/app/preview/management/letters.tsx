@@ -1,4 +1,6 @@
+import { Button } from 'antd';
 import { useState } from 'react';
+import { useOffline } from '../use-offline';
 import ContactDetail from '../contact/contact-detail';
 import { contactTime } from '../contact/preview-contact';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
@@ -8,40 +10,50 @@ import s from './management.module.css';
 
 export default function Letters() {
   const { contacts } = usePreviewAccount();
-  const { data, mark, now } = useInbox();
+  const { mark, now } = useInbox();
+  const offline = useOffline();
   const [selected, open] = useState<string>();
   return (
     <>
-      <Queue items={contacts.entries} kind="留言" done={(item) => !!item.processed}>
-        {(item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={s.row}
-            aria-haspopup="dialog"
-            onClick={() => {
-              const receipt = [...(data?.rows ?? []), ...(data?.bell ?? [])].find(
-                (m) => m.target === 'contact' && m.subjectId === item.id
-              );
-              if ('noticeId' in item && typeof item.noticeId === 'string') void mark(item.noticeId);
-              else if (receipt?.fresh) void mark(receipt.id);
-              open(item.id);
-            }}
-          >
-            <SectionIcon name="mail" />
-            <span className={s.text}>
-              <strong>访客留言</strong>
-              <span className={s.clamp}>{item.message}</span>
-              <small className={s.line}>
-                <MenuIcon name="clock" />
-                {contactTime(item.createdAt, now)}提交
-              </small>
-            </span>
-            <Chevron />
-          </button>
-        )}
-      </Queue>
-      {selected && <ContactDetail id={selected} now={now} close={() => open(undefined)} />}
+      {contacts.data ? (
+        <Queue items={contacts.data} kind="留言" done={(item) => !!item.processed}>
+          {(item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={s.row}
+              aria-haspopup="dialog"
+              onClick={() => {
+                if (item.noticeId) void mark(item.noticeId);
+                open(item.id);
+              }}
+            >
+              <SectionIcon name="mail" />
+              <span className={s.text}>
+                <strong>访客留言</strong>
+                <span className={s.clamp}>{item.message}</span>
+                <small className={s.line}>
+                  <MenuIcon name="clock" />
+                  {contactTime(item.createdAt, now)}提交
+                </small>
+              </span>
+              <Chevron />
+            </button>
+          )}
+        </Queue>
+      ) : contacts.loading ? (
+        <p role="status">正在加载留言…</p>
+      ) : (
+        <p role="alert">
+          {offline ? '网络已断开，请联网后重试。' : (contacts.error ?? '留言暂时无法查看。')}{' '}
+          <Button disabled={offline} onClick={contacts.retry}>
+            {contacts.blocked ? '重新确认' : '重试'}
+          </Button>
+        </p>
+      )}
+      {selected && !contacts.blocked && (
+        <ContactDetail key={selected} id={selected} now={now} close={() => open(undefined)} />
+      )}
     </>
   );
 }

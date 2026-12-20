@@ -1,36 +1,91 @@
 'use client';
 
 import { Button } from 'antd';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
+import { errorDetail } from '../client';
+import { useOffline } from '../use-offline';
+import { createContactProcessor } from './contact-client';
+import { useContactDetail } from './use-preview-contacts';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import MenuIcon from '../profile/menu-icon';
-import { ContactStatus, Icon, usePreviewAccount } from '../profile/preview-account';
+import { ContactStatus, Icon, useInbox, usePreviewAccount } from '../profile/preview-account';
 import ContactModal from './contact-modal';
 import { contactTime } from './preview-contact';
 import s from './contact.module.css';
 
 export default function ContactDetail({ id, now, close }: { id: string; now: number; close(): void }) {
-  const { contacts } = usePreviewAccount();
-  const detail = contacts.detail(id);
+  const { contacts, viewerId, access } = usePreviewAccount();
+  const { refresh: refreshInbox } = useInbox();
+  const detail = useContactDetail(viewerId, access.admin, id);
+  const { data: entry } = detail;
+  const offline = useOffline();
   const input = useRef<HTMLInputElement>(null);
   const { notify, contextHolder } = useFeedbackMessage();
-  if (!detail)
+  const [save] = useState(createContactProcessor);
+  const submitting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState<string>();
+  const [confirmed, confirm] = useState<number>();
+  if (!entry) {
+    const loading = detail.loading;
+    const retry = !!detail.error && detail.code !== 'NOT_FOUND';
     return (
       <ContactModal
         title="访客留言"
         close={close}
-        focusPrimary
+        focusPrimary={!loading}
         actions={
-          <Button type="primary" onClick={close}>
-            关闭
-          </Button>
+          <>
+            <Button disabled={busy} type={retry ? 'default' : 'primary'} onClick={close}>
+              关闭
+            </Button>
+            {retry && (
+              <Button type="primary" disabled={busy || offline || loading} onClick={detail.retry}>
+                {detail.blocked ? '重新确认' : '重试'}
+              </Button>
+            )}
+          </>
         }
+        busy={busy}
       >
-        留言暂时无法查看，请稍后再试。
+        {loading ? (
+          <p role="status">正在加载留言…</p>
+        ) : (
+          <p role="alert">
+            {offline ? '网络已断开，请联网后重试。' : (detail.error ?? '暂时无法查看这条留言。')}
+          </p>
+        )}
       </ContactModal>
     );
-  const { entry, process } = detail;
+  }
   const { processed } = entry;
+  const waiting = !processed && confirmed === entry.version;
+  function refresh() {
+    detail.refresh();
+    contacts.refresh();
+    refreshInbox();
+  }
+  async function process() {
+    if (!entry || processed || waiting || offline || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    fail(undefined);
+    try {
+      await save(entry);
+      confirm(entry.version);
+      refresh();
+    } catch (reason) {
+      const { code, message } = errorDetail(reason);
+      fail(message);
+      if (code === 'CONFLICT' || code === 'NOT_FOUND') {
+        confirm(entry.version);
+        refresh();
+      }
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
   async function copy() {
     const field = input.current;
     if (!field) return;
@@ -53,18 +108,33 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
         </span>
       }
       close={close}
-      focusPrimary={!!processed}
+      busy={busy}
+      focusPrimary={!!processed && !busy}
       actions={
         processed ? (
-          <Button type="primary" onClick={close}>
+          <Button type="primary" disabled={busy} onClick={close}>
             完成
           </Button>
         ) : (
           <>
-            <Button onClick={close}>稍后处理</Button>
-            <Button type="primary" icon={<Icon name="check" />} disabled={!process} onClick={process}>
-              标记为已处理
+            <Button disabled={busy} onClick={close}>
+              稍后处理
             </Button>
+            {waiting ? (
+              <Button type="primary" disabled={offline || detail.loading} onClick={detail.refresh}>
+                {detail.loading ? '正在更新…' : '刷新处理状态'}
+              </Button>
+            ) : (
+              <Button
+                type="primary"
+                icon={<Icon name="check" />}
+                loading={busy}
+                disabled={offline || busy}
+                onClick={process}
+              >
+                标记为已处理
+              </Button>
+            )}
           </>
         )
       }
@@ -93,11 +163,19 @@ export default function ContactDetail({ id, now, close }: { id: string; now: num
         <strong>留言</strong>
         <div className={s.message}>{entry.message}</div>
       </div>
+      {error && (
+        <div role="alert" className={s.error}>
+          {error}
+        </div>
+      )}
+      {offline && <p role="status">网络已断开，请联网后重试。</p>}
       <div className={s.note + ' ' + s.handler} role="status">
         <MenuIcon name="members" />
         {processed
           ? processed.name + '已处理 · ' + contactTime(processed.at, now)
-          : '通过 QQ 联系后，请标记为已处理，避免其他管理员重复联系。'}
+          : waiting
+            ? '正在确认处理结果，请勿重复联系。'
+            : '通过 QQ 联系后，请标记为已处理，避免其他管理员重复联系。'}
       </div>
     </ContactModal>
   );

@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
-import { apiWrite } from '../client';
-import { contactNotice, type Contact, type Draft } from './preview-contact';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { canAdminister, isMemberId } from '@artzoo/domain';
+import { sessionInvalid, useAstra } from '../client';
+import { managementPath } from '../preview-pages';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { readContacts, readContactDetail, submitContact } from './contact-client';
 
 // Keep the day headings and relative times on the same clock, without refreshing other preview pages.
 export function useInboxClock(live: boolean) {
@@ -22,25 +26,53 @@ export function useInboxClock(live: boolean) {
   return now;
 }
 
-async function submit(draft: Draft, requestId: string) {
-  const result = await apiWrite<{ id: string }>('contacts', draft, requestId);
-  if (typeof result?.id !== 'string' || !result.id.trim()) throw new Error('Missing contact receipt');
+function useContactQuery<T>(
+  viewer: string,
+  path: string | null,
+  read: (path: string, signal: AbortSignal) => Promise<T>
+) {
+  const { refresh: verify } = usePreviewIdentity();
+  const [blocked, deny] = useState(false);
+  const query = useAstra(blocked ? null : path, viewer, 30000, read);
+  const { refresh } = query;
+  useEffect(() => {
+    if (!path || blocked) return;
+    function check() {
+      if (!document.hidden) refresh();
+    }
+    const hide = () => deny(true);
+    window.addEventListener(sessionInvalid, hide);
+    window.addEventListener('online', check);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener(sessionInvalid, hide);
+      window.removeEventListener('online', check);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [path, blocked, refresh]);
+  async function retry() {
+    if (blocked) {
+      const user = await verify();
+      if (user?.id !== viewer || !canAdminister(user.role)) return;
+      deny(false);
+    }
+    refresh();
+  }
+  return { ...query, blocked, retry, error: blocked ? '暂时无法确认管理权限，请重新确认。' : query.error };
 }
 
-type ContactDetail = { entry: Contact; process?(): void };
-
 export function usePreviewContacts(viewer: string, admin: boolean) {
-  // Submitted drafts stay out of the inbox until the admin service returns them.
-  const entries: Contact[] = [];
-  return {
-    entries,
-    submit: viewer === 'anonymous' ? submit : undefined,
-    hasNotices: admin && entries.length > 0,
-    notices: (now: number) => (admin ? entries.map((entry) => contactNotice(entry, now)) : []),
-    detail(id: string): ContactDetail | undefined {
-      if (!admin) return;
-      const entry = entries.find((item) => item.id === id);
-      if (entry) return { entry };
-    }
-  };
+  const path = usePathname();
+  const tab = useSearchParams().get('tab');
+  const enabled = admin && path === managementPath && tab === 'letters';
+  const list = useContactQuery(viewer, enabled ? 'management/contacts' : null, readContacts);
+  return { ...list, submit: viewer === 'anonymous' ? submitContact : undefined };
+}
+
+// Mounted by the open detail dialog only, including when launched from a bell on another page.
+export function useContactDetail(viewer: string, admin: boolean, id: string) {
+  const path = admin && isMemberId(id) ? 'management/contacts/detail?id=' + id : null;
+  return useContactQuery(viewer, path, readContactDetail);
 }

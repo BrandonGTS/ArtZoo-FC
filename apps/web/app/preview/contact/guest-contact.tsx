@@ -7,7 +7,7 @@ import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import ContactModal from './contact-modal';
-import { errorDetail } from '../client';
+import { guestErrors } from './contact-client';
 import { validateContact, type ContactErrors, type Draft } from './preview-contact';
 import s from './contact.module.css';
 
@@ -100,10 +100,11 @@ export default function GuestContact() {
           onSubmit={async (event) => {
             event.preventDefault();
             if (offline || busy || sending.current || !submit) return;
+            const form = event.currentTarget;
             const errors = validateContact({ qq, message });
             fail(errors);
             if (errors.qq || errors.message) {
-              event.currentTarget.querySelector<HTMLElement>(errors.qq ? 'input' : 'textarea')?.focus();
+              form.querySelector<HTMLElement>(errors.qq ? 'input' : 'textarea')?.focus();
               return;
             }
             const draft = { qq: qq.trim(), message: message.trim() };
@@ -119,7 +120,10 @@ export default function GuestContact() {
               setMessage('');
               change('sent');
             } catch (reason) {
-              fail({ form: errorDetail(reason).message });
+              const feedback = guestErrors(reason);
+              fail(feedback);
+              if (feedback.qq || feedback.message)
+                form.querySelector<HTMLElement>(feedback.qq ? 'input' : 'textarea')?.focus();
               change('ready');
             } finally {
               sending.current = false;
