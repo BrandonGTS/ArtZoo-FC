@@ -44,7 +44,7 @@ const samples: [name: string, bio: string, jobs: Job[], friend?: boolean][] = [
   ['寒星', '海上见。', ['黑魔法师', '贤者'], true]
 ];
 
-const assets = '/artzoo/preview/members/';
+const assets = new URL('../artzoo/preview/members/', import.meta.url).href;
 export const directorySamples = samples.map(([name, bio, jobs, friend], i) => ({
   id: 'traveler-' + (i + 3),
   name,
@@ -67,7 +67,9 @@ export const dailyWriters: DirectoryMember[] = (
   id: 'writer-' + id,
   name,
   bio,
-  avatar: '/artzoo/preview/profile/' + image + '.webp',
+  avatar: ['sunset', 'pier'].includes(image)
+    ? new URL('../artzoo/preview/profile/' + image + '.webp', import.meta.url).href
+    : '/artzoo/preview/profile/' + image + '.webp',
   cover: assets + 'cover-' + (index + 1) + '.webp',
   location: ['莫古力', '神拳痕'],
   membership: '正式成员',
