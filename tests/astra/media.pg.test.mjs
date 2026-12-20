@@ -99,6 +99,13 @@ async function get(image, user, expected, variant = 'preview') {
 }
 
 test('上传拒绝游客、跨站、伪造格式和超大请求，失败不写磁盘或占用额度', async () => {
+  const changed = await dataOf(
+    await send(other, { query: { kind: 'prize' }, headers: { 'x-astra-viewer': author.account.id } }),
+    409
+  );
+  assert.equal(changed.code, 'SESSION_CHANGED');
+  assert.equal(await db.mediaAsset.count(), 0);
+
   const before = await usage(admin);
   const entries = await readdir(root);
   await dataOf(await request('media/usage'), 401);

@@ -258,6 +258,7 @@ test('batches reject guests, zero, overflow and invalid files before sending, an
   await assert.rejects(batch.run(account), (e) => errorDetail(e).code === 'CONFLICT');
   for (let i = 0; i < 10; i += 2) {
     assert.equal(requests.length, i + 2);
+    assert.ok(requests.every((r) => r.headers.get('X-Astra-Viewer') === account));
     requests[i].succeed();
     requests[i + 1].succeed();
     await tick();

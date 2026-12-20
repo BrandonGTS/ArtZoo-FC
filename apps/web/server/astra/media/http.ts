@@ -85,6 +85,9 @@ export async function upload(request: Request) {
     const ctx = newContext(request);
     await transaction((tx) => readIdentity(tx, ctx));
     const ownerId = signed(ctx).id;
+    const expected = request.headers.get('x-astra-viewer');
+    if (expected !== null && expected !== ownerId)
+      reject('SESSION_CHANGED', '账号已切换，请重新选择图片。', 409);
     await writeLimit(ctx.source, ownerId);
     const data = await withUploadSlot(() => accept(request, ctx, ownerId));
     return Response.json({ ok: true, data }, { headers: ctx.headers });

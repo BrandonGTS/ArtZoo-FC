@@ -36,6 +36,7 @@ export type MediaResult = {
 };
 export type MediaProgress = { loaded: number; total: number; completed: number; count: number };
 type UploadOptions = {
+  expectedViewer?: string;
   requestId?: string;
   crop?: MediaCrop;
   signal?: AbortSignal;
@@ -130,7 +131,7 @@ async function sendImage(
   kind: MediaKind,
   url: string,
   requestId: string,
-  { signal, onProgress }: UploadOptions
+  { signal, onProgress, expectedViewer }: UploadOptions
 ) {
   signal?.throwIfAborted();
   const request = new XMLHttpRequest();
@@ -148,6 +149,7 @@ async function sendImage(
       request.setRequestHeader('Content-Type', 'application/octet-stream');
       request.setRequestHeader('X-ArtZoo-Request', '1');
       request.setRequestHeader('X-Astra-Request-Id', requestId);
+      if (expectedViewer) request.setRequestHeader('X-Astra-Viewer', expectedViewer);
       signal?.addEventListener('abort', cancel, { once: true });
       request.send(file);
     });
@@ -236,6 +238,7 @@ export function createImageBatch(
         try {
           const result = await uploadImage(job.file, kind, {
             requestId: job.requestId,
+            expectedViewer: accountId,
             crop: area,
             signal,
             onProgress(loaded) {
