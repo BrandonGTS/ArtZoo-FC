@@ -36,8 +36,12 @@ export function previewRestriction(
   interruption?: 'expired' | 'disabled'
 ) {
   if (!access.signed && interruption) return interruption;
-  const wishForm = /^\/preview\/wishes\/(new|[^/]+\/(edit|activity))$/.test(path);
-  if (!access.signed && (getStandalonePage(path) || wishForm)) return 'login';
+  path = path.replace(/^\/preview\//, '/');
+  const eventForm = /^\/activities\/(new|[^/]+\/edit)$/.test(path);
+  const drawForm = path === '/lotteries/new';
+  const wishForm = /^\/wishes\/(new|[^/]+\/(edit|activity))$/.test(path);
+  if (!access.signed && (getStandalonePage(path) || wishForm || eventForm || drawForm)) return 'login';
   if (path === managementPath && !access.admin) return 'management';
-  if (wishForm && !access.canPublishWish) return 'wish';
+  if (drawForm && !access.canCreateLottery) return 'lottery';
+  if ((eventForm || wishForm) && !access.canPublishWish) return 'wish';
 }

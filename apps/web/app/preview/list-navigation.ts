@@ -29,3 +29,31 @@ export function closeLayer(layer: Layer, browser: Browser = window) {
   url.searchParams.delete(layer);
   history.replaceState({ astraList: history.state?.astraList }, '', url);
 }
+
+// Next's native history integration keeps the existing list mounted. A fresh
+// document has no in-memory parent, even when history.state survived a reload.
+const layers = new Map<string, Element | null>();
+export function openDetail(path: string, browser: Browser = window) {
+  const url = new URL(path, browser.location.href);
+  if (url.origin !== new URL(browser.location.href).origin) return;
+  const key = crypto.randomUUID();
+  if (layers.size >= 50) layers.delete(layers.keys().next().value!);
+  layers.set(key, typeof document === 'undefined' ? null : document.activeElement);
+  browser.history.pushState({ astraList: browser.history.state?.astraList, astraDetail: key }, '', url);
+}
+export function closeDetail(list: string, browser: Browser = window) {
+  const { history, location } = browser;
+  const key = history.state?.astraDetail;
+  if (key && layers.has(key)) {
+    const trigger = layers.get(key);
+    history.back();
+    if (trigger && trigger instanceof HTMLElement)
+      requestAnimationFrame(() => {
+        if (trigger.isConnected) trigger.focus({ preventScroll: true });
+      });
+    return;
+  }
+  const url = new URL(list, location.href);
+  if (url.origin === new URL(location.href).origin)
+    history.replaceState({ astraList: history.state?.astraList }, '', url);
+}

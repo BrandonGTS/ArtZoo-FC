@@ -2,12 +2,12 @@
 
 import { ConfigProvider } from 'antd';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Component, type ComponentProps, type ReactNode } from 'react';
 import { useHydrated } from '../../components/account/use-hydrated';
-import { artzooTheme } from '../../components/providers';
+import { artzooTheme } from '../../components/astra-theme';
 import { ErrorNotice } from '../../components/account/account-ui';
-import { replaceListParam } from './list-navigation';
+
 import { previewRestriction } from './profile/preview-access';
 import { getPreviewPage, getStandalonePage } from './preview-pages';
 import { usePreviewAccount } from './profile/preview-account';
@@ -58,7 +58,7 @@ function StateCard(props: {
         )}
         <div className={s.actions}>
           {action}
-          <Link href="/preview/home">返回首页</Link>
+          <Link href="/">返回首页</Link>
         </div>
       </section>
     </StateFrame>
@@ -147,7 +147,7 @@ export function MissingState({ target = '页面', back }: { target?: string; bac
 
 export function PreviewPageBody({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const params = useSearchParams();
+
   const { access } = usePreviewAccount();
   const { openLogin, openContact, interruption } = usePreviewIdentity();
   const section = getStandalonePage(path);
@@ -178,15 +178,20 @@ export function PreviewPageBody({ children }: { children: ReactNode }) {
         heading={['Member', 'Access']}
         title="仅正式成员可发布心愿或发起活动"
         message="你仍可以浏览心愿板，参与感兴趣的心愿。"
-        action={<Link href="/preview/wishes">查看心愿板</Link>}
+        action={<Link href="/wishes">查看心愿板</Link>}
       />
     );
   if (gate === 'management')
     return <StateCard heading={['Admin', 'Access']} title="管理中心" message="当前账号没有管理权限。" />;
 
-  // Development preview links exercise the same UI as the route boundaries.
-  const state = params.get('state');
-  if (state === 'loading') return <LoadingState />;
-  if (state === 'error') return <ErrorState reset={() => replaceListParam('state', null)} />;
+  if (gate === 'lottery')
+    return (
+      <StateCard
+        heading={['Member', 'Access']}
+        title="无法发起抽奖"
+        message="仅正式成员或管理员可发起抽奖。"
+        action={<Link href="/lotteries">查看抽奖</Link>}
+      />
+    );
   return children;
 }

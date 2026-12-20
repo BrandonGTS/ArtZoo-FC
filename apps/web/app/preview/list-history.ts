@@ -7,14 +7,15 @@ type Visit = { path: string; account: string; fields: Map<string, unknown> };
 export const ListVisit = createContext<Visit | null>(null);
 
 const lists = new Set([
-  '/preview/daily',
-  '/preview/activities',
-  '/preview/album',
-  '/preview/members',
-  '/preview/lotteries',
-  '/preview/my-activities',
-  '/preview/activity-penalties',
-  '/preview/messages'
+  '/wishes',
+  '/daily',
+  '/activities',
+  '/album',
+  '/members',
+  '/lotteries',
+  '/my-activities',
+  '/activity-penalties',
+  '/messages'
 ]);
 
 export function useListVisit(path: string, account: string, screen: RefObject<HTMLDivElement | null>) {

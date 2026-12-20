@@ -61,7 +61,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
   const { viewer, admin, accountId } = usePreviewAccount().access;
-  const detail = Boolean(standalone) || (isPreviewOtherPage(page) && pathname !== page.href);
+  const detail = Boolean(standalone) || pathname !== page.href;
   const active = standalone?.id ?? page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -320,7 +320,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       onClickCapture={(event) => {
         if (
           event.target instanceof Element &&
-          event.target.closest('a[href^="/preview/"]:not([data-home-card-link])') &&
+          event.target.closest('a[href^="/"]:not([data-home-card-link])') &&
           !canNavigate(notify)
         )
           event.preventDefault();
@@ -366,7 +366,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           </div>
         </div>
         <section
-          key={standalone ? pathname + viewer + admin : pathname}
+          key={standalone ? pathname + viewer + admin : page.id}
           id="astra-content"
           ref={screenRef}
           className={standalone ? scrollableScreenClassName : screenClassName(page)}

@@ -22,7 +22,7 @@ export default function PreviewContent({ empty, incoming }: { empty?: string; in
         </div>
       </PreviewHeader>
 
-      <section className={styles.features} aria-label="公会精选">
+      <section id="featured" className={styles.features} aria-label="公会精选">
         <FeatureBoundary label="精选相册">
           <AlbumPreview empty={empty === '1' || empty === 'album'} />
         </FeatureBoundary>
