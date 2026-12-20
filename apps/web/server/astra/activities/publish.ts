@@ -23,6 +23,7 @@ import { chargeIn } from '../service';
 import { parseDraft, schedule, type Plan } from './draft';
 import { jobMeetsSeat } from '@artzoo/domain';
 import { checkRequester, bookingReceipt, checkEstimate } from './booking';
+import { formSeries, managing, revisePeriod } from './series';
 import { calendar } from './gate';
 
 async function attach(tx: Tx, activity: Activity) {
@@ -65,9 +66,16 @@ function receipt(activity: Activity, ids = [activity.id]) {
   };
 }
 
-export async function insertActivity(tx: Tx, creatorId: string, plan: Plan, startsAt: Date, createdAt: Date) {
+export async function insertActivity(
+  tx: Tx,
+  creatorId: string,
+  plan: Plan,
+  startsAt: Date,
+  createdAt: Date,
+  period?: { seriesId: string; periodNumber: number }
+) {
   const activity = await tx.activity.create({
-    data: { ...plan.data, ...schedule(plan, startsAt), creatorId, createdAt }
+    data: { ...plan.data, ...schedule(plan, startsAt), creatorId, createdAt, ...period }
   });
   await writeSeats(tx, activity.id, plan);
   if (activity.coverUrl) await attach(tx, activity);
@@ -82,14 +90,32 @@ async function create(tx: Tx, ctx: Context) {
   if (startsAt <= now || registrationClosesAt <= now)
     reject('VALIDATION_ERROR', '开始和报名截止时间都应晚于当前时间。', 400, 'startsAt');
   await chargeIn(tx, [{ key: 'activity-create:' + creatorId, limit: 30, seconds: 3600 }]);
-  return receipt(await insertActivity(tx, creatorId, plan, startsAt, now));
+  if (!plan.periods) return receipt(await insertActivity(tx, creatorId, plan, startsAt, now));
+  const series = await tx.activitySeries.create({ data: { total: plan.periods.length, createdAt: now } });
+  const periods: Activity[] = [];
+  for (const start of plan.periods)
+    periods.push(
+      await insertActivity(tx, creatorId, plan, start, now, {
+        seriesId: series.id,
+        periodNumber: periods.length + 1
+      })
+    );
+  const first = periods[0];
+  if (!first) conflict();
+  return {
+    ...receipt(
+      first,
+      periods.map((row) => row.id)
+    ),
+    seriesId: series.id
+  };
 }
 
 export async function hostActivity(tx: Tx, ctx: Context) {
   const key = id(ctx.body.id);
   const now = await calendar(tx, ctx, true);
   const actor = checkRequester(ctx);
-  const previous = await tx.activity.findUnique({ where: { id: key } });
+  const previous = await tx.activity.findUnique({ where: { id: key }, include: { series: true } });
   if (!previous) missing();
   if (previous.creatorId !== actor.id) forbidden();
   assertVersion(ctx.body.scheduleVersion, previous.scheduleVersion);
@@ -99,7 +125,9 @@ export async function hostActivity(tx: Tx, ctx: Context) {
 
 async function edit(tx: Tx, ctx: Context) {
   const previous = await hostActivity(tx, ctx);
+  if (previous.series) return receipt(await revisePeriod(tx, ctx, previous));
   const plan = parseDraft(ctx.body.draft);
+  if (plan.periods) reject('VALIDATION_ERROR', '单次活动不能改为长期活动。');
   if (plan.data.kind !== previous.kind) reject('VALIDATION_ERROR', '发布后不能更换活动类型。', 400, 'kind');
   const timing = schedule(plan);
   const changesStart = timing.startsAt.getTime() !== previous.startsAt.getTime();
@@ -160,6 +188,8 @@ async function edit(tx: Tx, ctx: Context) {
 async function cancel(tx: Tx, ctx: Context) {
   const row = await hostActivity(tx, ctx);
   assertVersion(ctx.body.rosterVersion, row.rosterVersion);
+  managing(row);
+  if (row.series && ctx.body.agreed !== true) reject('VALIDATION_ERROR', '取消本期前须征得全员同意。');
   checkEstimate(ctx, null);
   const pending: Delivery[] = [];
   const saved = await cancelActivity(tx, row, ctx.now, 'HOST', pending, row.creatorId);
@@ -170,6 +200,7 @@ async function continueHosting(tx: Tx, ctx: Context) {
   const row = await hostActivity(tx, ctx);
   assertVersion(ctx.body.rosterVersion, row.rosterVersion);
   if (
+    row.series ||
     row.kind === 'offline' ||
     row.capacity === null ||
     row.continuedAt ||
@@ -183,7 +214,12 @@ async function continueHosting(tx: Tx, ctx: Context) {
   });
   return bookingReceipt(saved);
 }
+async function confirm(tx: Tx, ctx: Context) {
+  const first = await hostActivity(tx, ctx);
+  return bookingReceipt(await formSeries(tx, ctx, first));
+}
 export const activityPublishing: Registry = {
+  'activities/confirm': { access: 'member', write: true, run: confirm },
   'activities/cancel': { access: 'member', write: true, run: cancel },
   'activities/continue': { access: 'member', write: true, run: continueHosting },
   'activities/create': { access: 'member', write: true, run: create },

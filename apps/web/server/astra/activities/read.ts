@@ -18,8 +18,13 @@ async function list(tx: Tx, ctx: Context, upcoming: boolean) {
     const rows = await tx.activity.findMany({
       where: range
         ? { startsAt: { lt: range.end }, endsAt: { gt: range.start } }
-        : { startsAt: { gt: now }, registrationClosesAt: { gt: now }, canceledAt: null },
-      include: activeCount,
+        : {
+            startsAt: { gt: now },
+            registrationClosesAt: { gt: now },
+            canceledAt: null,
+            OR: [{ seriesId: null }, { periodNumber: 1, series: { confirmedAt: null, canceledAt: null } }]
+          },
+      include: { ...activeCount, series: true },
       orderBy: order,
       ...(after ? { cursor: { id: after }, skip: 1 } : {}),
       take: 64
@@ -39,7 +44,7 @@ async function detail(tx: Tx, ctx: Context) {
   await calendar(tx, ctx);
   const row = await tx.activity.findUnique({
     where: { id: key },
-    include: { ...activeCount, seats: { where: { active: true }, orderBy: { number: 'asc' } } }
+    include: { ...activeCount, series: true, seats: { where: { active: true }, orderBy: { number: 'asc' } } }
   });
   if (!row) missing();
   const personal = ctx.actor

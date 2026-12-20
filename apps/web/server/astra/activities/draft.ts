@@ -5,6 +5,7 @@ import {
   DUTY_TYPES,
   fromBeijingPicker,
   toBeijingPicker,
+  toBeijingParts,
   type DutyGroupKey,
   type PartyComposition,
   type SeatRequirement
@@ -22,7 +23,7 @@ type Kind = 'duty' | 'social' | 'offline';
 function invalid(field: string, message: string): never {
   return reject('VALIDATION_ERROR', message, 400, field);
 }
-function object(input: unknown, field: string): Input {
+export function object(input: unknown, field: string): Input {
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid(field, '请检查活动信息。');
   return input as Input;
 }
@@ -138,7 +139,7 @@ function arrange(kind: Kind, input: Input) {
     seats
   };
 }
-function explanation(input: Input, duration: number) {
+export function explanation(input: Input, duration: number) {
   const requirements = text(input.requirements, 'requirements', 2000);
   const items = input.agenda;
   if (!Array.isArray(items) || !items.length) invalid('agenda', '请至少填写一项活动安排。');
@@ -156,13 +157,48 @@ function explanation(input: Input, duration: number) {
   return { requirements, agenda };
 }
 
+function repetition(raw: Input, start: Date | null, duration: number) {
+  if (!start) invalid('startsAt', '长期活动需要选择首期日期和时间。');
+  if (!Array.isArray(raw.weekdays) || raw.weekdays.length < 1 || raw.weekdays.length > 7)
+    invalid('weekdays', '请选择每周重复的日期。');
+  const weekdays = raw.weekdays.map((n) => integer(n, 'weekdays', 1, 7)).sort((a, b) => a - b);
+  if (new Set(weekdays).size !== weekdays.length || !weekdays.includes(toBeijingParts(start).weekday || 7))
+    invalid('weekdays', '重复日期必须包含首期当天，同一周几不能重复。');
+  const seriesEnd = choice(raw.seriesEnd, ['COUNT', 'DATE'] as const, 'seriesEnd');
+  const periodCount = seriesEnd === 'COUNT' ? integer(raw.periodCount, 'periodCount', 2, 10) : null;
+  const seriesEndOffset =
+    seriesEnd === 'DATE'
+      ? (civil(text(raw.seriesEndDate, 'seriesEndDate', 10) + 'T00:00', 'seriesEndDate').getTime() -
+          civil(toBeijingPicker(start).slice(0, 10) + 'T00:00').getTime()) /
+        hourDay
+      : null;
+  // Every selected week includes the first weekday. Even one day a week
+  // reaches an eleventh period at +70 days, bounding untrusted date ranges.
+  if (seriesEndOffset !== null && (seriesEndOffset < 1 || seriesEndOffset >= 70))
+    invalid('seriesEndDate', '结束日期必须能排出 2 至 10 期。');
+  const starts: Date[] = [];
+  for (let day = 0; day <= (seriesEndOffset ?? 69); day++) {
+    const date = new Date(start.getTime() + day * hourDay);
+    if (!weekdays.includes(toBeijingParts(date).weekday || 7)) continue;
+    const prior = starts.at(-1);
+    if (prior && prior.getTime() + duration * minute > date.getTime())
+      invalid('duration', '两期的时间不能重叠。');
+    starts.push(date);
+    if (periodCount !== null && starts.length === periodCount) break;
+    if (starts.length > 10) invalid('seriesEndDate', '结束日期生成的活动超过 10 期。');
+  }
+  if (starts.length < 2) invalid('seriesEndDate', '长期活动至少需要两期。');
+  return { starts, fields: { weekdays, seriesEnd, periodCount, seriesEndOffset } };
+}
 export function parseDraft(input: unknown, template = false) {
   const raw = object(input, 'draft');
   const kind = choice(raw.kind, ['duty', 'social', 'offline'] as const, 'kind');
-  const mode = choice(raw.mode, ['SINGLE'] as const, 'mode');
+  const mode = choice(raw.mode, ['SINGLE', 'SERIES'] as const, 'mode');
   const title = text(raw.title, 'title', 100);
   const start = template && raw.startsAt == null ? null : civil(raw.startsAt);
   const duration = integer(raw.duration, 'duration', 1, 2147483647);
+  if (mode === 'SERIES' && kind === 'offline') invalid('mode', '线下活动仅支持单次。');
+  const repeat = mode === 'SERIES' ? repetition(raw, start, duration) : null;
   const { fields, seats } = arrange(kind, raw);
   const { agenda, requirements } = explanation(raw, duration);
   const address = kind === 'offline' ? text(raw.location, 'location', 500) : null;
@@ -194,11 +230,14 @@ export function parseDraft(input: unknown, template = false) {
     seriesEnd: 'COUNT',
     periodCount: 4,
     seriesEndOffset: null,
+    ...repeat?.fields,
     agenda: agenda.map((entry, index) => ({ ...entry, id: 'plan-' + index })),
     requirements,
     ...(coverUrl && { artwork: coverUrl })
   };
-  return { data, start, duration, lead, seats, saved };
+  const plan = { data, start, duration, lead, seats, saved, periods: repeat?.starts };
+  for (const date of plan.periods ?? []) schedule(plan, date);
+  return plan;
 }
 export type Plan = ReturnType<typeof parseDraft>;
 export function schedule(plan: Plan, startsAt = plan.start) {

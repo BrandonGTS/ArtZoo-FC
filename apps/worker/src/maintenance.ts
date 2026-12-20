@@ -54,9 +54,9 @@ const beforeRetention = (now: Date) => ({ lt: new Date(now.getTime() - 7 * day) 
 export const maintenance: Tasks = {
   ...requestCleanup,
   async activity({ db, each, now }) {
-    const { checkStart } = await import('@artzoo/db/astra');
+    const { checkStart, dueActivities } = await import('@artzoo/db/astra');
     const rows = await db.activity.findMany({
-      where: { checkedAt: null, canceledAt: null, startsAt: { lte: now } },
+      where: dueActivities(now),
       select: { id: true },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       take: batchSize

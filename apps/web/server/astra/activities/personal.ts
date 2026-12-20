@@ -65,7 +65,7 @@ async function mine(tx: Tx, ctx: Context) {
     where,
     ...range,
     orderBy: [{ startsAt: direction }, { id: direction }],
-    include: { ...activeCount, registrations: latest(actor.id) }
+    include: { ...activeCount, series: true, registrations: latest(actor.id) }
   });
   return {
     ...info,

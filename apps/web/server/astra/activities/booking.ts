@@ -23,6 +23,7 @@ import {
 } from '../contract';
 import { chargeIn } from '../service';
 import { calendar } from './gate';
+import { recruiting, managing } from './series';
 import { selection } from './personal';
 
 export function checkRequester(ctx: Context) {
@@ -42,7 +43,7 @@ export async function lockedActivity(tx: Tx, ctx: Context, write = true) {
   const key = id(write ? ctx.body.id : ctx.query.get('id'));
   await calendar(tx, ctx, write);
   checkRequester(ctx);
-  const row = await tx.activity.findUnique({ where: { id: key }, include: activeCount });
+  const row = await tx.activity.findUnique({ where: { id: key }, include: { ...activeCount, series: true } });
   if (!row) missing();
   if (write) assertVersion(ctx.body.scheduleVersion, row.scheduleVersion);
   if (row.canceledAt) conflict('活动已取消。');
@@ -87,6 +88,7 @@ export function checkRecord(ctx: Context, record: Registration | null, write = t
 
 async function book(tx: Tx, ctx: Context, moving: boolean) {
   const row = await lockedActivity(tx, ctx);
+  recruiting(row);
   const accountId = signed(ctx).id;
   if (row.registrationClosesAt <= ctx.now) conflict('报名已截止。');
   if (moving && row.kind === 'offline') conflict('线下活动不需要换位。');
@@ -120,14 +122,21 @@ async function book(tx: Tx, ctx: Context, moving: boolean) {
   });
   if (!moving) {
     const notices = [activityNotice(saved, 'activity-joined', row.creatorId, ctx.now, accountId)];
-    if (row.kind === 'offline' && accountId !== row.creatorId)
+    if ((row.kind === 'offline' || row.series) && accountId !== row.creatorId)
       notices.push(activityNotice(saved, 'activity-enrolled', accountId, ctx.now));
     await deliverNotices(tx, notices);
   }
   return bookingReceipt(saved, record);
 }
 
-export async function eligibleWithdrawal(tx: Tx, ctx: Context, row: Activity, write: boolean) {
+export async function eligibleWithdrawal(
+  tx: Tx,
+  ctx: Context,
+  row: Awaited<ReturnType<typeof lockedActivity>>,
+  write: boolean
+) {
+  recruiting(row);
+  if (row.series && row.registrationClosesAt <= ctx.now) conflict('首期报名已截止。');
   if (row.startsAt <= ctx.now) conflict('活动已经开始。');
   if (row.kind === 'offline' && row.registrationClosesAt <= ctx.now) conflict('线下活动报名已截止。');
   const record = await tx.registration.findFirst({
@@ -149,6 +158,7 @@ export async function effect(tx: Tx, ctx: Context) {
   const actor = signed(ctx);
   if (action === 'cancel' && (actor.id !== row.creatorId || actor.membership !== 'MEMBER')) forbidden();
   if (row.startsAt <= ctx.now) conflict('活动已开始。');
+  if (action === 'cancel') managing(row);
   const record = action === 'withdraw' ? await eligibleWithdrawal(tx, ctx, row, false) : null;
   return {
     ...bookingReceipt(row),

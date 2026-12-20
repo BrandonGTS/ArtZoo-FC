@@ -1,4 +1,4 @@
-import { lock, type Activity, type Tx } from './astra-client.js';
+import { lock, type Activity, type Prisma, type Tx } from './astra-client.js';
 import { deliverNotices, type Delivery } from './astra-notices.js';
 
 export const calendarKey = 'activity-calendar';
@@ -60,10 +60,57 @@ export async function cancelActivity(
   return updated;
 }
 
+export function dueActivities(now: Date): Prisma.ActivityWhereInput {
+  // The first period owns recruitment for the entire series. After formation
+  // the periods stand alone. No later period may cancel a full series.
+  return {
+    checkedAt: null,
+    canceledAt: null,
+    OR: [
+      { startsAt: { lte: now }, OR: [{ seriesId: null }, { series: { confirmedAt: { not: null } } }] },
+      {
+        periodNumber: 1,
+        series: { confirmedAt: null, canceledAt: null },
+        OR: [{ startsAt: { lte: now } }, { registrationClosesAt: { lte: now }, series: { remindedAt: null } }]
+      }
+    ]
+  };
+}
+
 export async function checkStart(tx: Tx, id: string, now: Date) {
   await lock(tx, calendarKey);
-  const row = await tx.activity.findUnique({ where: { id }, include: activeCount });
-  if (!row || row.startsAt > now || row.checkedAt || row.canceledAt) return;
+  const row = await tx.activity.findUnique({ where: { id }, include: { ...activeCount, series: true } });
+  if (!row || row.checkedAt || row.canceledAt) return;
+  if (row.series) {
+    if (row.series.confirmedAt) {
+      if (row.startsAt <= now) await tx.activity.update({ where: { id }, data: { checkedAt: now } });
+      return;
+    }
+    if (row.periodNumber !== 1 || row.registrationClosesAt > now || row.series.canceledAt) return;
+    if (row._count.registrations === row.capacity && now < row.startsAt) {
+      if (!row.series.remindedAt) {
+        await tx.activitySeries.update({ where: { id: row.series.id }, data: { remindedAt: now } });
+        await deliverNotices(tx, [activityNotice(row, 'activity-remind', row.creatorId, now)]);
+      }
+      return;
+    }
+    const pending: Delivery[] = [];
+    await tx.activitySeries.update({ where: { id: row.series.id }, data: { canceledAt: now } });
+    await cancelActivity(tx, row, now, 'AUTOMATIC', pending);
+    // The other periods have no registrations until the series is confirmed.
+    await tx.activity.updateMany({
+      where: { seriesId: row.series.id, canceledAt: null },
+      data: {
+        canceledAt: now,
+        cancelCause: 'SERIES',
+        checkedAt: now,
+        scheduleVersion: { increment: 1 }
+      }
+    });
+    await deliverNotices(tx, pending);
+    return;
+  }
+  if (row.startsAt > now) return;
   if (
     row.kind !== 'offline' &&
     !row.continuedAt &&
