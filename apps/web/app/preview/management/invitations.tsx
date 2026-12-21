@@ -2,7 +2,9 @@ import { toBeijingParts, toBeijingPicker } from '@artzoo/domain';
 import { useInvitations } from './use-management';
 import { errorDetail } from '../client';
 import { Button } from 'antd';
-import { useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { useLeavingPanel, usePanelReady } from './tab-panels';
+import { useRef, useState } from 'react';
 import { useInboxClock } from '../contact/use-preview-contacts';
 import { formatPreviewDateTime } from '../preview-format';
 import MenuIcon from '../profile/menu-icon';
@@ -256,9 +258,11 @@ function Revoke({
 
 const link = (item: Invitation, now: number) => invitationUrl(item, window.location.origin, now);
 
-export default function Invitations({ tabs }: { tabs: ReactNode }) {
+export default function Invitations({ actions }: { actions: HTMLDivElement | null }) {
   const { access } = usePreviewAccount();
-  const desk = useInvitations(access);
+  const leaving = useLeavingPanel();
+  const desk = useInvitations(access, leaving);
+  usePanelReady(desk.loading && !desk.error);
   const { invites } = desk;
   const { selected, open, success, failure, contextHolder } = usePanel<Selection>();
   const now = useInboxClock(true);
@@ -283,17 +287,17 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
     try {
       // A link can be consumed or revoked in another tab while this list is open.
       const rows = await desk.refresh();
-      if (!trigger.isConnected) return;
+      if (!trigger.isConnected || trigger.closest('[inert]')) return;
       const current = rows?.find((row) => row.id === item.id);
       const url = current && invitationUrl(current, window.location.origin);
       if (!url) return failure(rows ? '链接已失效，无法复制。' : '暂时无法确认链接状态，请重试。');
       try {
         await navigator.clipboard.writeText(url);
-        if (!trigger.isConnected) return;
+        if (!trigger.isConnected || trigger.closest('[inert]')) return;
         if (selected && selected !== 'create') open({ ...selected, manual: false, copied: true });
         else success('邀请链接已复制');
       } catch {
-        if (!trigger.isConnected) return;
+        if (!trigger.isConnected || trigger.closest('[inert]')) return;
         open({ id: item.id, created: selected && selected !== 'create' && selected.created, manual: true });
         requestAnimationFrame(() => {
           if (field.current?.value !== url) return;
@@ -330,10 +334,11 @@ export default function Invitations({ tabs }: { tabs: ReactNode }) {
   return (
     <>
       {contextHolder}
-      <div className={s.tools}>
-        {tabs}
-        {!desk.loading && !desk.error && <NewButton onClick={() => open('create')}>创建链接</NewButton>}
-      </div>
+      {actions &&
+        !leaving &&
+        !desk.loading &&
+        !desk.error &&
+        createPortal(<NewButton onClick={() => open('create')}>创建链接</NewButton>, actions)}
       {retry}
       <Records
         items={invites}

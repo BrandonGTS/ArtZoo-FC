@@ -7,6 +7,7 @@ import { usePreviewIdentity } from '../profile/preview-identity';
 import { CursorPagination } from '../../../components/collection-controls';
 import { mountPapers, type PaperViewState } from './wish-papers-view';
 import WishNotice from './wish-notice';
+import { useRefreshFrame } from '../use-list-transition';
 import { usePreviewAccount } from '../profile/preview-account';
 import { AuthorProfiles } from '../members/author-avatar';
 import { ConfigProvider } from 'antd';
@@ -80,6 +81,10 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
     deepLink && !action && deepLink !== 'new' && deepLink !== active?.id ? deepLink : undefined;
   if (active?.closing && deepLink !== active.id) select(undefined);
   const [view, setView] = useState<PaperViewState>({ loading: true, page: 1, count: 0, more: false });
+  const { holding: refreshingEmpty } = useRefreshFrame(
+    memberId && !view.loading && !view.error && !view.count ? true : undefined,
+    !!memberId && view.loading && !view.count
+  );
   const editorId = useId();
   const updateCard = useCallback(
     (next: Wish | null) => {
@@ -187,7 +192,8 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
               : undefined
           }
         >
-          {view.error || (view.loading ? '正在读取心愿…' : page ? '还没有人贴上心愿。' : '暂无心愿')}
+          {view.error ||
+            (view.loading && !refreshingEmpty ? '正在读取心愿…' : page ? '还没有人贴上心愿。' : '暂无心愿')}
           {view.error && (
             <button type="button" onClick={() => controller.current?.retry()}>
               重试

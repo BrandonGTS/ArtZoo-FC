@@ -9,6 +9,7 @@ import PaperModal from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { profileDialog } from '../profile/profile-dialog';
 import { usePreviewAccount } from '../profile/preview-account';
+import { useListTransition, useTabWait } from '../use-list-transition';
 import { useAstra } from '../client';
 import MenuIcon from '../profile/menu-icon';
 import { usePreviewAlbums } from './preview-albums';
@@ -45,11 +46,13 @@ function Retry({ error, retry }: { error: string; retry(): void }) {
 }
 
 function Picker({
+  wait,
   selection,
   choose,
   apply,
   broken
 }: {
+  wait(value: boolean): void;
   selection: Selection;
   choose(next: Selection): void;
   apply(ref: PhotoRef, action: FeatureAction): void;
@@ -61,7 +64,14 @@ function Picker({
   const options = selectableAlbums(albums.data?.items ?? []);
   const album = options.find((item) => item.id === id) ?? options[0];
   const photos = useAstra<PhotoPage>(album ? publicPhotosPath(album.id, photoPage) : null, scope, 30000);
-  const items = album ? selectablePhotos(photos.data?.items ?? [], album.id) : [];
+  const reading = !photos.data && photos.loading && !photos.error;
+  const pending = (!albums.data && albums.loading && !albums.error) || reading;
+  useLayoutEffect(() => {
+    if (!pending) wait(false);
+  }, [pending, wait]);
+  const pageData = { data: photos.data, album };
+  const { display, beforeSwitch, holding } = useListTransition(pageData, !!photos.data, reading, scope);
+  const items = display.album ? selectablePhotos(display.data?.items ?? [], display.album.id) : [];
   const waiting = loading || !feature || albums.loading || photos.loading;
   return (
     <>
@@ -89,7 +99,10 @@ function Picker({
           <Select
             aria-label="公开相册"
             value={album.id}
-            onChange={(value) => choose({ ...selection, id: value, photoPage: 1 })}
+            onChange={(value) => {
+              beforeSwitch();
+              choose({ ...selection, id: value, photoPage: 1 });
+            }}
             options={options.map((a) => ({ value: a.id, label: a.name }))}
           />
           <ListPagination
@@ -102,15 +115,15 @@ function Picker({
           <p>只展示公开相册中的照片，点选后立即更新首页。</p>
           {photos.error ? (
             <Retry error={photos.error} retry={refresh} />
-          ) : !photos.data ? (
+          ) : !display.data ? (
             <p role="status">正在读取照片…</p>
           ) : !items.length ? (
             <Retry error="这本相册已没有可选的公开照片。" retry={refresh} />
           ) : (
             <>
-              <ul aria-label="选择首页精选" className={s.photos} aria-busy={waiting}>
+              <ul aria-label="选择首页精选" className={s.photos} inert={holding} aria-busy={waiting}>
                 {items.map((photo) => {
-                  const ref = { albumId: album.id, photoId: photo.id };
+                  const ref = { albumId: photo.albumId, photoId: photo.id };
                   const index = slides.findIndex((item) => samePhoto(ref, item));
                   return (
                     <li key={photo.id}>
@@ -132,8 +145,8 @@ function Picker({
                 })}
               </ul>
               <ListPagination
-                page={photos.data.page}
-                totalPages={photos.data.totalPages}
+                page={display.data.page}
+                totalPages={display.data.totalPages}
                 label="相册照片分页"
                 loading={photos.loading}
                 onPageChange={(next) => choose({ ...selection, id: album.id, photoPage: next })}
@@ -151,7 +164,13 @@ export default function FeaturedManager({ close }: { close(): void }) {
   const { access } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
   const [open, setOpen] = useState(true);
-  const [tab, select] = useState('order');
+  const [tab, setTab] = useState('order');
+  // Picking waits for the album list followed by its photos.
+  const [waiting, wait] = useTabWait(340);
+  function select(next: string) {
+    wait(next === 'pick');
+    setTab(next);
+  }
   const [selection, choose] = useState(initial);
   const [failed, fail] = useState(false);
   const order = useRef<HTMLOListElement>(null);
@@ -209,9 +228,9 @@ export default function FeaturedManager({ close }: { close(): void }) {
             <Retry error={error} retry={refresh} />
           ) : !feature && loading ? (
             <p role="status">正在读取精选照片…</p>
-          ) : tab === 'order' ? (
+          ) : tab === 'order' || waiting ? (
             slides.length ? (
-              <ol aria-label="首页展示顺序" ref={order} aria-busy={loading}>
+              <ol aria-label="首页展示顺序" ref={order} inert={waiting} aria-busy={waiting || loading}>
                 {slides.map((item, i) => (
                   <li key={item.key} data-photo={item.photoId}>
                     <span>{i + 1}</span>
@@ -253,15 +272,18 @@ export default function FeaturedManager({ close }: { close(): void }) {
                 ))}
               </ol>
             ) : (
-              <div className={s.empty}>
+              <div className={s.empty} inert={waiting} aria-busy={waiting}>
                 暂无精选照片{' '}
                 <Button type="link" onClick={() => select('pick')}>
                   去选择
                 </Button>
               </div>
             )
-          ) : (
-            <Picker selection={selection} choose={choose} apply={apply} broken={broken} />
+          ) : null}
+          {tab === 'pick' && !error && (feature || !loading) && (
+            <div hidden={waiting}>
+              <Picker wait={wait} selection={selection} choose={choose} apply={apply} broken={broken} />
+            </div>
           )}
         </div>
       </PaperModal>

@@ -1,8 +1,9 @@
 import { Button } from 'antd';
 import PreviewImage from '../preview-image';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiWrite, errorDetail, sessionInvalid } from '../client';
 import { usePreviewIdentity } from '../profile/preview-identity';
+import TabPanels, { usePanelReady } from './tab-panels';
 import { useManagedMembers } from './use-management';
 import MemberHistory, { Changes } from './member-history';
 import MemberStatus from './member-status';
@@ -262,6 +263,7 @@ export default function Members() {
   const { access } = usePreviewAccount();
   const { refresh } = usePreviewIdentity();
   const [blocked, deny] = useState(false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const [view, choose] = useState('成员身份');
   const [query, search] = useState('');
   useEffect(() => {
@@ -285,23 +287,37 @@ export default function Members() {
         </Button>
       </p>
     );
-  const tabs = <Choices label="成员与邀请" options={['邀请链接', '成员身份']} value={view} choose={choose} />;
-  if (view === '邀请链接') return <Invitations tabs={tabs} />;
-  return <MemberList key={access.accountId} tabs={tabs} query={query} search={search} />;
+  const inviting = view === '邀请链接';
+  return (
+    <>
+      <div className={[s.tools, directory.filters, daily.searchField].join(' ')}>
+        <Choices label="成员与邀请" options={['邀请链接', '成员身份']} value={view} choose={choose} />
+        {inviting ? (
+          <div ref={setActions} />
+        ) : (
+          <CollectionSearch
+            query={query}
+            searchLabel="搜索昵称、服务器或职责"
+            placeholder="昵称、服务器或职责"
+            maxLength={80}
+            onQueryChange={search}
+            onSearch={search}
+            onClear={() => search('')}
+          />
+        )}
+      </div>
+      <TabPanels activeKey={view}>
+        {inviting ? <Invitations actions={actions} /> : <MemberList query={query} search={search} />}
+      </TabPanels>
+    </>
+  );
 }
 
-function MemberList({
-  tabs,
-  query,
-  search
-}: {
-  tabs: ReactNode;
-  query: string;
-  search(value: string): void;
-}) {
+function MemberList({ query, search }: { query: string; search(value: string): void }) {
   const { access, viewerId } = usePreviewAccount();
   const { items, error, loading, refresh } = useManagedMembers(access);
   const { selected, open, success, contextHolder } = usePanel<string>();
+  usePanelReady(loading && !error);
   const members = searchMembers(items, query);
   const current = items.find((row) => row.id === selected);
   const close = () => open(undefined);
@@ -315,18 +331,6 @@ function MemberList({
   return (
     <>
       {contextHolder}
-      <div className={[s.tools, directory.filters, daily.searchField].join(' ')}>
-        {tabs}
-        <CollectionSearch
-          query={query}
-          searchLabel="搜索昵称、服务器或职责"
-          placeholder="昵称、服务器或职责"
-          maxLength={80}
-          onQueryChange={search}
-          onSearch={search}
-          onClear={() => search('')}
-        />
-      </div>
       <Records
         label="成员列表"
         items={members}

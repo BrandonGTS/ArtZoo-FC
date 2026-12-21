@@ -1,5 +1,6 @@
 'use client';
 
+import TabPanels from './tab-panels';
 import { useEffect } from 'react';
 import { ConfigProvider } from 'antd';
 import { useSearchParams } from 'next/navigation';
@@ -48,7 +49,7 @@ export default function ManagementPage() {
 
 function Desk({ superAdmin }: { superAdmin: boolean }) {
   const section = useSearchParams().get('tab');
-  const { management } = usePreviewAccount();
+  const { management, contacts } = usePreviewAccount();
   const { tasks } = management;
   function choose(tab: string) {
     replaceListParam('tab', tab);
@@ -106,7 +107,6 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
         </div>
       </div>
       <div
-        key={key}
         role="region"
         aria-label={label}
         data-management-list
@@ -131,7 +131,9 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
             部分管理数据暂不可用。<button onClick={management.retry}>重试</button>
           </p>
         )}
-        <View />
+        <TabPanels activeKey={key}>
+          <View contacts={contacts} management={management} />
+        </TabPanels>
       </div>
     </>
   );

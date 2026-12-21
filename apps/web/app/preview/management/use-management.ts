@@ -100,10 +100,14 @@ type InviteList = { scope: string; items: Invitation[]; error?: string };
 type Revocation = Pick<Invitation, 'id' | 'version'> & { revokedAt: number };
 
 // Do not load invitation tokens for other admin sections or retain them after leaving the tab.
-export function useInvitations(access: PreviewAccess) {
-  const owner = usePathname() === managementPath && access.superAdmin;
+export function useInvitations(access: PreviewAccess, leaving = false) {
+  const owner = usePathname() === managementPath && access.superAdmin && !leaving;
   const scope = access.accountId;
   const [list, setList] = useState<InviteList>();
+  // Discard tokens even during the short, inert transition. A quick return
+  // must issue a fresh read before exposing any invitation actions.
+  if (leaving && list?.items.some((row) => row.token))
+    setList({ ...list, items: list.items.map((row) => ({ ...row, token: '' })) });
   const current = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
     if (!owner) return;
@@ -137,7 +141,7 @@ export function useInvitations(access: PreviewAccess) {
     };
   }, [refresh]);
 
-  const snapshot = owner && list?.scope === scope ? list : undefined;
+  const snapshot = (owner || leaving) && list?.scope === scope ? list : undefined;
   return {
     invites: snapshot?.items ?? [],
     error: snapshot?.error,

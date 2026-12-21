@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { useTabWait } from '../use-list-transition';
 import Link from 'next/link';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
@@ -23,6 +24,7 @@ export default function ProfileContent({
   embedded: boolean;
 }) {
   const content = useRef<HTMLElement>(null);
+  const [waiting, wait] = useTabWait();
   const [tab, select] = useState(() => {
     if (embedded) return '心愿';
     // A return from My Activities applies only to the signed-in member's own page.
@@ -43,13 +45,20 @@ export default function ProfileContent({
           className={album.categories + ' ' + s.tabs}
           tabs={tabs}
           activeKey={tab}
-          onTabChange={select}
+          onTabChange={(next) => {
+            wait(next === '活动');
+            select(next);
+          }}
         />
       )}
-      <div hidden={tab !== '心愿'}>
+      <div hidden={tab !== '心愿' && !waiting} inert={waiting} aria-busy={waiting}>
         <WishPapers memberId={memberId} cardTemplate={<WishCard />} />
       </div>
-      {!visitor && tab === '活动' && <Activities container={content} embedded={embedded} />}
+      {!visitor && tab === '活动' && (
+        <div hidden={waiting}>
+          <Activities container={content} embedded={embedded} wait={wait} />
+        </div>
+      )}
     </section>
   );
 }
@@ -86,9 +95,11 @@ function WishCard() {
 }
 
 function Activities({
+  wait,
   container,
   embedded
 }: {
+  wait(value: boolean): void;
   container: RefObject<HTMLElement | null>;
   embedded: boolean;
 }) {
@@ -98,6 +109,9 @@ function Activities({
   );
   const more = useRef<HTMLAnchorElement>(null);
   const ready = !!list || !!error;
+  useLayoutEffect(() => {
+    if (ready || !loading) wait(false);
+  }, [ready, loading, wait]);
   useLayoutEffect(() => {
     if (embedded || !ready) return;
     const top = window.history.state?.astraProfileScroll;

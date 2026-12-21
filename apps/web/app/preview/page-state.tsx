@@ -88,9 +88,10 @@ export class FeatureBoundary extends Component<{ label: string; children: ReactN
   }
 }
 
-export function EmptyList({ children, clear }: { children: ReactNode; clear?: () => void }) {
+type EmptyProps = { children: ReactNode; clear?: () => void; inert?: boolean };
+export function EmptyList({ children, clear, inert }: EmptyProps) {
   return (
-    <div className={s.loading}>
+    <div className={s.loading} inert={inert} aria-busy={inert}>
       <div className={s.mark} aria-hidden="true" />
       <span role="status">{children}</span>
       {clear && (

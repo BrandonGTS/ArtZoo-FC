@@ -1,7 +1,8 @@
 import { Button } from 'antd';
 import { useRef, useState } from 'react';
 import { formatPreviewDateTime } from '../preview-format';
-import { usePreviewAccount } from '../profile/preview-account';
+import { usePanelReady } from './tab-panels';
+import type { usePreviewAccount } from '../profile/preview-account';
 import AnnouncementDialog from './announcement-dialog';
 import { Chevron, Dialog, Explanation, NewButton, Records, SectionIcon, Tag, usePanel } from './controls';
 import { announcementError, type Announcement } from './desk';
@@ -9,9 +10,10 @@ import s from './management.module.css';
 
 type Selection = 'create' | { item: Announcement; confirm?: boolean };
 
-export default function Announcements() {
-  const { management } = usePreviewAccount();
-  const { current, announcements } = management;
+type Props = Pick<ReturnType<typeof usePreviewAccount>, 'management'>;
+export default function Announcements({ management }: Props) {
+  const { current, announcements, announcementLoading, announcementVersion } = management;
+  usePanelReady(announcementLoading && announcementVersion === undefined && !management.announcementError);
   const { selected, open, success, failure, contextHolder } = usePanel<Selection>();
   const [text, change] = useState('');
   const error = announcementError(text);

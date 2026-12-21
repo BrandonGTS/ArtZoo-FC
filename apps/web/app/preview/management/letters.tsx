@@ -3,21 +3,21 @@ import { useState } from 'react';
 import { useOffline } from '../use-offline';
 import ContactDetail from '../contact/contact-detail';
 import { contactTime } from '../contact/preview-contact';
-import { useInbox, usePreviewAccount } from '../profile/preview-account';
+import { useInbox, type usePreviewAccount } from '../profile/preview-account';
 import MenuIcon from '../profile/menu-icon';
-import { Chevron, Queue, SectionIcon } from './controls';
+import { Chevron, Queue, SectionIcon, useQueueTransition } from './controls';
 import s from './management.module.css';
 
-export default function Letters() {
-  const { contacts } = usePreviewAccount();
+export default function Letters({ contacts }: Pick<ReturnType<typeof usePreviewAccount>, 'contacts'>) {
+  const { data, frame } = useQueueTransition(contacts, contacts.position);
   const { mark, now } = useInbox();
   const offline = useOffline();
   const [selected, open] = useState<string>();
   if (selected && contacts.blocked) open(undefined);
   return (
     <>
-      {contacts.data ? (
-        <Queue data={contacts.data} kind="留言" position={contacts.position}>
+      {data ? (
+        <Queue data={data} frame={frame} kind="留言" position={contacts.position}>
           {(item) => (
             <button
               key={item.id}
