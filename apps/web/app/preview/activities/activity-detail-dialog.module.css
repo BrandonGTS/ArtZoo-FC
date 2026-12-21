@@ -42,6 +42,19 @@
   container-type: inline-size;
 }
 
+.hintLayer {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+
 .scrollPane {
   position: relative;
   max-block-size: var(--preview-scroll-height);

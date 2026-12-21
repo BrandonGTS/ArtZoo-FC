@@ -2,7 +2,7 @@
 
 import { ACTIVITY_JOBS, jobMeetsSeat } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ActivityConfirmation } from './activity-confirmation';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -45,10 +45,24 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   const { now, scoresUnavailable } = usePreviewActivityPlanning();
   const confirmationId = useId();
   const feedback = useRef<HTMLParagraphElement>(null);
-  // Native modal dialogs paint above all body portals.
-  const { hintLogin, contextHolder } = useLoginHint(
-    () => feedback.current?.closest('dialog') ?? document.body
-  );
+  // Keep messages in the dialog's accessible subtree, but place them above
+  // its clipping boundary at the same viewport offset as the other hints.
+  const hintLayer = useRef<HTMLDivElement>(null);
+  const { hintLogin, contextHolder } = useLoginHint(() => {
+    const layer = hintLayer.current;
+    return layer && typeof layer.showPopover === 'function'
+      ? layer
+      : (feedback.current?.closest('dialog') ?? document.body);
+  });
+  useEffect(() => {
+    const layer = hintLayer.current;
+    if (!layer || typeof layer.showPopover !== 'function') return;
+    // AntD removes the portal children after the last message finishes exiting.
+    const sync = () => layer.togglePopover(layer.childElementCount > 0);
+    const observer = new MutationObserver(sync);
+    observer.observe(layer, { childList: true });
+    return () => observer.disconnect();
+  }, [logged]);
   const signIn = () => hintLogin('报名');
   const [pending, setPending] = useState<PendingAction | null>(null);
   const { registration, registeredCount, withdrawn, blocked } = usePreviewActivityRegistration(activity);
@@ -146,6 +160,15 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   return (
     <section className={styles.participation}>
       {contextHolder}
+      {!logged && (
+        <div
+          ref={hintLayer}
+          popover="manual"
+          role="region"
+          aria-label="操作提示"
+          className={styles.hintLayer}
+        />
+      )}
       <h3>活动参与</h3>
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>

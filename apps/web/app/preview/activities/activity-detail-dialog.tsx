@@ -33,6 +33,8 @@ const activityMenuItems = [
 
 function isBackdropPointer({ currentTarget, target, clientX, clientY }: PointerEvent<HTMLDialogElement>) {
   if (!(target instanceof Element) || target.closest('dialog') !== currentTarget) return false;
+  // A message can be above the dialog and still belong to it.
+  if (target.closest('[popover]')) return false;
   const { top, right, bottom, left } = currentTarget.getBoundingClientRect();
   return clientX < left || clientX >= right || clientY < top || clientY >= bottom;
 }
