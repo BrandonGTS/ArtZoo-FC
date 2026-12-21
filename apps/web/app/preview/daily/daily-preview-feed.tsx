@@ -169,7 +169,7 @@ function LikeButton({
   label?: string;
   onLike(): Promise<void>;
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const countId = useId();
   const [busy, setBusy] = useState(false);
 
@@ -183,7 +183,7 @@ function LikeButton({
       aria-busy={busy}
       aria-disabled={busy}
       onClick={async () => {
-        if (!logged) return loginFor('这条日常');
+        if (!logged) return hintLogin('点赞');
         if (busy) return;
         setBusy(true);
         try {
@@ -243,7 +243,7 @@ function ReplyItem({
   onRequestDelete(reason?: string): void;
   menuDisabled: boolean;
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const [editor, setEditor] = useState<'open' | 'collapsed' | null>(null);
   const editorId = useId();
@@ -290,9 +290,7 @@ function ReplyItem({
             aria-label={'回复 ' + author + '，' + replyCount + ' 条回复'}
             aria-expanded={open}
             aria-controls={editorId}
-            onClick={() =>
-              logged ? setEditor(open ? 'collapsed' : 'open') : loginFor('这条日常', () => setEditor('open'))
-            }
+            onClick={() => (logged ? setEditor(open ? 'collapsed' : 'open') : hintLogin('回复日常'))}
           >
             <DailyActionIcon kind="reply" active={open} />
             {replyCount}

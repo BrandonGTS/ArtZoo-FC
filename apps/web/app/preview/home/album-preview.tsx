@@ -29,7 +29,7 @@ function revealChoice(button: HTMLButtonElement | null) {
   if (button && strip) strip.scrollLeft = button.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2;
 }
 
-export default function AlbumPreview({ empty }: { empty?: boolean }) {
+export default function AlbumPreview({ empty, covered }: { empty?: boolean; covered?: boolean }) {
   const { slides: featured, loading, error, refresh, revalidate } = usePreviewAlbums();
   const slides = useMemo(() => (empty ? [] : featured), [empty, featured]);
   const { access } = usePreviewAccount();
@@ -60,6 +60,7 @@ export default function AlbumPreview({ empty }: { empty?: boolean }) {
     () => true
   );
   const canRotate =
+    !covered &&
     !missing &&
     !managing &&
     slides.length > 1 &&

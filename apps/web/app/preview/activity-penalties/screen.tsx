@@ -1,5 +1,6 @@
 'use client';
 
+import { useListTransition } from '../use-list-transition';
 import { useListScroll, useListState } from '../list-history';
 import { toBeijingParts } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
@@ -152,18 +153,28 @@ function RecordRow({ item, onView }: { item: RecordItem | Review; onView(): void
 function PenaltyList() {
   const { reviews } = usePreviewAccount();
   const { contextHolder, notify } = useFeedbackMessage();
-  const [category, select] = useListState('category', '全部');
+  const [category, change] = useListState('category', '全部');
   const [selected, view] = useState<RecordItem | Review | 'rules'>();
   const receipts = category === '已申诉';
   const records = useScoreData(!receipts ? 'scores/records' : null, readRecords);
   const mine = useScoreData(receipts ? 'scores/reviews?scope=mine' : null, readReviews);
   const request = receipts ? mine : records;
-  const rows = receipts ? (mine.data ?? []) : filterRecords(records.data ?? [], category);
+  const { display, holding, beforeSwitch } = useListTransition(
+    { category, rows: receipts ? (mine.data ?? []) : filterRecords(records.data ?? [], category) },
+    !!request.data,
+    !request.data && request.loading && !request.error && !request.blocked
+  );
+  const { rows } = display;
+  const ready = !!request.data || holding;
+  function select(next: string) {
+    beforeSwitch();
+    change(next);
+  }
   const [pages, turn] = useListState<Record<string, number>>('penalty-pages', {});
   const totalPages = Math.ceil(rows.length / 10);
-  const page = Math.max(1, Math.min(totalPages, pages[category] ?? 1));
+  const page = Math.max(1, Math.min(totalPages, pages[display.category] ?? 1));
   const scroll = useRef<HTMLDivElement>(null);
-  useListScroll(scroll, request.data ? category : 'loading');
+  useListScroll(scroll, ready ? display.category : 'loading');
   if (request.blocked)
     return (
       <div>
@@ -190,7 +201,7 @@ function PenaltyList() {
           <div className={members.heading}>
             <h1>处罚与申诉</h1>
             <span role="status" className={s.count}>
-              {request.data && <>共 {rows.length} 条</>}
+              {ready && <>共 {rows.length} 条</>}
             </span>
           </div>
           <CollectionTabs
@@ -211,6 +222,8 @@ function PenaltyList() {
         ref={scroll}
         role="region"
         aria-label="我的处罚记录"
+        inert={holding}
+        aria-busy={holding}
         tabIndex={-1}
       >
         <div className={[profile.content, messages.sheet, shared.sheet, s.sheet].join(' ')}>
@@ -226,7 +239,7 @@ function PenaltyList() {
           ) : (
             <p role="status">正在读取点数…</p>
           )}
-          {!request.data ? (
+          {!ready ? (
             <div
               className={[members.empty, shared.empty].join(' ')}
               role={request.error ? 'alert' : 'status'}
@@ -252,10 +265,16 @@ function PenaltyList() {
           ) : (
             <div className={[members.empty, shared.empty].join(' ')} role="status">
               <MenuIcon name="resolved" />
-              <p>{receipts ? '暂无申诉记录' : category === '可申诉' ? '暂无可申诉的记录' : '暂无处罚记录'}</p>
-              {category !== '全部' && (
+              <p>
+                {display.category === '已申诉'
+                  ? '暂无申诉记录'
+                  : display.category === '可申诉'
+                    ? '暂无可申诉的记录'
+                    : '暂无处罚记录'}
+              </p>
+              {display.category !== '全部' && (
                 <button type="button" onClick={() => select(category === '可申诉' ? '已申诉' : '全部')}>
-                  {category === '可申诉' ? '查看已申诉' : '查看全部记录'}
+                  {display.category === '可申诉' ? '查看已申诉' : '查看全部记录'}
                 </button>
               )}
             </div>

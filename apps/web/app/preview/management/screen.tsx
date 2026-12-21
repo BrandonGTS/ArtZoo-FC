@@ -58,14 +58,25 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
   useEffect(() => {
     if (section !== null && section !== key) replaceListParam('tab', key);
   }, [section, key]);
-  const counts = tasks.data;
-  const entries: [string, string, number][] = counts
-    ? [
-        ['appeals', '申诉', counts.appeals],
-        ['letters', '留言', counts.letters]
-      ]
-    : [];
-  if (superAdmin && counts?.qq !== undefined) entries.push(['robot', 'QQ 投递', counts.qq]);
+  const counts: Record<string, number | undefined> = {
+    appeals: tasks.data?.appeals,
+    letters: tasks.data?.letters,
+    robot: superAdmin ? tasks.data?.qq : undefined
+  };
+  function tabLabel(id: string, title: string) {
+    const count = counts[id];
+    return (
+      <span className={s.tabLabel}>
+        {title}
+        {!!count && (
+          <span className={s.badge}>
+            <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+            <span className={home.visuallyHidden}>，待办 {count} 项</span>
+          </span>
+        )}
+      </span>
+    );
+  }
   return (
     <>
       <div className={members.page}>
@@ -76,17 +87,18 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
           </div>
           <CollectionTabs
             className={album.categories + ' ' + s.tabs}
-            tabs={visible}
+            tabs={visible.map((item) => ({ key: item.key, label: tabLabel(item.key, item.label) }))}
             activeKey={key}
             onTabChange={choose}
           />
           <label className={s.select}>
-            {label}
+            {tabLabel(key, label)}
             <MenuIcon name="down" />
             <select aria-label="管理栏目" value={key} onChange={(event) => choose(event.target.value)}>
               {visible.map((item) => (
                 <option key={item.key} value={item.key}>
                   {item.label}
+                  {counts[item.key] ? '（' + counts[item.key] + '）' : ''}
                 </option>
               ))}
             </select>
@@ -100,33 +112,20 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
         data-management-list
         className={[shared.list, home.previewScrollbar, s.list].join(' ')}
       >
-        <div className={s.taskbar} role="group" aria-label="我可处理的待办">
-          {counts ? (
-            <>
-              <strong>我的待办</strong>
-              {entries.map(([tab, title, count]) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => choose(tab)}
-                  aria-label={title + '待办 ' + count + ' 项'}
-                  aria-current={tab === key ? 'page' : undefined}
-                >
-                  {title} <b>{count}</b>
-                </button>
-              ))}
-            </>
-          ) : tasks.error ? (
-            <span role="alert">
-              待办暂时无法加载。
-              <button type="button" onClick={tasks.refresh}>
-                重试
-              </button>
+        {tasks.error ? (
+          <p role="alert">
+            待办暂时无法加载。
+            <button type="button" onClick={tasks.refresh}>
+              重试
+            </button>
+          </p>
+        ) : (
+          !tasks.data && (
+            <span role="status" className={home.visuallyHidden}>
+              正在核对待办…
             </span>
-          ) : (
-            <span role="status">正在核对待办…</span>
-          )}
-        </div>
+          )
+        )}
         {management.errors.length > 0 && (
           <p role="alert">
             部分管理数据暂不可用。<button onClick={management.retry}>重试</button>

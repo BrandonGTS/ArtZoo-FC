@@ -324,7 +324,7 @@ function MessageList({
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
   const checkin = useCheckin();
   const { logged, logout, viewer: person, settings, access } = usePreviewAccount();
-  const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
+  const { home: myProfile, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
   const router = useRouter(),
@@ -391,11 +391,11 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               tabIndex={-1}
               onClick={() => {
                 close();
-                navigate(visiting ? '/profile' : myProfile);
+                navigate(myProfile);
               }}
             >
               <MenuIcon name="profile" />
-              {visiting ? '切回本人视角' : '个人主页'}
+              个人主页
             </button>
             <button
               type="button"

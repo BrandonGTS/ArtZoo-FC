@@ -610,3 +610,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+:global(html:not([data-astra-keyboard])) .dialog .scrollPane:focus-visible {
+  outline-width: 0;
+}

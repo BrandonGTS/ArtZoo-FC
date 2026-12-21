@@ -258,3 +258,7 @@
     width: 3.5rem;
   }
 }
+
+:global(html:not([data-astra-keyboard])) .dialog button:global(.ant-modal-close):focus-visible {
+  outline-width: 0;
+}

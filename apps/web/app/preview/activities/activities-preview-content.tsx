@@ -38,7 +38,7 @@ function ReadingActivity({ close }: { close(): void }) {
   );
 }
 
-function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
+export function ActivityRoute({ path, form }: { path: string; form?: CalendarForm }) {
   const { now } = usePreviewActivityPlanning();
   const { access } = usePreviewAccount();
   const request = activityReadPath(path, access.canHost);
@@ -54,7 +54,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
     ['FORBIDDEN', 'ACCOUNT_DISABLED', 'UNAUTHENTICATED', 'SESSION_CHANGED', 'NOT_FOUND'].includes(code);
   const editing =
     target.kind === 'edit' ? (initial ?? target.activity) : error && !denied ? initial : undefined;
-  if (access.canHost && (target.kind === 'new' || editing)) {
+  if (form && access.canHost && (target.kind === 'new' || editing)) {
     return (
       <CreateActivityDialog
         open

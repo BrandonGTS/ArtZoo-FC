@@ -1709,3 +1709,7 @@
 .profileOverlay:has([data-detail-layer][hidden]) {
   display: none;
 }
+
+:global(html:not([data-astra-keyboard])) .root :global(.wb-back):focus-visible {
+  outline-width: 0;
+}

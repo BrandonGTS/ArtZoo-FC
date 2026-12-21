@@ -100,7 +100,7 @@ export function TicketFace({
 
 export default function Ticket(props: Props) {
   const { row, busy, join, open, revealed, reveal, focus, compact } = props;
-  const { loginFor } = usePreviewIdentity();
+  const { hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const checkin = useCheckin();
   const { mine, state, minDays } = row;
@@ -238,10 +238,7 @@ export default function Ticket(props: Props) {
               ) : limited ? (
                 <strong>仅正式成员</strong>
               ) : visitor ? (
-                <button
-                  className={styles.tear}
-                  onClick={() => loginFor('「' + row.title + '」', () => open('detail'))}
-                >
+                <button className={styles.tear} onClick={() => hintLogin(minDays ? '签到' : '参加抽奖')}>
                   {minDays ? '登录后签到' : '登录后参加'}
                 </button>
               ) : joined ? (

@@ -93,7 +93,7 @@ export default function WishDetail(props: DetailProps) {
 
 function Sheet(props: DetailProps) {
   const { id, replyId, backLabel, onClose, ready = true } = props;
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const path = usePathname();
   const fromMessage = !!useSearchParams().get('notice');
@@ -219,7 +219,7 @@ function Sheet(props: DetailProps) {
               type="button"
               disabled={wish.mine || busy}
               aria-pressed={wish.interested}
-              onClick={() => (logged ? void detail.interest() : loginFor('这张心愿单'))}
+              onClick={() => (logged ? void detail.interest() : hintLogin('参与心愿'))}
             >
               {!logged ? '登录后参与' : wish.mine ? '我的心愿' : wish.interested ? '取消兴趣' : '感兴趣'}
             </button>

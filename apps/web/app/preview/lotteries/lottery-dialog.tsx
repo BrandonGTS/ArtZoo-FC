@@ -168,7 +168,7 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
   const { mine, minDays } = row;
   const checkin = useCheckin();
   const { access } = usePreviewAccount();
-  const { loginFor } = usePreviewIdentity();
+  const { hintLogin } = usePreviewIdentity();
   const existing = access.signed && mine.state === 'ACTIVE' && row.mode === 'MANUAL';
   if (!access.canEnterLottery(row.audience) && !existing) {
     const limited = row.audience === 'MEMBER';
@@ -176,8 +176,8 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
       <>
         {limited && <p className={activity.registrationStatus}>仅正式成员可参加</p>}
         {!access.signed && (
-          <button className={activity.register} onClick={() => loginFor('「' + row.title + '」')}>
-            {limited ? '登录' : minDays ? '登录后签到' : '登录后参加'}
+          <button className={activity.register} onClick={() => hintLogin(minDays ? '签到' : '参加抽奖')}>
+            {minDays && !limited ? '登录后签到' : '登录后参加'}
           </button>
         )}
       </>

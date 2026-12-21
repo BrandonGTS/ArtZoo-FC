@@ -20,22 +20,7 @@ import AlbumPhotoViewer from './album-photo-viewer';
 import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
 import styles from './album-preview.module.css';
 
-export default function AlbumPhotos({
-  album,
-  returnTo,
-  page,
-  totalPages,
-  missing,
-  loading = false,
-  error,
-  onRetry,
-  onPageChange,
-  grid,
-  selection,
-  onUpload,
-  onSetCover,
-  onRemovePhoto
-}: {
+type ViewerProps = {
   album: PreviewAlbum;
   returnTo: '相册' | '首页' | '活动';
   page: number;
@@ -45,12 +30,20 @@ export default function AlbumPhotos({
   error?: string;
   onRetry?(): void;
   onPageChange(page: number): void;
-  grid: RefObject<HTMLUListElement | null>;
-  selection?: { ids: ReadonlySet<string>; onToggle: (id: string) => void };
-  onUpload: () => void;
-  onSetCover: (id: string) => void;
-  onRemovePhoto: (id: string, moderate: boolean) => void;
-}) {
+  grid?: RefObject<HTMLUListElement | null>;
+};
+export function usePhotoViewer({
+  album,
+  returnTo,
+  page,
+  totalPages,
+  missing,
+  loading = false,
+  error,
+  onRetry,
+  onPageChange,
+  grid
+}: ViewerProps) {
   const hydrated = useHydrated();
   const photoId = useSearchParams().get('photoId')?.toLowerCase();
   const albumPath = '/album/' + encodeURIComponent(album.id);
@@ -101,6 +94,71 @@ export default function AlbumPhotos({
   useLayoutEffect(() => {
     if (destination && destination.id !== photoId) replacePhoto(destination.id);
   }, [destination, photoId]);
+  const viewer = (
+    <>
+      {hydrated && (photoId !== undefined || turn) && selectedIndex < 0 && (
+        <PaperModal
+          open
+          title={loading || error ? '查看照片' : '照片暂时无法查看'}
+          footer={null}
+          onCancel={close}
+        >
+          {loading ? (
+            <p role="status">正在加载照片…</p>
+          ) : error ? (
+            <p role="alert">
+              {error} {onRetry && <Button onClick={onRetry}>重试</Button>}
+            </p>
+          ) : (
+            <p role="status">{missing ? '照片可能已移除，或当前账号没有查看权限。' : '照片暂时无法查看。'}</p>
+          )}
+        </PaperModal>
+      )}
+      <AlbumPhotoViewer
+        origin={returnTo}
+        album={album}
+        index={index}
+        open={selectedIndex >= 0}
+        onChange={changePhoto}
+        onClose={close}
+        offset={(page - 1) * 24}
+        total={album.count}
+        loading={loading || (!!turn && !error)}
+        error={error}
+        onRetry={onRetry}
+        afterClose={() =>
+          grid?.current?.children[index + 1]?.querySelector('button')?.focus({ preventScroll: true })
+        }
+      />
+    </>
+  );
+  return { viewer, albumPath, photoId, turn };
+}
+
+export default function AlbumPhotos(
+  props: ViewerProps & {
+    grid: RefObject<HTMLUListElement | null>;
+    selection?: { ids: ReadonlySet<string>; onToggle: (id: string) => void };
+    onUpload: () => void;
+    onSetCover: (id: string) => void;
+    onRemovePhoto: (id: string, moderate: boolean) => void;
+  }
+) {
+  const {
+    album,
+    page,
+    totalPages,
+    loading = false,
+    error,
+    onRetry,
+    onPageChange,
+    grid,
+    selection,
+    onUpload,
+    onSetCover,
+    onRemovePhoto
+  } = props;
+  const { viewer, albumPath, photoId, turn } = usePhotoViewer(props);
   const { feature, slides, error: featureError, loading: featureLoading, revalidate } = usePreviewAlbums();
   const restoreMenu = useRef(false);
   useLayoutEffect(() => {
@@ -244,40 +302,7 @@ export default function AlbumPhotos({
         onPageChange={onPageChange}
         getScrollContainer={(node) => node.closest<HTMLElement>('[data-preview-page]')}
       />
-      {hydrated && (photoId !== undefined || turn) && selectedIndex < 0 && (
-        <PaperModal
-          open
-          title={loading || error ? '查看照片' : '照片暂时无法查看'}
-          footer={null}
-          onCancel={close}
-        >
-          {loading ? (
-            <p role="status">正在加载照片…</p>
-          ) : error ? (
-            <p role="alert">
-              {error} {onRetry && <Button onClick={onRetry}>重试</Button>}
-            </p>
-          ) : (
-            <p role="status">{missing ? '照片可能已移除，或当前账号没有查看权限。' : '照片暂时无法查看。'}</p>
-          )}
-        </PaperModal>
-      )}
-      <AlbumPhotoViewer
-        origin={returnTo}
-        album={album}
-        index={index}
-        open={selectedIndex >= 0}
-        onChange={changePhoto}
-        onClose={close}
-        offset={(page - 1) * 24}
-        total={album.count}
-        loading={loading || (!!turn && !error)}
-        error={error}
-        onRetry={onRetry}
-        afterClose={() =>
-          grid.current?.children[index + 1]?.querySelector('button')?.focus({ preventScroll: true })
-        }
-      />
+      {viewer}
     </>
   );
 }

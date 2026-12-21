@@ -6,13 +6,19 @@ import { Button, message, theme } from 'antd';
 export const FEEDBACK_DURATION_SECONDS = 5;
 
 // Figma 421:3443 uses AntD Message with the site's existing colors and typography.
-export function useFeedbackMessage() {
+export function useFeedbackMessage({
+  getContainer,
+  infoColor,
+  compact = false
+}: { getContainer?: () => HTMLElement; infoColor?: string; compact?: boolean } = {}) {
   const { token } = theme.useToken();
   const [messageApi, contextHolder] = message.useMessage({
+    getContainer,
+    maxCount: compact ? 1 : undefined,
     top: 24,
     duration: FEEDBACK_DURATION_SECONDS,
     pauseOnHover: false,
-    styles: { list: { position: 'fixed' } }
+    styles: { list: { position: getContainer ? 'absolute' : 'fixed' } }
   });
   const instanceId = useId();
   const sequence = useRef(0);
@@ -27,7 +33,7 @@ export function useFeedbackMessage() {
         success: token.colorSuccess,
         error: token.colorError,
         warning: token.colorWarning,
-        info: token.colorInfo
+        info: infoColor ?? token.colorInfo
       }[type];
       void messageApi.open({
         type,
@@ -72,10 +78,11 @@ export function useFeedbackMessage() {
         styles: {
           root: {
             width: 280,
-            maxWidth: 'calc(100vw - 32px)',
+            // Reserve both edges for the dialog's close and return buttons.
+            maxWidth: compact ? 'calc(100vw - 8rem)' : 'calc(100vw - 32px)',
             minHeight: 48,
             boxSizing: 'border-box',
-            padding: '10px 16px',
+            padding: compact ? '10px min(2.5vw, 16px)' : '10px 16px',
             border: `1px solid ${color}`,
             borderRadius: token.borderRadius,
             background: { success: '#E5EEDB', error: '#F7E4DC', warning: '#F8EDCE', info: '#E4EEEC' }[type],
@@ -99,7 +106,7 @@ export function useFeedbackMessage() {
       });
       return () => messageApi.destroy(key);
     },
-    [instanceId, messageApi, token]
+    [compact, infoColor, instanceId, messageApi, token]
   );
   return { notify, contextHolder };
 }

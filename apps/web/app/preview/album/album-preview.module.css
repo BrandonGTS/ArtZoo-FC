@@ -649,3 +649,7 @@ ul.photos {
     padding-inline: 0.7rem;
   }
 }
+
+:global(html:not([data-astra-keyboard])) .viewer :global(.album-photo-topbar) button:focus-visible {
+  outline-width: 0;
+}

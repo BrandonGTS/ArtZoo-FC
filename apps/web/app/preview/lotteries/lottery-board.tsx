@@ -45,7 +45,7 @@ function Catalog({ announcement }: { announcement: string }) {
   const id = creating ? undefined : segment;
   const completed = params.get('category') === 'completed';
   const hydrated = useHydrated();
-  const [pending, setPending] = useListState('pending', false);
+  const [pending, setPending] = useListState('pending', params.get('category') === 'pending');
   const scratching = access.signed && pending && !completed;
   const category = completed ? 'completed' : scratching ? 'pending' : 'ongoing';
   const ongoing = category === 'ongoing';
@@ -107,7 +107,6 @@ function Catalog({ announcement }: { announcement: string }) {
         </div>
       </PreviewHeader>
       {contextHolder}
-      {selected.contextHolder}
       <div className={styles.tools + ' ' + styles.palette}>
         <div className={home.subtitle + ' ' + styles.categories}>
           <CollectionTabs
@@ -238,7 +237,49 @@ function Catalog({ announcement }: { announcement: string }) {
           <CreateLotteryDialog close={close} />
         </div>
       )}
-      {id && !detail && hydrated && (
+      {id && (
+        <TicketRoute
+          selected={selected}
+          close={close}
+          view={view?.id === id ? view.mode : 'detail'}
+          scratch={() => (scratching ? close() : goScratch(id))}
+        />
+      )}
+    </>
+  );
+}
+
+export function HomeTicket({ id }: { id: string }) {
+  const selected = usePreviewTickets({ id });
+  return (
+    <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+      <TicketRoute
+        selected={selected}
+        view="detail"
+        close={() => closeDetail('/')}
+        scratch={() => history.replaceState({}, '', '/lotteries?category=pending')}
+      />
+    </ConfigProvider>
+  );
+}
+
+function TicketRoute({
+  selected,
+  view,
+  scratch,
+  close
+}: {
+  selected: ReturnType<typeof usePreviewTickets>;
+  view: TicketView;
+  scratch(): void;
+  close(): void;
+}) {
+  const hydrated = useHydrated();
+  const detail = selected.rows[0];
+  return (
+    <>
+      {selected.contextHolder}
+      {!detail && hydrated && (
         <PaperModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
           {selected.error ? (
             <p role="alert">
@@ -257,13 +298,13 @@ function Catalog({ announcement }: { announcement: string }) {
           <LotteryDialog
             key={detail.id}
             row={detail}
-            view={view?.id === detail.id ? view.mode : 'detail'}
+            view={view}
             busy={selected.busy}
             draft={selected.draft}
             refreshing={selected.loading}
             moderate={(reason) => selected.change(detail.id, 'moderate', reason)}
             change={(action) => selected.change(detail.id, action)}
-            scratch={() => (scratching ? close() : goScratch(detail.id))}
+            scratch={scratch}
             close={close}
           />
         </div>

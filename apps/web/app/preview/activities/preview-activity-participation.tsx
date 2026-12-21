@@ -6,7 +6,7 @@ import { useId, useRef, useState } from 'react';
 import { ActivityConfirmation } from './activity-confirmation';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { usePreviewAccount } from '../profile/preview-account';
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { useLoginHint } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
 import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivity, PreviewRegistration } from './activities-preview-data';
@@ -38,15 +38,18 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
 }
 
 function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
-  const { loginFor } = usePreviewIdentity();
   const {
     access: { signed: logged },
     reviews
   } = usePreviewAccount();
   const { now, scoresUnavailable } = usePreviewActivityPlanning();
-  const signIn = () => loginFor('「' + activity.title + '」');
   const confirmationId = useId();
   const feedback = useRef<HTMLParagraphElement>(null);
+  // Native modal dialogs paint above all body portals.
+  const { hintLogin, contextHolder } = useLoginHint(
+    () => feedback.current?.closest('dialog') ?? document.body
+  );
+  const signIn = () => hintLogin('报名');
   const [pending, setPending] = useState<PendingAction | null>(null);
   const { registration, registeredCount, withdrawn, blocked } = usePreviewActivityRegistration(activity);
   const canceled = isCanceledActivity(activity);
@@ -142,6 +145,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
 
   return (
     <section className={styles.participation}>
+      {contextHolder}
       <h3>活动参与</h3>
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>
@@ -244,7 +248,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
         )
       )}
       {!logged && status === 'open' && (
-        <button className={styles.register} type="button" aria-haspopup="dialog" onClick={signIn}>
+        <button className={styles.register} type="button" onClick={signIn}>
           登录后报名
         </button>
       )}

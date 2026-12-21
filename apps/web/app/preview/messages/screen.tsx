@@ -1,5 +1,6 @@
 'use client';
 
+import { useListTransition } from '../use-list-transition';
 import { ConfigProvider, Switch } from 'antd';
 import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -40,13 +41,14 @@ export default function MessagesPage() {
 function Inbox() {
   const {
     now,
-    rows,
-    data,
+    rows: currentRows,
+    data: currentData,
+    error,
     open,
     mark,
     readAll,
     view,
-    select,
+    select: change,
     greeting,
     pick,
     busy,
@@ -58,6 +60,24 @@ function Inbox() {
   const { category, type, only } = view,
     sub = types[category],
     all = category === '全部';
+  const emptyScope = '暂无' + (all ? '' : type || category) + '消息';
+  const {
+    display: { rows, data, empty },
+    holding,
+    beforeSwitch
+  } = useListTransition(
+    {
+      rows: currentRows,
+      data: currentData,
+      empty: only ? (all ? '没有未读消息' : '这类消息都已读完') : emptyScope
+    },
+    !!currentData,
+    !currentData && loading && !offline && !error
+  );
+  function select(next: typeof view) {
+    beforeSwitch();
+    change(next);
+  }
   const [deleting, remove] = useState<Notice>();
   const { page = 1, totalPages = 0, scopeUnread = 0, unread = 0 } = data ?? {};
   const count = data
@@ -135,8 +155,6 @@ function Inbox() {
       </article>
     );
   }
-  const emptyScope = '暂无' + (all ? '' : type || category) + '消息';
-  const empty = only ? (all ? '没有未读消息' : '这类消息都已读完') : emptyScope;
   return (
     <>
       <div className={members.toolbar + ' ' + s.bar}>
@@ -173,7 +191,7 @@ function Inbox() {
           </label>
           <button
             className={s.read}
-            disabled={!scopeUnread || busy || offline}
+            disabled={holding || !scopeUnread || busy || offline}
             onClick={() => readAll()}
             type="button"
           >
@@ -197,38 +215,40 @@ function Inbox() {
         )}
       </div>
       {!deleting && <InboxProblem />}
-      {['今天', '昨天', '更早'].map((title, i) => {
-        const items = rows.filter((m) => m.day === i);
-        if (!items.length) return null;
-        return (
-          <section key={title} className={s.group}>
-            <h2>
-              {title}
-              {i < 2 && <small>{formatPreviewDateTime(now - i * 86400000).date}</small>}
-            </h2>
-            <div className={s.sheet}>{items.map(row)}</div>
-          </section>
-        );
-      })}
-      {data && !rows.length && !loading && (
-        <div className={members.empty} role="status">
-          <Image unoptimized src="/artzoo/preview/profile/album.webp" width={88} height={88} alt="" />
-          <h2>{empty}</h2>
-          {(only || !all) && (
-            <button onClick={() => select(only ? { ...view, only: false, page: 1 } : initialView)}>
-              查看{only && !all ? '本类' : '全部'}消息
-            </button>
-          )}
-        </div>
-      )}
-      <ListPagination
-        numbered
-        getScrollContainer={(el) => el.closest<HTMLElement>('[data-preview-page]')}
-        label="消息分页"
-        page={page}
-        totalPages={totalPages}
-        onPageChange={(page) => select({ ...view, page })}
-      />
+      <div className={members.page} inert={holding} aria-busy={holding}>
+        {['今天', '昨天', '更早'].map((title, i) => {
+          const items = rows.filter((m) => m.day === i);
+          if (!items.length) return null;
+          return (
+            <section key={title} className={s.group}>
+              <h2>
+                {title}
+                {i < 2 && <small>{formatPreviewDateTime(now - i * 86400000).date}</small>}
+              </h2>
+              <div className={s.sheet}>{items.map(row)}</div>
+            </section>
+          );
+        })}
+        {data && !rows.length && (
+          <div className={members.empty} role="status">
+            <Image unoptimized src="/artzoo/preview/profile/album.webp" width={88} height={88} alt="" />
+            <h2>{empty}</h2>
+            {(only || !all) && (
+              <button onClick={() => select(only ? { ...view, only: false, page: 1 } : initialView)}>
+                查看{only && !all ? '本类' : '全部'}消息
+              </button>
+            )}
+          </div>
+        )}
+        <ListPagination
+          numbered
+          getScrollContainer={(el) => el.closest<HTMLElement>('[data-preview-page]')}
+          label="消息分页"
+          page={page}
+          totalPages={totalPages}
+          onPageChange={(page) => select({ ...view, page })}
+        />
+      </div>
       {greeting && <GreetingResponse notice={greeting} close={() => pick(undefined)} />}
       {deleting && (
         <PaperModal

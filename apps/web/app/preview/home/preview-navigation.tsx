@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { homeOverlay } from '../list-navigation';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
@@ -56,7 +57,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const notice = useSearchParams().get('notice');
   const router = useRouter();
   const { notify, contextHolder } = useFeedbackMessage();
-  const page = getPreviewPage(pathname) ?? previewPages[0];
+  const page = getPreviewPage(homeOverlay(pathname) ? '/' : pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
   const { viewer, admin, accountId } = usePreviewAccount().access;
@@ -93,6 +94,24 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   if (presentation.page !== page) {
     setPresentation({ page, hint: null, revealed: false, destination: null });
   }
+
+  // A fresh document can match :focus-visible on an automatic dialog focus.
+  // Enable its normal outline before the first keyboard event reaches the dialog.
+  useEffect(() => {
+    const root = document.documentElement;
+    const key = (event: KeyboardEvent) => {
+      if (!event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey)
+        root.setAttribute('data-astra-keyboard', '');
+    };
+    const pointer = () => root.removeAttribute('data-astra-keyboard');
+    document.addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', pointer, true);
+    return () => {
+      document.removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', pointer, true);
+      pointer();
+    };
+  }, []);
 
   const closeHint = useCallback(() => {
     window.clearTimeout(hintTimer.current);

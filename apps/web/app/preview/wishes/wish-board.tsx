@@ -187,7 +187,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
               : undefined
           }
         >
-          {view.error || (view.loading ? '正在读取心愿…' : page ? '还没有人贴上心愿。' : '还没有发布心愿')}
+          {view.error || (view.loading ? '正在读取心愿…' : page ? '还没有人贴上心愿。' : '暂无心愿')}
           {view.error && (
             <button type="button" onClick={() => controller.current?.retry()}>
               重试
