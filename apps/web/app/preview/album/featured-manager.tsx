@@ -1,13 +1,11 @@
 'use client';
 
-import { Button, ConfigProvider, Select } from 'antd';
+import { Button, Select } from 'antd';
 import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionTabs, CollectionSearch, ListPagination } from '../../../components/collection-controls';
-import { artzooTheme } from '../../../components/astra-theme';
-import PaperModal from '../../../components/ui/paper-modal';
+import AlbumDialog from './album-dialog';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { profileDialog } from '../profile/profile-dialog';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useListTransition, useTabWait } from '../use-list-transition';
 import { useAstra } from '../client';
@@ -16,6 +14,7 @@ import { usePreviewAlbums } from './preview-albums';
 import type { AlbumPage, PhotoPage } from './album-preview-data';
 import {
   samePhoto,
+  featureResult,
   publicAlbumsPath,
   publicPhotosPath,
   selectableAlbums,
@@ -75,16 +74,29 @@ function Picker({
   const waiting = loading || !feature || albums.loading || photos.loading;
   return (
     <>
-      <div className={styles.search}>
-        <CollectionSearch
-          query={input}
-          onQueryChange={(value) => choose({ ...selection, input: value })}
-          onSearch={(value) => choose({ ...initial, query: value, input: value })}
-          onClear={() => choose(initial)}
-          maxLength={100}
-          placeholder="搜索公开相册"
-          searchLabel="搜索公开相册"
-        />
+      <div className={styles.tools}>
+        <div className={styles.search}>
+          <CollectionSearch
+            query={input}
+            onQueryChange={(value) => choose({ ...selection, input: value })}
+            onSearch={(value) => choose({ ...initial, query: value, input: value })}
+            onClear={() => choose(initial)}
+            maxLength={100}
+            placeholder="搜索公开相册"
+            searchLabel="搜索公开相册"
+          />
+        </div>
+        {album && !albums.error && (
+          <Select
+            aria-label="公开相册"
+            value={album.id}
+            onChange={(value) => {
+              beforeSwitch();
+              choose({ ...selection, id: value, photoPage: 1 });
+            }}
+            options={options.map((a) => ({ value: a.id, label: a.name + ' · ' + a.count + ' 张' }))}
+          />
+        )}
       </div>
       {albums.error ? (
         <Retry error={albums.error} retry={albums.refresh} />
@@ -96,15 +108,6 @@ function Picker({
         </p>
       ) : (
         <>
-          <Select
-            aria-label="公开相册"
-            value={album.id}
-            onChange={(value) => {
-              beforeSwitch();
-              choose({ ...selection, id: value, photoPage: 1 });
-            }}
-            options={options.map((a) => ({ value: a.id, label: a.name }))}
-          />
           <ListPagination
             page={albums.data.page}
             totalPages={albums.data.totalPages}
@@ -112,7 +115,7 @@ function Picker({
             loading={albums.loading}
             onPageChange={(next) => choose({ ...initial, input, query, page: next })}
           />
-          <p>只展示公开相册中的照片，点选后立即更新首页。</p>
+          <p className={styles.hint}>点选照片即可加入首页，再点一次移出。数字表示展示顺序。</p>
           {photos.error ? (
             <Retry error={photos.error} retry={refresh} />
           ) : !display.data ? (
@@ -121,7 +124,7 @@ function Picker({
             <Retry error="这本相册已没有可选的公开照片。" retry={refresh} />
           ) : (
             <>
-              <ul aria-label="选择首页精选" className={s.photos} inert={holding} aria-busy={waiting}>
+              <ul aria-label="选择首页精选" className={styles.grid} inert={holding} aria-busy={waiting}>
                 {items.map((photo) => {
                   const ref = { albumId: photo.albumId, photoId: photo.id };
                   const index = slides.findIndex((item) => samePhoto(ref, item));
@@ -129,7 +132,7 @@ function Picker({
                     <li key={photo.id}>
                       <button
                         type="button"
-                        className={s.photoTile}
+                        title={photo.name}
                         aria-label={photo.name}
                         aria-pressed={index >= 0}
                         aria-disabled={waiting}
@@ -137,8 +140,11 @@ function Picker({
                           if (!waiting) apply(ref, index >= 0 ? 'remove' : 'add');
                         }}
                       >
-                        <Image unoptimized fill src={photo.thumbnail} alt="" onError={broken} />
-                        {index >= 0 && <span className={s.photoPosition}>✓ {index + 1}</span>}
+                        <span className={styles.tile}>
+                          <Image unoptimized fill src={photo.thumbnail} alt="" onError={broken} />
+                          <span aria-hidden="true">{index >= 0 ? '✓ ' + (index + 1) : '＋'}</span>
+                        </span>
+                        <small>{photo.name}</small>
                       </button>
                     </li>
                   );
@@ -174,6 +180,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
   const [selection, choose] = useState(initial);
   const [failed, fail] = useState(false);
   const order = useRef<HTMLOListElement>(null);
+  const empty = useRef<HTMLDivElement>(null);
   const resume = useRef<{ id: string; action: FeatureAction } | null>(null);
   const broken = () => fail(true);
   const blocked = loading || !feature;
@@ -186,59 +193,58 @@ export default function FeaturedManager({ close }: { close(): void }) {
     const button = row?.querySelector<HTMLButtonElement>('[data-action="' + action + '"]');
     const target =
       button && !button.disabled ? button : row?.querySelector<HTMLButtonElement>('button:enabled');
-    target?.focus({ preventScroll: true });
+    const next = target ?? empty.current?.querySelector('button');
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: 'nearest' });
   }, [loading, slides]);
 
   async function apply(photo: PhotoRef, action: FeatureAction) {
     if (blocked || !feature) return;
-    const index = slides.findIndex((item) => samePhoto(photo, item));
-    const target = action === 'remove' ? (slides[index + 1] ?? slides[index - 1]) : photo;
-    if (!(await feature(photo, action))) return;
-    if (order.current && target) resume.current = { id: target.photoId, action };
-    notify(
-      'success',
-      action === 'add' ? '已加入首页精选' : action === 'remove' ? '已取消首页精选' : '已更新展示顺序'
-    );
+    const result = featureResult(slides, photo, action);
+    if (!result || !(await feature(photo, action))) return;
+    if (tab === 'order') resume.current = { id: result.focus ?? '', action };
+    notify('success', result.message);
   }
   if (!access.admin) return null;
   return (
-    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
-      <PaperModal
-        {...profileDialog}
-        open={open}
-        title="管理首页精选"
-        footer={null}
-        width={660}
-        onCancel={() => setOpen(false)}
-        afterClose={close}
-      >
-        {contextHolder}
-        <div data-pause-page-wheel="" className={s.manager}>
+    <AlbumDialog open={open} title="管理首页精选" close={() => setOpen(false)} afterClose={close}>
+      {contextHolder}
+      <div className={styles.manager}>
+        <div className={styles.tabs}>
           <CollectionTabs tabs={tabs} activeKey={tab} onTabChange={select} className={s.categories} />
-          {failed && (
-            <Retry
-              error="部分缩略图暂时无法显示。"
-              retry={() => {
-                fail(false);
-                refresh();
-              }}
-            />
-          )}
-          {error ? (
-            <Retry error={error} retry={refresh} />
-          ) : !feature && loading ? (
-            <p role="status">正在读取精选照片…</p>
-          ) : tab === 'order' || waiting ? (
-            slides.length ? (
-              <ol aria-label="首页展示顺序" ref={order} inert={waiting} aria-busy={waiting || loading}>
-                {slides.map((item, i) => (
-                  <li key={item.key} data-photo={item.photoId}>
-                    <span>{i + 1}</span>
-                    <Image unoptimized width={76} height={52} alt="" src={item.thumbnail} onError={broken} />
-                    <div>
-                      <strong>{item.name}</strong>
-                      <small>{item.caption}</small>
-                    </div>
+          {feature && <span>已选 {slides.length} 张</span>}
+        </div>
+        {failed && (
+          <Retry
+            error="部分缩略图暂时无法显示。"
+            retry={() => {
+              fail(false);
+              refresh();
+            }}
+          />
+        )}
+        {error ? (
+          <Retry error={error} retry={refresh} />
+        ) : !feature && loading ? (
+          <p role="status">正在读取精选照片…</p>
+        ) : tab === 'order' || waiting ? (
+          slides.length ? (
+            <ol
+              className={styles.order}
+              aria-label="首页展示顺序"
+              ref={order}
+              inert={waiting}
+              aria-busy={waiting || loading}
+            >
+              {slides.map((item, i) => (
+                <li key={item.key} data-photo={item.photoId}>
+                  <span>{i + 1}</span>
+                  <Image unoptimized width={120} height={76} alt="" src={item.thumbnail} onError={broken} />
+                  <div>
+                    <strong title={item.name}>{item.name}</strong>
+                    <small title={item.caption}>{item.caption}</small>
+                  </div>
+                  <div className={styles.actions}>
                     <Button
                       type="text"
                       data-action="up"
@@ -248,6 +254,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
                       onClick={() => apply(item, 'up')}
                     >
                       <MenuIcon name="down" />
+                      上移
                     </Button>
                     <Button
                       type="text"
@@ -258,6 +265,7 @@ export default function FeaturedManager({ close }: { close(): void }) {
                       onClick={() => apply(item, 'down')}
                     >
                       <MenuIcon name="down" />
+                      下移
                     </Button>
                     <Button
                       type="text"
@@ -268,25 +276,25 @@ export default function FeaturedManager({ close }: { close(): void }) {
                     >
                       取消精选
                     </Button>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <div className={s.empty} inert={waiting} aria-busy={waiting}>
-                暂无精选照片{' '}
-                <Button type="link" onClick={() => select('pick')}>
-                  去选择
-                </Button>
-              </div>
-            )
-          ) : null}
-          {tab === 'pick' && !error && (feature || !loading) && (
-            <div hidden={waiting}>
-              <Picker wait={wait} selection={selection} choose={choose} apply={apply} broken={broken} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <div ref={empty} className={s.empty} inert={waiting} aria-busy={waiting}>
+              暂无精选照片{' '}
+              <Button type="link" onClick={() => select('pick')}>
+                去选择
+              </Button>
             </div>
-          )}
-        </div>
-      </PaperModal>
-    </ConfigProvider>
+          )
+        ) : null}
+        {tab === 'pick' && !error && (feature || !loading) && (
+          <div hidden={waiting}>
+            <Picker wait={wait} selection={selection} choose={choose} apply={apply} broken={broken} />
+          </div>
+        )}
+      </div>
+    </AlbumDialog>
   );
 }

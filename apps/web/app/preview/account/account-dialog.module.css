@@ -195,8 +195,9 @@
   grid-template-columns: minmax(0, 1fr) 7.5rem;
 }
 .pair {
+  --control: 3rem;
   gap: 1rem;
-  grid-template-columns: 1fr 1.12fr;
+  grid-template-columns: minmax(0, 1fr) minmax(min(12rem, 56%), 1.15fr);
 }
 .control,
 .pair :global(.ant-select) {
@@ -450,10 +451,12 @@
     font-size: 1.065rem;
   }
 }
-@media (width<23.125rem) {
+@media (width < 30rem) {
   .pair {
     display: block;
   }
+}
+@media (width<23.125rem) {
   .code .control > svg {
     display: none;
   }

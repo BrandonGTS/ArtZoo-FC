@@ -103,6 +103,16 @@ export function albumFields(draft: AlbumDraft, choice?: LinkableActivity, album?
   return { ...draft, name };
 }
 
+export function albumAccessLabel({ visibility, uploadMode, uploadsClosed }: AlbumDraft) {
+  const audience = visibility === 'PUBLIC' ? '公开可见' : '仅成员可见';
+  const upload = {
+    creator: '仅创建者上传',
+    community: '成员与朋友共同上传',
+    activity: '仅本期有效报名者上传'
+  };
+  return audience + ' · ' + (uploadsClosed ? '已暂停上传' : upload[uploadMode]);
+}
+
 export function albumNameTooLong(name: string, choice?: LinkableActivity, album?: Album) {
   if (Array.from(name).length <= 100) return false;
   return album ? !album.activityId || name !== album.name : !choice || name !== automaticName(choice);

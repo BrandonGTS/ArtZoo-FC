@@ -1,0 +1,114 @@
+.dialog:global(.ant-modal) .sheet {
+  --preview-scroll-height: min(43rem, calc(100dvh - 2rem));
+  --create-toolbar-height: 4rem;
+  --preview-control-size: 2.75rem;
+  overflow-wrap: anywhere;
+}
+.toolbar {
+  margin-block-end: 1rem;
+  border-block-end: 1px solid var(--line);
+}
+.toolbar h2 {
+  margin: 0 auto 0 0;
+  color: var(--ink);
+  font-size: clamp(1.25rem, 2vw, 1.625rem);
+  line-height: 1.35;
+}
+.form {
+  --calendar-card-width: 21rem;
+}
+.link {
+  inline-size: 100%;
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding-inline: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--cream);
+  color: var(--ink);
+  font: inherit;
+}
+.form textarea {
+  --preview-scroll-height: 6em;
+}
+.form [role='alert'] {
+  color: var(--ant-color-error);
+}
+.form [role='group'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  justify-self: stretch;
+  gap: 0.5rem;
+  padding: 0;
+  background: none;
+}
+.form .categories [role='group'] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.form [role='group'] button {
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0.35rem;
+  font-size: 1rem;
+  white-space: normal;
+  border-radius: 0.625rem;
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.form [role='group'] button::before {
+  content: none;
+}
+.form [role='group'] [aria-pressed='true'] {
+  border-color: var(--cover);
+  background: var(--wish);
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+.line span {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--artzoo-secondary);
+}
+.summary {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border-radius: 1rem;
+  background: var(--activities-paper);
+}
+.summary > div:first-child {
+  background: var(--photo);
+}
+.summary p {
+  margin: 0;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.summary small {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 0.625rem;
+  color: var(--cover);
+  font-size: 0.875rem;
+}
+@media (width < 54rem) {
+  .form {
+    --calendar-card-width: 100%;
+  }
+}
+@media (width < 23rem) {
+  .form .categories [role='group'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (height < 35rem) {
+  .form aside {
+    position: static;
+  }
+}

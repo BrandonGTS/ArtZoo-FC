@@ -24,27 +24,11 @@
   min-height: 2.75rem;
 }
 .categories :global(.ant-tabs-tab) {
-  color: var(--ink);
-  padding-block: 0.45rem;
-  font: 500 clamp(1rem, 1.65vw, 1.5rem)/1.25 var(--artzoo-body-font);
+  padding-block: 0.25rem;
+  font: 550 clamp(1rem, 1.35vw, 1.125rem)/1.35 var(--artzoo-body-font);
 }
 .categories :global(.ant-tabs-tab) + :global(.ant-tabs-tab) {
-  margin-inline-start: clamp(0.65rem, 1.55vw, 1.5rem);
-}
-/* Animating inherited font sizes repeatedly triggers the tab list's size observer. */
-.categories :global(.ant-tabs-tab .ant-tabs-tab-btn) {
-  transition-property: color;
-}
-.categories :global(.ant-tabs-tab-active) :global(.ant-tabs-tab-btn) {
-  color: var(--ink);
-  font-weight: 750;
-  text-shadow: none;
-}
-.categories :global(.ant-tabs-tab-active) {
-  box-shadow: inset 0 -2px var(--ink);
-}
-.categories :global(.ant-tabs-ink-bar) {
-  display: none;
+  margin-inline-start: clamp(0.25rem, 0.65vw, 0.625rem);
 }
 .catalog,
 .photos {
@@ -381,67 +365,6 @@ ul.photos {
   border-radius: inherit;
   object-fit: cover;
 }
-.manager {
-  padding-block: 0.5rem;
-  container: manager / inline-size;
-}
-.manager ol,
-.manager ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.manager ol li {
-  display: grid;
-  grid-template-columns: 1.2rem auto minmax(0, 1fr) repeat(3, auto);
-  align-items: center;
-  gap: 0.45rem;
-  padding-block: 0.75rem;
-  border-bottom: 1px solid var(--line);
-}
-.manager ol img {
-  border-radius: 0.45rem;
-  object-fit: cover;
-}
-.manager :is(strong, small) {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-.manager p,
-.manager small {
-  color: var(--artzoo-secondary);
-}
-.manager ol button {
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
-  padding-inline: 0.45rem;
-}
-.manager ol button:first-of-type svg {
-  rotate: 180deg;
-}
-.manager :global(.ant-select) {
-  width: 100%;
-  margin-top: 1rem;
-}
-.manager .photos {
-  grid-template-columns: repeat(auto-fill, minmax(min(45%, 7.5rem), 1fr));
-  gap: 0.7rem;
-  margin-top: 0.75rem;
-}
-@container manager (width < 29rem) {
-  .manager ol li {
-    grid-template-columns: 1.2rem auto auto auto 1fr;
-  }
-  .manager ol li > div {
-    grid-column: 3/-1;
-  }
-  .manager ol button:first-of-type {
-    grid-column: 2;
-    justify-self: end;
-  }
-}
 .photoItem {
   position: relative;
 }
@@ -619,20 +542,7 @@ ul.photos {
   flex: 1 1 13rem;
   min-inline-size: 0;
 }
-.link {
-  inline-size: 100%;
-  box-sizing: border-box;
-  min-height: 2.5rem;
-  padding-inline: 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--cream);
-  color: var(--ink);
-  font: inherit;
-}
-.choices > div {
-  justify-self: start;
-}
+
 .description {
   white-space: pre-wrap;
   color: var(--ink);

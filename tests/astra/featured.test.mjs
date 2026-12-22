@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import {
   canFeature,
   createFeatureWriter,
+  featureResult,
   featuredPath,
   publicAlbumsPath,
   publicPhotosPath,
@@ -106,6 +107,22 @@ test('the picker searches and pages only public nonempty albums, including on ph
     [photo]
   );
   assert.deepEqual(selectableAlbums([{ ...album, visibility: 'MEMBERS' }]), []);
+});
+
+test('reordering reports the new position, removal moves focus to the next or preceding photo', () => {
+  assert.equal(featureResult(board.items, first, 'up'), undefined);
+  assert.equal(featureResult(board.items, third, 'down'), undefined);
+  assert.equal(featureResult(board.items, first, 'add'), undefined);
+  assert.equal(featureResult(board.items, slide(), 'remove'), undefined);
+  assert.deepEqual(featureResult(board.items, second, 'up'), {
+    focus: second.photoId,
+    message: '已移到第 1 张'
+  });
+  assert.equal(featureResult(board.items, second, 'down').message, '已移到第 3 张');
+  assert.equal(featureResult(board.items, slide(), 'add').message, '已加入首页精选，排在第 4 张');
+  assert.equal(featureResult(board.items, second, 'remove').focus, third.photoId);
+  assert.equal(featureResult(board.items, third, 'remove').focus, second.photoId);
+  assert.equal(featureResult([first], first, 'remove').focus, undefined);
 });
 
 test('a feature mutation sends only the explicit photo, action and independent board version', async () => {
