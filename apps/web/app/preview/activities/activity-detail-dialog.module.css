@@ -136,7 +136,6 @@
   --preview-control-size: 2.25rem;
   --preview-control-color: var(--cream);
   --preview-control-active-color: var(--highlight);
-  --preview-control-shadow: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 1px 2px var(--ink));
 
   position: sticky;
   z-index: 1;

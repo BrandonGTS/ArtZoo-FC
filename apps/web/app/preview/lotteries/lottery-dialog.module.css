@@ -3,17 +3,12 @@
   --detail-control-top: 0.68rem;
   --detail-control-end: 0.85rem;
   --detail-muted: color-mix(in oklab, var(--ink) 75%, var(--activities-paper));
-  --preview-control-shadow: none;
   --preview-scroll-height: calc(100dvh - 3rem);
   --preview-control-active-color: var(--cover);
   padding: 0;
 }
 .menu {
   z-index: 2;
-}
-.dialog .menu {
-  border-radius: 50%;
-  backdrop-filter: blur(10px);
 }
 .page {
   --tint: var(--line);

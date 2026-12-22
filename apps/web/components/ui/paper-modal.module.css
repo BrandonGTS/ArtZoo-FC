@@ -14,11 +14,15 @@ button.close[type] {
   color: var(--artzoo-heading);
   cursor: pointer;
   pointer-events: auto;
-  transition: background-color 0.2s;
+  transition: opacity 0.2s;
 }
 .modal:global(.ant-modal) :global(button.ant-modal-close:enabled:is(:hover, :active, :focus-visible)),
 button.close[type]:enabled:is(:hover, :active, :focus-visible) {
-  background: color-mix(in srgb, var(--artzoo-heading) 7%, var(--artzoo-fill));
+  background: transparent;
+}
+.modal:global(.ant-modal) :global(button.ant-modal-close:enabled:is(:hover, :active)),
+button.close[type]:enabled:is(:hover, :active) {
+  opacity: 0.78;
 }
 .modal:global(.ant-modal) :global(button.ant-modal-close:focus-visible),
 button.close[type]:focus-visible {

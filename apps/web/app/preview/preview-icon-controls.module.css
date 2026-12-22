@@ -4,7 +4,6 @@
   border-radius: 0.5rem;
   background: transparent;
   color: var(--preview-control-color, var(--ink));
-  filter: var(--preview-control-shadow, drop-shadow(0 0 1px var(--cream)));
   pointer-events: auto;
 }
 

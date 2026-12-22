@@ -378,9 +378,6 @@
     right: 0.75rem;
     top: 0.75rem;
   }
-  .sheet .close:not(:hover, :active, :focus-visible) img {
-    filter: var(--artzoo-dialog-close-outline);
-  }
   .sheet .body {
     grid-template-columns: 1fr;
     grid-template-rows: clamp(6rem, 17svh, 9.5rem) minmax(0, 1fr);
