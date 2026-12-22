@@ -74,7 +74,7 @@ async function pageOfMembers(tx: Tx, ctx: Context) {
 }
 // The picker loads only the requested slice. Duplicate names are counted
 // independently of the search and the page, matching the publish-time check.
-async function mentionPicker(tx: Tx, ctx: Context) {
+async function memberPicker(tx: Tx, ctx: Context, includeSelf: boolean) {
   const viewer = signed(ctx).id;
   if (ctx.query.get('expectedViewer') !== viewer) reject('SESSION_CHANGED', '请为当前账号重新选择。', 409);
   const requested = integer(Number(ctx.query.get('page') ?? 1), 'page', 1, 1000000);
@@ -84,7 +84,7 @@ async function mentionPicker(tx: Tx, ctx: Context) {
     .slice(0, 8);
   const where: Prisma.AccountWhereInput = {
     disabledAt: null,
-    id: { not: viewer },
+    ...(!includeSelf && { id: { not: viewer } }),
     AND: terms.map((term) => {
       const filter = { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
       return { OR: [{ name: filter }, { world: filter }, { region: filter }] };
@@ -204,7 +204,8 @@ export const profiles: Registry = {
   'members/candidates': {
     access: 'user',
     async run(tx, ctx) {
-      if (ctx.query.get('picker') === '1') return mentionPicker(tx, ctx);
+      const picker = ctx.query.get('picker');
+      if (picker === '1' || picker === 'author') return memberPicker(tx, ctx, picker === 'author');
       const options = page(ctx.query);
       const rows = await tx.account.findMany({
         where: filters(ctx.query),

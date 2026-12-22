@@ -35,7 +35,8 @@ import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
 import controlStyles from '../preview-icon-controls.module.css';
 import DailyPreviewComposer from './daily-preview-composer';
-import DailyPreviewEditor from './daily-preview-editor';
+import DailyPreviewEditor, { MemberPicker } from './daily-preview-editor';
+import MenuIcon from '../profile/menu-icon';
 import styles from './daily-preview.module.css';
 
 const graphemeSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter() : undefined;
@@ -623,6 +624,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
   const { dialog, ready } = usePreviewIdentity();
   const hydrated = useHydrated();
   const detailPost = detail.data;
+  const [authorOpen, showAuthors] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Removal>();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -710,6 +712,41 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
             }}
           >
             <ConfigProvider theme={artzooTheme}>
+              {access.signed && (
+                <div className={styles.authorFilter} data-active={!!feed.author}>
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-expanded={authorOpen}
+                    onClick={() => showAuthors(true)}
+                    title={feed.author?.label}
+                  >
+                    <span>{feed.author?.label ?? '按作者'}</span>
+                    <MenuIcon name="down" />
+                  </button>
+                  {feed.author && (
+                    <button type="button" aria-label="清除作者筛选" onClick={() => feed.filterAuthor()}>
+                      ×
+                    </button>
+                  )}
+                  <PaperModal
+                    title="按作者筛选"
+                    width={420}
+                    open={authorOpen}
+                    destroyOnHidden
+                    footer={null}
+                    onCancel={() => showAuthors(false)}
+                  >
+                    <MemberPicker
+                      author
+                      choose={(id, label) => {
+                        feed.filterAuthor({ id, label });
+                        showAuthors(false);
+                      }}
+                    />
+                  </PaperModal>
+                </div>
+              )}
               <CollectionSearch
                 className={styles.searchField}
                 query={query}
@@ -745,12 +782,18 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
         <RequestState loading={list.loading || !ready} error={list.error} retry={list.refresh} />
       )}
       {list.data && !list.data.total && (
-        <EmptyList clear={keyword ? clearSearch : undefined}>
-          {keyword ? '没有找到匹配的分享' : memberId ? '还没有发布日常' : '暂无分享'}
+        <EmptyList clear={keyword || feed.author ? feed.resetFilters : undefined}>
+          {keyword
+            ? '没有找到匹配的分享'
+            : feed.author
+              ? '这位作者还没有发布日常'
+              : memberId
+                ? '还没有发布日常'
+                : '暂无分享'}
         </EmptyList>
       )}
       <span className={styles.visuallyHidden} role="status">
-        {keyword && list.data?.total ? `找到 ${list.data.total} 条分享。` : ''}
+        {(keyword || feed.author) && list.data?.total ? `找到 ${list.data.total} 条分享。` : ''}
       </span>
       <ListPagination
         numbered

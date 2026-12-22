@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivitySeat } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
+import tabs from '../../../components/collection-controls.module.css';
 
 const teams = ['A', 'B', 'C'] as const;
 const seatsPerTeam = 8;
@@ -46,7 +47,7 @@ export default function PreviewActivityTeamTabs({
     <ConfigProvider theme={artzooTheme}>
       <Tabs
         aria-label={label}
-        className={styles.teamTabs}
+        className={styles.teamTabs + ' ' + tabs.tabControl}
         defaultActiveKey={ownSeatNumber ? seatTeam(seats, ownSeatNumber - 1) : teams[0]}
         tabBarGutter={0}
         animated={false}

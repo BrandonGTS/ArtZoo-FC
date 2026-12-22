@@ -3,9 +3,18 @@ import test from 'node:test';
 import {
   invitationStatus,
   invitationUrl,
+  invitationUsage,
   inviteExpiry,
   revokeError
 } from '../../apps/web/app/preview/management/desk.ts';
+
+test('单次和多次邀请都显示实际用量，与有效状态分开', () => {
+  for (const mode of ['单次使用', '多次使用']) {
+    assert.equal(invitationUsage({ mode, uses: 0 }), mode + ' · 已用 0 次');
+    assert.equal(invitationUsage({ mode, uses: 1 }), mode + ' · 已用 1 次');
+  }
+  assert.equal(invitationUsage({ mode: '多次使用', uses: 12 }), '多次使用 · 已用 12 次');
+});
 
 const now = Date.UTC(2026, 11, 20, 7, 0);
 const origin = 'https://astra.invalid';

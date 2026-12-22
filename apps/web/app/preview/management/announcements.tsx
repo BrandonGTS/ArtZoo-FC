@@ -103,7 +103,7 @@ export default function Announcements({ management }: Props) {
             <button className={s.details} type="button" aria-haspopup="dialog" onClick={() => open({ item })}>
               <SectionIcon name="bell" />
               <span className={s.text}>
-                <strong className={s.clamp}>{item.text}</strong>
+                <strong className={s.clamp + ' ' + s.noticeText}>{item.text}</strong>
                 <small>
                   {item.author} · {formatPreviewDateTime(item.createdAt).label} 发布
                 </small>
@@ -158,12 +158,6 @@ export default function Announcements({ management }: Props) {
               ? '发布后，顶部只展示这条新公告。原公告保留在发布历史里。'
               : '发布后，这条公告将显示在网站顶部。'}
           </p>
-          {text.trim() && (
-            <section className={s.note}>
-              <strong>公告</strong>
-              <p>{text.trim()}</p>
-            </section>
-          )}
         </Dialog>
       ) : (
         selected &&
@@ -189,7 +183,7 @@ export default function Announcements({ management }: Props) {
               </>
             }
           >
-            <p className={s.note}>{selected.item.text}</p>
+            <p className={s.note + ' ' + s.noticeText}>{selected.item.text}</p>
             {changed && <p role="alert">公告已更新，请关闭后重新选择。</p>}
             <p>
               {stopping

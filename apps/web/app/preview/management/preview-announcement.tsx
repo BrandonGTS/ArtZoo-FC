@@ -28,7 +28,8 @@ export default function PreviewAnnouncement() {
       </button>
     );
   if (!current) return announcementLoading && !holding ? '正在加载公告…' : '暂无公告';
-  const excerpt = current.text.length > 120 ? [...current.text].slice(0, 120).join('') + '…' : current.text;
+  const line = Array.from(current.text.trim().replace(/\s+/gu, ' '));
+  const excerpt = line.slice(0, 120).join('') + (line.length > 120 ? '…' : '');
   return (
     <>
       <button
@@ -37,10 +38,26 @@ export default function PreviewAnnouncement() {
         inert={holding}
         aria-busy={holding}
         aria-haspopup="dialog"
-        aria-label={'查看完整公告，' + excerpt}
+        aria-label={'查看全文，公告 ' + excerpt}
         onClick={(event) => show(event.currentTarget)}
       >
-        {excerpt}
+        <span className={home.noticeExcerpt}>{excerpt}</span>
+        <span className={home.noticeLink}>
+          查看全文
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+        </span>
       </button>
       {trigger && <Reading item={current} close={close} />}
     </>

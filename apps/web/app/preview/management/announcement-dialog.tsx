@@ -18,7 +18,7 @@ export default function AnnouncementDialog({
   return (
     <Dialog title={<span className={s.line}>公告 {status}</span>} close={close} actions={actions}>
       <small>{formatPreviewDateTime(item.createdAt).label} 发布</small>
-      <p>{item.text}</p>
+      <p className={s.noticeText}>{item.text}</p>
     </Dialog>
   );
 }

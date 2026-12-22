@@ -33,6 +33,10 @@ export function invitationStatus(item: Invite, now: number) {
   return item.status !== '已过期' && now < item.expiresAt ? '可使用' : '已过期';
 }
 
+export function invitationUsage(item: Pick<Invite, 'mode' | 'uses'>) {
+  return `${item.mode} · 已用 ${item.uses} 次`;
+}
+
 export function inviteExpiry(value: string, now: number) {
   try {
     const at = fromBeijingPicker(value).getTime();

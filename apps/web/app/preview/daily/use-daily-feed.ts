@@ -73,6 +73,12 @@ export function useDailyFeed(
   const [page, setPage] = useListState('requestedPage', 1, main);
   const [query, setQuery] = useListState('query', '', main);
   const [keyword, setKeyword] = useListState('keyword', '', main);
+  const [author, setAuthor] = useListState<{ id: string; label: string } | undefined>(
+    'author',
+    undefined,
+    main
+  );
+  const filter = main && access.signed ? author : undefined;
   const visible = !notice && (memberId ? access.signed : path === '/daily' || !!directId);
   // AccountScope is remounted on every identity/permission change except a
   // guest logging in here. In that case keep the open editor mounted and
@@ -81,7 +87,7 @@ export function useDailyFeed(
   const [visit, track] = useState({ id, revision: 0 });
   if (visit.id !== id) track({ id, revision: visit.revision + 1 });
   const list = useAstra(
-    ready && visible ? feedPath(page, keyword, memberId) : null,
+    ready && visible ? feedPath(page, keyword, memberId ?? filter?.id) : null,
     String(scopeKey),
     0,
     readFeed
@@ -121,12 +127,20 @@ export function useDailyFeed(
     setQuery('');
     search('');
   }
+  function filterAuthor(next?: typeof author) {
+    setAuthor(next);
+    setPage(1);
+  }
+  function resetFilters() {
+    filterAuthor();
+    clearSearch();
+  }
   async function publish(submission: DailyPreviewSubmission) {
     const saved = await publishDaily(submission);
     if (current.current?.viewer === viewer) {
       setQuery('');
       setKeyword('');
-      setPage(1);
+      filterAuthor();
     }
     dailyChanged({ viewer, postId: saved.postId, action: 'publish' });
   }
@@ -176,6 +190,9 @@ export function useDailyFeed(
     keyword,
     search,
     clearSearch,
+    author: filter,
+    filterAuthor,
+    resetFilters,
     setPage,
     open: profile.open,
     publish,

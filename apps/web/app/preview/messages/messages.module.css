@@ -51,6 +51,9 @@
   gap: 0.5rem;
   white-space: nowrap;
 }
+.bar :global(.ant-tabs-tab-active) .tab[data-dot]::after {
+  background: var(--highlight);
+}
 .actions,
 .sub {
   font-size: clamp(0.85rem, 1.1vw, 1rem);
@@ -73,18 +76,24 @@
 .sub {
   grid-column: 1/-1;
   justify-content: flex-start;
-  gap: clamp(0.25rem, 1.7vw, 1.5rem);
+  flex-wrap: wrap;
+  gap: 0.25rem;
   padding-bottom: 0.5rem;
 }
 .sub button {
-  font-weight: 400;
-  padding-block: 0.4rem;
+  font-weight: 550;
+  padding: 0.45rem clamp(0.25rem, 1.1vw, 1rem);
+  border-radius: 2rem;
   color: var(--artzoo-secondary);
 }
 .sub [aria-pressed='true'] {
-  box-shadow: inset 0 -2px var(--ink);
+  background: var(--wish);
+  color: var(--ink);
 }
-.sub [aria-pressed='true'],
+.sub button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
 .sub button:hover,
 .actions .read:enabled:hover {
   color: var(--ink);

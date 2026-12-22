@@ -44,9 +44,8 @@
 }
 .period button[aria-pressed='true'] {
   color: var(--ink);
-  background: var(--activities-paper);
-  font-weight: 700;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 13%, transparent);
+  background: var(--wish);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .period button:focus-visible {
   outline: 2px solid var(--artzoo-primary);
@@ -119,7 +118,7 @@
   border-radius: 50%;
 }
 @media (hover: hover) {
-  .period button:hover {
+  .period button:not([aria-pressed='true']):hover {
     color: var(--artzoo-primary);
   }
   .sheet .row:has(> button:hover) {

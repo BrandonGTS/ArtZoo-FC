@@ -19,7 +19,9 @@ import PaperModal from '../../../components/ui/paper-modal';
 import styles from './daily-preview.module.css';
 
 const InlineStickerInput = dynamic(() => import('../../../components/stickers/inline-sticker-input'), {
-  loading: () => <div className={styles.publisherInputPlaceholder} aria-hidden="true" />
+  loading: () => (
+    <div className={styles.publisherInputPlaceholder} data-input-placeholder aria-hidden="true" />
+  )
 });
 
 type Attachment = LocalPhoto & { file: File; ready: boolean };
@@ -27,7 +29,13 @@ const photoTypes = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.avif,.mpo';
 
 export type { DailyPreviewSubmission } from './daily-publish';
 
-function MemberPicker({ choose }: { choose: (id: string, label: string) => void }) {
+export function MemberPicker({
+  choose,
+  author = false
+}: {
+  choose: (id: string, label: string) => void;
+  author?: boolean;
+}) {
   const { access } = usePreviewAccount();
   const [query, setQuery] = useState('');
   const [page, change] = useState(1);
@@ -43,7 +51,7 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
   const path =
     'members/candidates?' +
     new URLSearchParams({
-      picker: '1',
+      picker: author ? 'author' : '1',
       expectedViewer: access.accountId,
       q: term,
       page: String(page)
@@ -58,8 +66,9 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
     <div data-pause-page-wheel="">
       <CollectionSearch
         className={styles.searchField}
-        searchLabel="搜索要提及的成员"
+        searchLabel={author ? '搜索日常作者' : '搜索要提及的成员'}
         placeholder="搜索昵称或服务器"
+        maxLength={80}
         query={query}
         onQueryChange={type}
         onSearch={(value) => {
@@ -95,7 +104,7 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
       )}
       {result.data && (
         <ListPagination
-          label="提及成员分页"
+          label={author ? '日常作者分页' : '提及成员分页'}
           page={result.data.page}
           totalPages={result.data.totalPages}
           onPageChange={change}

@@ -1,7 +1,12 @@
 import { toBeijingParts, toBeijingPicker } from '@artzoo/domain';
 import { useInvitations } from './use-management';
 import { errorDetail } from '../client';
-import { Button } from 'antd';
+import { Button, ConfigProvider, DatePicker } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import 'dayjs/locale/zh-cn';
+import '../../../components/activities/activity-publisher.css';
 import { createPortal } from 'react-dom';
 import { useLeavingPanel, usePanelReady } from './tab-panels';
 import { useRef, useState } from 'react';
@@ -13,6 +18,7 @@ import { Choices, Dialog, Explanation, NewButton, Records, SectionIcon, Tag, use
 import {
   day,
   invitationStatus,
+  invitationUsage,
   invitationUrl,
   inviteExpiry,
   revokeError,
@@ -22,8 +28,13 @@ import {
 import p from '../activity-penalties/penalties.module.css';
 import s from './management.module.css';
 
+dayjs.extend(utc);
+const before = (end: number) => Array.from({ length: end }, (_, index) => index);
+
 export const membershipHint = (membership: string) =>
-  membership === '正式成员' ? '可报名和发起活动，也可以发布心愿。' : '可报名和互动，不能发起活动或发布心愿。';
+  membership === '正式成员'
+    ? '可报名、发起活动和抽奖，也可以发布心愿。'
+    : '可报名和互动，不能发起活动、抽奖或发布心愿。';
 
 type Desk = ReturnType<typeof useInvitations>;
 
@@ -67,6 +78,9 @@ function Create({
   const [quick, select] = useState<number>();
   const { busy, problem, setProblem, submit } = useInviteCommand();
   const valid = !!inviteExpiry(draft.expires, now);
+  const today = toBeijingPicker(now).slice(0, 10);
+  const earliest = dayjs.utc(toBeijingPicker(now + 60_000));
+  const error = problem || (draft.expires && !valid ? '请选择晚于当前时间的有效期。' : '');
   function update(next: Partial<InviteDraft>) {
     if (busy) return;
     setProblem(undefined);
@@ -129,16 +143,47 @@ function Create({
           <strong>有效至</strong>
           <span>北京时间</span>
         </label>
-        <input
-          className={s.date}
-          id="invite-expiry"
-          type="datetime-local"
-          min={toBeijingPicker(now + 60000)}
-          value={draft.expires}
-          onChange={(e) => date(e.target.value)}
-          aria-invalid={!!draft.expires && !valid}
-          required
-        />
+        <ConfigProvider locale={zhCN} theme={{ token: { fontFamily: 'var(--artzoo-body-font)' } }}>
+          <DatePicker
+            id="invite-expiry"
+            className={s.expiryPicker}
+            value={draft.expires ? dayjs.utc(draft.expires) : null}
+            placeholder="选择日期和时间"
+            showTime={{ format: 'HH:mm', defaultOpenValue: earliest }}
+            format="YYYY-MM-DD HH:mm"
+            needConfirm
+            inputReadOnly
+            showNow={false}
+            disabled={busy}
+            minDate={earliest.startOf('day')}
+            cellRender={(date, { type, originNode }) =>
+              type === 'date' && dayjs.isDayjs(date) && date.format('YYYY-MM-DD') === today ? (
+                <div aria-current="date">{originNode}</div>
+              ) : (
+                originNode
+              )
+            }
+            defaultPickerValue={draft.expires ? dayjs.utc(draft.expires) : earliest}
+            disabledTime={(value) =>
+              value?.isSame(earliest, 'day')
+                ? {
+                    disabledHours: () => before(earliest.hour()),
+                    disabledMinutes: (hour) => (hour === earliest.hour() ? before(earliest.minute()) : [])
+                  }
+                : {}
+            }
+            classNames={{ popup: { root: 'activity-publisher-date-popup ' + s.expiryPopup } }}
+            getPopupContainer={(trigger) => trigger.closest<HTMLElement>('.ant-modal-wrap') ?? document.body}
+            popupAlign={{
+              offset: [0, 0],
+              overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true }
+            }}
+            onChange={(value) => date(value?.format('YYYY-MM-DDTHH:mm') ?? '')}
+            aria-invalid={!!draft.expires && !valid}
+            aria-required
+            aria-describedby={error ? 'invite-expiry-error' : undefined}
+          />
+        </ConfigProvider>
         <div role="group" aria-label="快捷有效期" className={s.quick}>
           {[1, 7, 30].map((days) => (
             <Button
@@ -151,14 +196,9 @@ function Create({
             </Button>
           ))}
         </div>
-        {problem && (
-          <p role="alert" className={p.error}>
-            {problem}
-          </p>
-        )}
-        {draft.expires && !valid && (
-          <p className={p.error} role="alert">
-            请选择晚于当前时间的有效期。
+        {error && (
+          <p id="invite-expiry-error" className={p.error} role="alert">
+            {error}
           </p>
         )}
       </section>
@@ -277,8 +317,6 @@ export default function Invitations({ actions }: { actions: HTMLDivElement | nul
   const status = (item: Invitation) => (
     <Tag tone={state(item) === '可使用' ? 'good' : 'muted'}>{state(item)}</Tag>
   );
-  const uses = (item: Invitation) =>
-    item.mode + (item.mode === '多次使用' ? ' · 已用 ' + item.uses + ' 次' : '');
 
   async function copy(item: Invitation, trigger: HTMLElement) {
     if (copying.current || !link(item, now)) return;
@@ -361,7 +399,7 @@ export default function Invitations({ actions }: { actions: HTMLDivElement | nul
                   {status(item)}
                 </span>
                 <span className={s.line}>
-                  <span>{uses(item)}</span>
+                  <span>{invitationUsage(item)}</span>
                   <span className={s.expiry}>
                     {item.revokedAt
                       ? time(item.revokedAt) + ' 已撤回'
@@ -443,7 +481,7 @@ export default function Invitations({ actions }: { actions: HTMLDivElement | nul
               <dt>受邀身份</dt>
               <dd>{current.membership}</dd>
               <dt>使用次数</dt>
-              <dd>{uses(current)}</dd>
+              <dd>{invitationUsage(current)}</dd>
               <dt>有效至</dt>
               <dd>{time(current.expiresAt)}</dd>
               <dt>创建人</dt>

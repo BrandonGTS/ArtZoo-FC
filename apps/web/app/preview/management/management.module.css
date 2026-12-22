@@ -13,10 +13,7 @@
   font-weight: 650;
 }
 .tabs :global(.ant-tabs-tab) + :global(.ant-tabs-tab) {
-  margin-inline-start: clamp(1rem, 3.1vw, 3rem);
-}
-.tabs :global(.ant-tabs-tab-active .ant-tabs-tab-btn) {
-  color: var(--artzoo-primary);
+  margin-inline-start: clamp(0.25rem, 0.8vw, 0.875rem);
 }
 .list {
   container: management / inline-size;
@@ -188,6 +185,20 @@ button.row:focus-visible,
   font-size: 1rem;
   color: var(--ink);
 }
+.dialog p.noticeText,
+.dialog textarea:global(.ant-input) {
+  color: var(--ink);
+  font: 400 1rem/1.75 var(--artzoo-body-font);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.records .noticeText {
+  font-family: var(--artzoo-body-font);
+  line-height: 1.65;
+  font-weight: 550;
+  text-align: start;
+}
 .clamp {
   display: -webkit-box;
   overflow: hidden;
@@ -296,8 +307,66 @@ button.row:focus-visible,
 .quick {
   margin-top: 0.75rem;
 }
+.dialog .expiryPicker:global(.ant-picker) {
+  width: 100%;
+  min-height: 2.625rem;
+  background: var(--activities-paper);
+  border-color: var(--line);
+}
+.expiryPopup:global(.ant-picker-dropdown) {
+  padding-block: 0.5rem;
+}
+.expiryPopup:global(.ant-picker-dropdown):not(:global(.ant-picker-dropdown-hidden))
+  :global(div.ant-picker-panel-container) {
+  max-block-size: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.expiryPopup :global(.ant-picker-cell-today .ant-picker-cell-inner)::before {
+  display: none;
+}
+.expiryPopup [aria-current='date'] :global(.ant-picker-cell-inner) {
+  outline: 1px solid var(--artzoo-primary);
+  outline-offset: -1px;
+}
+.expiryPopup :global(.ant-picker-footer) {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  background: var(--ant-color-bg-elevated, var(--activities-paper));
+}
+@media (width <= 600px) {
+  .expiryPopup:global(.ant-picker-dropdown.activity-publisher-date-popup) {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    padding-inline: 0.5rem;
+  }
+}
+@media (500px <= width <= 600px) and (height < 38rem) {
+  .expiryPopup:global(.activity-publisher-date-popup.ant-picker-dropdown)
+    :global(.ant-picker-panel-container .ant-picker-datetime-panel) {
+    flex-direction: row;
+  }
+  .expiryPopup:global(.activity-publisher-date-popup.ant-picker-dropdown)
+    :global(.ant-picker-panel-container .ant-picker-datetime-panel .ant-picker-time-panel) {
+    width: 8rem;
+    flex-shrink: 0;
+    border-top: 0;
+    border-inline-start: 1px solid var(--artzoo-line);
+  }
+  .expiryPopup:global(.activity-publisher-date-popup.ant-picker-dropdown)
+    :global(
+      .ant-picker-panel-container .ant-picker-datetime-panel .ant-picker-time-panel .ant-picker-content
+    ) {
+    flex: 1;
+  }
+}
 .quick button {
   flex: 1;
+}
+.dialog .quick button:global(.ant-btn) {
+  font-family: var(--artzoo-body-font);
+  font-variant-numeric: tabular-nums;
 }
 .quick button[aria-pressed='true'] {
   background: var(--ink);

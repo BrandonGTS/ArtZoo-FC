@@ -32,11 +32,10 @@ export interface CollectionFiltersProps extends CollectionTabsProps, CollectionS
 function TabsControl({ tabs, activeKey, onTabChange, disabled = false }: CollectionTabsProps) {
   return (
     <Tabs
-      className="collection-tabs"
+      className={'collection-tabs ' + styles.tabControl}
       activeKey={activeKey}
       type="line"
-      animated={{ inkBar: true, tabPane: false }}
-      indicator={{ align: 'center' }}
+      animated={false}
       classNames={{
         header: 'collection-tabs-header',
         indicator: 'collection-tabs-indicator',

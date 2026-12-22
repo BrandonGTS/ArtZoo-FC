@@ -74,7 +74,8 @@ export function Mark({ name }: { name: keyof typeof paths }) {
 }
 
 type Field = 'displayName' | 'gameLocation' | 'phone' | 'code' | 'password' | 'confirmPassword';
-type Failure = { field: string; message: string };
+type Failure = { field: string; message: string; needsActiveCode?: boolean };
+const expiredCode = '验证码已失效，请重新获取。';
 
 export default function AccountForm(props: Props) {
   const offline = useOffline();
@@ -110,7 +111,8 @@ export default function AccountForm(props: Props) {
   const sent = number ? codes[number] : undefined;
   const { remaining, active } = previewCodeState(sent, mode, now, invitation?.token);
   const expired = !login && sent?.purpose === mode && !active;
-  const error = failure;
+  const error = expired && failure?.needsActiveCode ? undefined : failure;
+  const showExpiry = expired && error?.field !== 'code';
   const timing = !login && (remaining > 0 || active);
 
   useEffect(() => {
@@ -161,7 +163,11 @@ export default function AccountForm(props: Props) {
     const shown = ['code', 'phone', 'password', 'confirmPassword', 'displayName', 'gameLocation'].includes(
       target
     );
-    fail({ field: shown ? target : field, message: detail.fieldErrors?.[key] ?? detail.message });
+    fail({
+      field: shown ? target : field,
+      message: detail.fieldErrors?.[key] ?? detail.message,
+      needsActiveCode: detail.code === 'INVALID_CODE'
+    });
   }
   async function send() {
     if (!number)
@@ -208,8 +214,9 @@ export default function AccountForm(props: Props) {
         if (submittedPhone !== number || sent?.purpose !== mode)
           return fail({ field: 'code', message: '请先获取验证码' });
         if (!previewCodeState(sent, mode, Date.now(), invitation?.token).active)
-          return fail({ field: 'code', message: '验证码已失效，请重新获取' });
-        if (!/^\d{6}$/.test(value('code'))) return fail({ field: 'code', message: '请输入 6 位数字验证码' });
+          return fail({ field: 'code', message: expiredCode });
+        if (!/^\d{6}$/.test(value('code')))
+          return fail({ field: 'code', message: '请输入 6 位数字验证码', needsActiveCode: true });
       }
       if (!value('password')) return fail({ field: 'password', message: '请输入密码' });
       if (!login) validatePassword(value('password'), value('confirmPassword'));
@@ -252,8 +259,13 @@ export default function AccountForm(props: Props) {
   function control(key: Field) {
     return {
       id: prefix + key,
-      'aria-invalid': error?.field === key,
-      'aria-describedby': error?.field === key ? prefix + 'error' : undefined
+      'aria-invalid': error?.field === key || (key === 'code' && showExpiry),
+      'aria-describedby':
+        error?.field === key
+          ? prefix + 'error'
+          : key === 'code' && showExpiry
+            ? prefix + 'expired'
+            : undefined
     };
   }
   function field(key: Field, label: string, children: ReactNode, aside?: ReactNode) {
@@ -416,18 +428,14 @@ export default function AccountForm(props: Props) {
           若手机号已注册，短信将发至该号码。验证码 5 分钟内有效。
         </p>
       )}
-      {!change && expired && (
-        <p role="alert" className={s.error}>
-          验证码已失效，请重新获取。
+      {showExpiry && (
+        <p id={prefix + 'expired'} role="alert" className={s.error}>
+          {expiredCode}
         </p>
       )}
-      {change && (
-        <p role={expired ? 'alert' : 'status'} className={s.codeHint}>
-          {expired
-            ? '验证码已失效，请重新获取。'
-            : active
-              ? '验证码已发送，5 分钟内有效。'
-              : '请向绑定手机获取验证码。'}
+      {change && !expired && (
+        <p role="status" className={s.codeHint}>
+          {active ? '验证码已发送，5 分钟内有效。' : '请向绑定手机获取验证码。'}
         </p>
       )}
       {offline && (
