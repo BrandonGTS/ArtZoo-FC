@@ -10,7 +10,7 @@ button.close[type] {
   padding: 0;
   border: 0;
   border-radius: var(--artzoo-dialog-close-radius);
-  background: var(--artzoo-fill);
+  background: transparent;
   color: var(--artzoo-heading);
   cursor: pointer;
   pointer-events: auto;

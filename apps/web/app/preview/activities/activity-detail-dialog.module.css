@@ -156,6 +156,11 @@
   margin-block-start: calc(var(--detail-clip-top) + var(--detail-control-inset));
 }
 
+/* Outline the close glyph over the cover without filling its hit area. */
+.controls > button:not(:hover, :active, :focus-visible) img {
+  filter: var(--artzoo-dialog-close-outline);
+}
+
 .dialog :global(.operation-menu-popup[role='menu']) .moderationMenuItem:global(.ant-btn) {
   color: color-mix(in srgb, var(--ant-color-error) 78%, var(--artzoo-secondary));
 }
