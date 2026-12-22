@@ -1,162 +1,161 @@
 'use client';
 
-import { usePreviewAccount } from '../profile/preview-account';
-import { beijingDateKey, type Identity } from '@artzoo/domain';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { homeOverlay } from '../list-navigation';
+import { usePathname } from 'next/navigation';
 import { ConfigProvider } from 'antd';
-import { Deliveries } from '../messages/received';
+import { usePreviewAccount } from '../profile/preview-account';
 import { Checkin, SignInCalendar } from './checkin';
-import { createTicketSession, playerTickets } from './ticket-session';
-import { accountRequest, errorDetail } from '../../../components/account/api';
-import { useAuthSession } from '../../../components/auth-session';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { samples, ticketForViewer } from './sample-tickets';
+import { artzooTheme } from '../../../components/astra-theme';
+import { apiRead, errorDetail, useAstra } from '../client';
+import { useOffline } from '../use-offline';
+import { checkinPath, checkinWriter, readCheckins, nextMidnight } from './checkin-client';
 import {
-  readReveals,
-  saveReveal,
-  nextAttempt,
-  participated,
-  type Attempt,
-  type LotteryAction
-} from './ticket-state';
-import {
-  createContext,
-  useContext,
-  type ReactNode,
-  useState,
-  useRef,
-  useEffect,
-  useEffectEvent,
-  useSyncExternalStore
-} from 'react';
-import { useLotteryList } from '../../../components/lottery/lottery-browser';
-import { artzooTheme } from '../../../components/providers';
+  lotteryPath,
+  lotteryWriter,
+  readTickets,
+  mayKeepReason,
+  type ModerationDraft,
+  type LotteryLookup,
+  type Action
+} from './lottery-client';
+import { invalidateTickets, useTicketChannel, useLotteryRefresh } from './lottery-signals';
+import type { ticketPins } from './reveal-client';
 import styles from './tickets.module.css';
 
-// Expose the same AntD tokens on the ticket grids and the portal dialogs.
 export const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
 
-const visitor: Identity = { id: 'anonymous', displayName: null, membership: 'FRIEND', active: false };
-type Tickets = ReturnType<typeof createTicketSession>;
-const GuestTickets = createContext<{
-  book: Tickets;
-  state: ReturnType<Tickets['snapshot']>;
-  person: Identity;
-  own: ReturnType<typeof playerTickets>;
-} | null>(null);
+function useSubmission(scope: string) {
+  const [sending, setSending] = useState<string>();
+  const active = useRef<AbortController>(undefined);
+  const { notify, contextHolder } = useFeedbackMessage();
+  const offline = useOffline();
+  useEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = undefined;
+    },
+    [scope]
+  );
+  async function submit(send: () => Promise<unknown>, message: string) {
+    if (active.current || offline) return false;
+    const request = new AbortController();
+    active.current = request;
+    setSending(scope);
+    try {
+      await send();
+      if (request.signal.aborted) {
+        // The write still completed after navigation. Invalidate without acting on a new dialog.
+        invalidateTickets();
+        return false;
+      }
+      notify('success', message);
+      invalidateTickets();
+      return true;
+    } catch (error) {
+      if (!request.signal.aborted) {
+        const detail = errorDetail(error);
+        notify('error', detail.message);
+        if (detail.code === 'CONFLICT' || detail.code === 'NOT_FOUND') invalidateTickets();
+      }
+      return false;
+    } finally {
+      if (!request.signal.aborted) {
+        active.current = undefined;
+        setSending(undefined);
+      }
+    }
+  }
+  return { busy: sending === scope, offline, submit, notify, contextHolder };
+}
 
-export function GuestTicketProvider({ children }: { children: ReactNode }) {
-  const { access, players } = usePreviewAccount();
-  const [book] = useState(() => createTicketSession(samples, Date.now()));
-  const state = useSyncExternalStore(book.subscribe, book.snapshot, book.snapshot);
-  const person = players.find((p) => p.id === access.accountId) ?? visitor;
-  const own = playerTickets(state, person);
+export function TicketProvider({ children }: { children: ReactNode }) {
+  const { access } = usePreviewAccount();
+  const path = usePathname();
+  const scope = access.accountId;
   const [calendar, show] = useState<string>();
-  if (calendar && calendar !== person.id) show(undefined);
-  const today = beijingDateKey(state.now);
-  const done = own.days.some((t) => beijingDateKey(t) === today);
-  const next = book.next();
-  const tick = useEffectEvent(() => book.tick(Date.now(), players));
-  useEffect(() => {
-    const refresh = () => tick();
-    const timer = window.setTimeout(refresh, Math.max(0, next - Date.now()) + 10);
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('focus', refresh);
-    };
-  }, [next]);
+  const open = access.signed && calendar === scope;
+  const active =
+    access.signed &&
+    (open || path === '/' || homeOverlay(path) || path === '/lotteries' || path.startsWith('/lotteries/'));
+  const { busy, offline, submit, contextHolder } = useSubmission(scope);
+  const sign = useMemo(() => checkinWriter(scope), [scope]);
+  const current = useAstra(active ? checkinPath(scope) : null, scope, 60000, readCheckins);
+  const data = current.data;
+  useTicketChannel();
+  useLotteryRefresh(active, current.refresh, data ? nextMidnight(data.now) - data.now : undefined);
+  const ready = !!data && !current.loading && !offline && !busy;
   return (
-    <GuestTickets.Provider value={{ book, state, person, own }}>
-      <Checkin.Provider
-        value={{ today, done, show: () => show(person.id), sign: () => book.checkin(person, Date.now()) }}
-      >
-        <Deliveries accountId={access.accountId} items={state.receipts}>
-          {children}
-        </Deliveries>
-        {person.active && calendar === person.id && (
-          <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-            <SignInCalendar days={own.days} tickets={own.rows} close={() => show(undefined)} />
-          </ConfigProvider>
-        )}
-      </Checkin.Provider>
-    </GuestTickets.Provider>
+    <Checkin.Provider
+      value={{
+        ...current,
+        today: data?.today ?? '',
+        done: !!data?.done,
+        open,
+        ready,
+        busy,
+        show() {
+          if (access.signed) show(scope);
+        },
+        sign() {
+          if (ready && !data.done) void submit(() => sign(scope, data), '签到成功');
+        }
+      }}
+    >
+      {contextHolder}
+      {children}
+      {open && (
+        <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+          <SignInCalendar key={scope} viewer={scope} close={() => show(undefined)} />
+        </ConfigProvider>
+      )}
+    </Checkin.Provider>
   );
 }
 
-export function useSealedTicket(example?: (typeof samples)[number]) {
-  const { own } = useContext(GuestTickets)!;
-  return !!example && participated(example) && !own.seen.has(example.id);
-}
+const success = { join: '已参加抽奖', leave: '已退出抽奖', cancel: '已取消抽奖', moderate: '已删除违规抽奖' };
 
-// A sealed result must stay private even in the simulated account's collection.
-export function useRevealedSampleWins(accountId: string) {
-  const { players } = usePreviewAccount();
-  const { state } = useContext(GuestTickets)!;
-  const { rows, seen } = playerTickets(state, players.find((p) => p.id === accountId) ?? visitor);
-  return rows.filter((row) => row.state === 'DRAWN' && row.result && row.mine.prize && seen.has(row.id));
-}
-
-export function usePreviewTickets(path: string | null, ongoing: boolean) {
-  const [revision, reload] = useState(0);
-  const list = useLotteryList(path, false, revision);
-  const { data } = list;
-  // Re-read around the scheduled time. Only the server can declare the draw complete.
-  useEffect(() => {
-    if (!ongoing || !data?.items.length) return;
-    const remaining = Math.min(
-      ...data.items.map((row) => Date.parse(row.drawAt) - Date.parse(row.serverNow))
-    );
-    const timer = setTimeout(
-      () => reload((value) => value + 1),
-      remaining > 0 ? Math.min(remaining, 86400000) : 10000
-    );
-    return () => clearTimeout(timer);
-  }, [data, ongoing, revision, reload]);
-  const { session } = useAuthSession();
-  const actor = session?.user;
-  const { access, viewer, players } = usePreviewAccount();
-  const { book, own, person } = useContext(GuestTickets)!;
-  const publish = (row: (typeof samples)[number]) => book.publish(row, access, viewer.name);
-  const remove = (id: string) => book.remove(id, access);
-  const draw = (id: string) => book.previewDraw(id, person, players, Date.now());
-  const examples = own.rows.map((row) => ticketForViewer(row, access));
-  const [memberReveals, setSeen] = useState(() => readReveals(actor?.id));
-  const seen = actor ? memberReveals : own.seen;
-  function reveal(id: string, time: number) {
-    if (!actor) return book.reveal(id, person, time);
-    setSeen((previous) => new Map(previous).set(id, time));
-    saveReveal(actor.id, id, time);
-  }
-  const [busy, setBusy] = useState<string[]>([]);
-  const pending = useRef(new Map<string, Attempt>());
-  const feedback = useFeedbackMessage();
-
-  async function change(id: string, action: LotteryAction) {
-    if (!actor) return book.change(id, action, person, Date.now());
-    if (busy.includes(id)) return false;
-    const command = id + '/' + action;
-    const attempt = nextAttempt(action, pending.current.get(id));
-    pending.current.set(id, attempt);
-    setBusy((ids) => [...ids, id]);
-    try {
-      await accountRequest('/api/lotteries/' + command, {
-        method: 'POST',
-        body: { idempotencyKey: attempt.key }
-      });
-      pending.current.delete(id);
-      if (action !== 'join') feedback.notify('success', action === 'cancel' ? '抽奖已取消' : '已退出抽奖');
-      return true;
-    } catch (failure) {
-      feedback.notify('error', errorDetail(failure).message);
-      return false;
-    } finally {
-      setBusy((ids) => ids.filter((item) => item !== id));
-      reload((value) => value + 1);
+export function usePreviewTickets(lookup?: LotteryLookup, pins?: ReturnType<typeof ticketPins>) {
+  const { access } = usePreviewAccount();
+  const scope = access.accountId;
+  const path = lotteryPath(lookup, scope);
+  const read = useCallback(
+    (path: string, signal: AbortSignal) => readTickets(scope, pins?.path(path) ?? path, signal, apiRead),
+    [scope, pins]
+  );
+  const page = useAstra(path, scope, 30000, read);
+  const write = useMemo(() => lotteryWriter(scope), [scope]);
+  const { submit, offline, busy, ...feedback } = useSubmission(scope + ':' + path);
+  const rows = page.data?.items ?? [];
+  // Keep only unsent text through a transient outage. The old ticket and
+  // private choices are not a source of authority while fresh data is missing.
+  const id = lookup && 'id' in lookup ? lookup.id : undefined;
+  const [saved, save] = useState<ModerationDraft>();
+  const keep = saved && mayKeepReason(saved, access, id, rows[0], page.code);
+  if (saved && !keep) save(undefined);
+  const draft = {
+    reason: keep ? saved.reason : '',
+    change(reason: string) {
+      const row = rows[0];
+      save(
+        reason && id && row?.canModerate && access.superAdmin && !row.isCreator
+          ? { owner: scope, id, revision: row.revision, reason }
+          : undefined
+      );
     }
+  };
+  const now = page.data?.now ?? 0;
+  const deadline = Math.min(
+    ...rows
+      .map((row) => (row.seen && !row.mine.prize ? row.seen + 7 * 86400000 : Date.parse(row.drawAt)))
+      .filter((t) => t > now)
+  );
+  useLotteryRefresh(!!path, page.refresh, deadline - now);
+  async function change(id: string, action: Action, reason?: string) {
+    const row = rows.find((row) => row.id === id);
+    if (!row || page.loading || !access.signed) return false;
+    return submit(() => write(access, row, action, reason), success[action]);
   }
-
-  const catalog = { examples, draw, publish, remove };
-  return { ...list, ...feedback, ...catalog, revision, reload, busy, change, seen, reveal };
+  return { ...page, ...feedback, rows, busy, offline, change, draft };
 }

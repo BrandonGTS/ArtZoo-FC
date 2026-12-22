@@ -2,76 +2,109 @@ import type { ComponentProps } from 'react';
 import type MenuIcon from '../profile/menu-icon';
 import { getPreviewPage, getStandalonePage } from '../preview-pages';
 
-// Only these controls can open the next example. They navigate inside the demo
-// or select a draft, never issue a code, confirm, or change the visitor's data.
-const openers = {
-  menu: '[aria-label$="的个人菜单"]',
-  post: 'button[aria-label$="的分享详情"]',
-  activity: 'button[aria-label^="活动详情："]',
-  seat: '[aria-label="报名席位"] button:not([data-occupied]):not([data-registered])',
-  album: 'button[aria-label^="打开相册"]:has(img)',
-  wish: '[data-compose]',
-  lottery: 'article:not([data-kind="MONTHLY"]) button[aria-label^="查看详情"]',
-  day: 'button[aria-label="显示创建活动卡片"]',
-  host: '[data-guide="create"]',
-  fishing: 'button[aria-label="活动详情：海钓之夜"]',
-  appeal: '[data-guide="appeal"]',
-  edit: '[data-guide="edit"]',
-  settings: '[data-guide="settings"]',
-  groups: '[data-guide="groups"]'
-};
+// A lesson describes a local illustration. These are labels, never selectors for the live app.
 export const targets = {
-  ...openers,
-  navigation: '[data-preview-nav-scroll]',
-  feature: '[aria-label="相册图片"] a',
-  recent: '[aria-label="近期活动"] button[aria-haspopup="dialog"]',
-  ticket: '[data-depth="0"]',
-  bell: '[aria-label^="消息，"]',
-  searchDaily: '[aria-label="搜索分享"]',
-  compose: '[data-guide="post"]',
-  like: '[aria-label="完整分享内容"] [aria-label="点赞"]',
-  reply: '[aria-label="回复区"] [data-guide="reply"]',
-  today: '[aria-current="date"]',
-  times: 'dialog[open] section:has(dd time)',
-  confirm: 'dialog[open] dialog[open] form',
-  tabs: '[role="tablist"]',
-  upload: '[aria-label="照片缩略图"] li:first-child button',
-  photo: 'button[aria-label^="查看 第"]',
-  shuffle: '[data-shuffle]',
-  title: '[data-wish-form] [name="title"]',
-  time: '[data-wish-form] [name="time"]',
-  pin: '[data-wish-form] [type="submit"]',
-  stamp: 'article[data-kind="MONTHLY"]',
-  prizes: '[aria-label="奖品清单"]',
-  kind: '[role="dialog"] fieldset',
-  name: '[data-guide="title"]',
-  publish: '[aria-label="活动预览"] [type="submit"]',
-  period: '[aria-label="活动时间"]',
-  mine: '[data-registered]',
-  withdraw: 'dialog[open] [data-guide="withdraw"]',
-  standing: '[data-guide="points"]',
-  reason: '[role="dialog"] textarea',
-  unread: '[role="switch"]',
-  wave: '[data-message="wave"] + button',
-  comment: '[data-message="comment"]',
-  searchMembers: '[aria-label="搜索成员昵称"]',
-  member: '[data-home-card-link="guest"]',
-  cover: '[data-guide="cover"]',
-  portrait: '[aria-label="更换头像"]',
-  jobs: '[aria-label="擅长的职业"] button',
-  group: '[role="dialog"] [data-guide="group"]',
-  issue: '[data-guide="issue"]'
+  menu: '个人菜单',
+  post: '分享详情',
+  activity: '部队合照',
+  seat: '选择席位',
+  album: '打开相册',
+  wish: '添加心愿单',
+  lottery: '普通抽奖',
+  day: '创建活动卡片',
+  host: '创建一个活动',
+  fishing: '海钓之夜',
+  appeal: '发起申诉',
+  edit: '编辑资料',
+  settings: '账号设置',
+  groups: '绑定 QQ',
+  navigation: '主导航',
+  announcement: '查看完整公告',
+  guestContact: '联系我们',
+  feature: '精选相册',
+  recent: '近期活动',
+  ticket: '公会抽奖',
+  bell: '消息',
+  searchDaily: '搜索分享',
+  compose: '说点什么',
+  like: '点赞',
+  reply: '回复',
+  today: '今天',
+  times: '时间信息',
+  confirm: '确认报名',
+  tabs: '全部',
+  upload: '上传照片',
+  photo: '查看照片',
+  shuffle: '重新排列',
+  title: '心愿名称',
+  time: '时间',
+  pin: '发布心愿',
+  stamp: '点击签到',
+  prizes: '奖品清单',
+  kind: '副本 · 聚会 · 线下',
+  name: '活动名称',
+  publish: '发布活动',
+  period: '当前　历史',
+  mine: '我的席位',
+  withdraw: '退出报名',
+  standing: '当前记点',
+  reason: '申诉理由',
+  unread: '仅看未读',
+  wave: '回个招呼',
+  comment: '评论通知',
+  searchMembers: '搜索成员昵称',
+  member: '成员主页',
+  cover: '更换封面',
+  portrait: '更换头像',
+  jobs: '擅长的职业',
+  group: '选择目标群',
+  issue: '生成一次性密钥',
+  tasks: '栏目待办数',
+  reviews: '申诉处理',
+  letters: '访客留言',
+  publishNotice: '公告管理',
+  invitations: '成员与邀请',
+  delivery: 'QQ 机器人'
 };
+
+const openers = new Set<keyof typeof targets>([
+  'menu',
+  'post',
+  'activity',
+  'seat',
+  'album',
+  'wish',
+  'lottery',
+  'day',
+  'host',
+  'fishing',
+  'appeal',
+  'edit',
+  'settings',
+  'groups'
+]);
 export type Step = [target: keyof typeof targets, heading: string, detail: string];
 type Icon = ComponentProps<typeof MenuIcon>['name'];
 export type Lesson = { id: string; icon: Icon; title: string; aliases: string; page: string; steps: Step[] };
 
 export function opensExample([key]: Step) {
-  return Object.hasOwn(openers, key);
+  return openers.has(key);
 }
 
 export function nextExample(steps: Step[], opened: number, index: number) {
   return steps.findIndex((step, i) => i >= opened && i < index && opensExample(step));
+}
+
+// Rebuild each panel from its steps so going backwards never has to replay an action.
+export function examplePanel(steps: Step[], index: number) {
+  let start = 0;
+  let next = nextExample(steps, start, index);
+  while (next >= 0) {
+    start = next + 1;
+    next = nextExample(steps, start, index);
+  }
+  const end = nextExample(steps, start, steps.length);
+  return steps.slice(start, end < 0 ? steps.length : end + 1);
 }
 
 const examples: Record<string, string> = {
@@ -85,7 +118,17 @@ function lesson(id: string, icon: Icon, title: string, aliases: string, steps: S
 export const lessons = [
   lesson('home', 'home', '认识公会手记', '新手入门 导航', [
     ['navigation', '从首页出发', '用左侧导航切换页面，点「首页」回到公会手记。'],
-    ['feature', '翻看精选相册', '点照片标题打开整本相册。想看其他精选，可以用圆点切换。'],
+    [
+      'announcement',
+      '读完顶部公告',
+      '点击公告文字查看全文。关闭后回到刚才的位置。没有展示中的公告时，这里显示「暂无公告」。'
+    ],
+    [
+      'guestContact',
+      '访客联系管理员',
+      '以访客身份浏览时，点右上角「联系我们」。填写联系方式和想说的话，再点「提交留言」。只有管理员能查看。'
+    ],
+    ['feature', '翻看精选相册', '点照片原地看大图，点标题打开整本相册。用圆点切换其他精选。'],
     ['recent', '看看最近的活动', '左右滑动卡片切换场次。点「活动详情」查看集合地点和空位。'],
     ['ticket', '参加公会抽奖', '点券面看奖品和开奖时间。普通券直接撕票，签到券要先攒够天数。'],
     ['bell', '查收新消息', '铃铛亮起小圆点时有新消息。展开后点「查看全部消息」进入消息中心。'],
@@ -113,10 +156,10 @@ export const lessons = [
   ]),
   lesson('wishes', 'wishes', '发现与发布心愿', '许愿 发心愿 心愿单', [
     ['shuffle', '翻一翻心愿板', '点这里重新排列便签。打开心愿，可以表示感兴趣或留言。'],
-    ['wish', '写一张新便签', '想约人做点什么？点「添加心愿单」写下计划。'],
+    ['wish', '写一张新便签', '正式成员可以点「添加心愿单」写下计划。亲友可以表示感兴趣或留言。'],
     ['title', '说清想做的事', '先取个名字，比如「周末一起挖宝」，再选分类。'],
     ['time', '约个方便的时间', '写下大致时间，再补充人数、地点或其他想法。配图可以留空。'],
-    ['pin', '把心愿贴上去', '检查内容再发布。之后可以打开自己的便签，查看感兴趣的伙伴和回复。']
+    ['pin', '把心愿贴上去', '检查内容再发布。打开自己的便签，点右上角的「…」可以编辑心愿。']
   ]),
   lesson('lotteries', 'lotteries', '签到与抽奖', '中奖 领奖 开奖结果', [
     [
@@ -132,7 +175,7 @@ export const lessons = [
     ['day', '找到创建入口', '正式成员先选日期。当天已有活动时，点最后一个圆点切到创建卡片。'],
     ['host', '开始创建', '点「创建一个活动」，日期沿用月历上的选择。'],
     ['kind', '选活动类型', '按玩法选副本、聚会或线下活动。副本可以设置职业要求和多期安排。'],
-    ['name', '写清活动信息', '填写名称、地点和开始时间。检查人数或席位，再补充安排和要求。'],
+    ['name', '写清活动信息', '填写名称和开始时间。副本和线下活动可补充集合说明，游客看不到。'],
     ['publish', '发布前预览', '核对卡片上的信息，确认后再发布。后续可以从「我的活动」管理。']
   ]),
   lesson('my-activities', 'history', '管理我的活动', '退出活动 取消报名 换位', [
@@ -150,15 +193,19 @@ export const lessons = [
   ]),
   lesson('messages', 'bell', '查看和回复消息', '未读消息 回个招呼 通知', [
     ['bell', '从铃铛进入', '点铃铛预览最近的消息，点「查看全部消息」打开消息中心。'],
-    ['tabs', '按来源找消息', '切到互动、活动、抽奖或系统，可以再按具体类型筛选。'],
-    ['unread', '只看还没读的', '打开开关筛选未读。单条消息右上角的菜单可以切换已读状态。'],
-    ['wave', '回应招呼', '点「回个招呼」选一个表情。收到的招呼和对方的回应会分开显示。'],
+    ['tabs', '按来源找消息', '切到互动、活动、抽奖或系统。互动和活动还可以按具体类型筛选。'],
+    [
+      'unread',
+      '只看还没读的',
+      '打开开关筛选未读。「本类已读」会处理筛选下的所有页，点提示中的「撤销」可以恢复。'
+    ],
+    ['wave', '回应招呼', '点「回个招呼」选一个表情。招呼和回应分开显示，隔天也能回应之前的招呼。'],
     ['comment', '回到相关内容', '点评论通知直接看日常详情。关闭详情后，消息列表仍停在原来的位置。']
   ]),
   lesson('members', 'members', '查找公会成员', '找人 搜索成员 打招呼', [
     ['tabs', '浏览成员名册', '在头像菜单打开「成员名册」，可以只看正式成员或其他亲友。'],
     ['searchMembers', '按昵称搜索', '输入昵称的一部分，按回车或点放大镜查找。清空关键词可恢复列表。'],
-    ['member', '看看成员主页', '点名片看个人介绍和职业。还可以在主页打招呼，每人每天一次。']
+    ['member', '看看成员主页', '点名片看个人介绍和职业。每天可以向同一位成员打一次招呼，按北京时间换日。']
   ]),
   lesson('profile', 'profile', '装扮个人主页', '查看个人主页 修改昵称 更换头像', [
     ['cover', '换张喜欢的封面', '从头像菜单打开个人主页。点「更换封面」选择图片，调整位置后保存。'],
@@ -175,26 +222,69 @@ export const lessons = [
   ])
 ];
 
-export function searchLessons(query: string) {
+type HelpRole = 'NONE' | 'ADMIN' | 'SUPER_ADMIN';
+function topics(role: HelpRole) {
+  if (role === 'NONE') return lessons;
+  const steps: Step[] = [
+    ['tasks', '查看栏目旁的数字', '数字只统计你能处理的待办。选择带数字的栏目查看详情，全部处理后数字消失。'],
+    [
+      'reviews',
+      '核对申诉记录',
+      '先查看当时的活动和变更后的点数。如果是你自己的申诉，或原记录由你登记，请交给其他管理员。'
+    ],
+    [
+      'letters',
+      '处理访客留言',
+      '打开留言查看联系信息。处理完再标记为已处理，之后可在「已处理」里查看。请勿转发联系方式。'
+    ],
+    ['publishNotice', '核对公告内容', '新公告发布后立即展示。可停止展示，也可以从发布历史中重新展示。']
+  ];
+  if (role === 'SUPER_ADMIN')
+    steps.push(
+      [
+        'invitations',
+        '管理成员与邀请',
+        '核对账号后再调整身份或权限。停用前请逐项查看影响。邀请链接只交给受邀人。'
+      ],
+      [
+        'delivery',
+        '核实群消息',
+        '先核对群内是否已收到消息，再选已送达或关闭记录，填写依据并确认。两种处理都不会再次发送。'
+      ]
+    );
+  return [...lessons, lesson('management', 'shield', '处理管理待办', '管理中心 审核', steps)];
+}
+
+export function helpTopicId(path: string) {
+  if (path === '/activities/new' || /^\/activities\/[^/]+\/edit$/.test(path)) return 'host';
+  return (getStandalonePage(path) ?? getPreviewPage(path))?.id;
+}
+export function searchLessons(query: string, source: Lesson[] = lessons) {
   const normalize = (s: string) => s.toLowerCase().replace(/\s/g, '');
   const text = normalize(query)
     .replace(/^(怎么|如何|怎样|我要|我想)(?=.)/, '')
     .replace(/[?？]$/, '');
   const matches = (s: string) => normalize(s).includes(text);
   const primary = ({ id, title, aliases }: Lesson) => {
-    const path = '/preview/' + id;
+    const path = id === 'home' ? '/' : '/' + id;
     const page = getStandalonePage(path) ?? getPreviewPage(path);
     return [title, page?.label ?? '', ...aliases.split(' ')].some(matches);
   };
-  const rows = lessons.filter(
+  const rows = source.filter(
     (item) => primary(item) || item.steps.some(([, title, body]) => matches(title) || matches(body))
   );
   return rows.sort((a, b) => Number(primary(b)) - Number(primary(a)));
 }
 
-export function helpTopics(current: string | undefined, query: string, expanded: boolean) {
-  const featured = lessons.find((topic) => topic.id === current) ?? lessons[0]!;
-  const others = lessons.filter((topic) => topic !== featured);
-  const rows = query.trim() ? searchLessons(query) : expanded ? others : others.slice(0, 6);
+export function helpTopics(
+  current: string | undefined,
+  query: string,
+  expanded: boolean,
+  role: HelpRole = 'NONE'
+) {
+  const available = topics(role);
+  const featured = available.find((topic) => topic.id === current) ?? lessons[0]!;
+  const others = available.filter((topic) => topic !== featured);
+  const rows = query.trim() ? searchLessons(query, available) : expanded ? others : others.slice(0, 6);
   return { featured, rows };
 }

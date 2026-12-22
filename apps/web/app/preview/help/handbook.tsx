@@ -6,23 +6,22 @@ import { profileDialog } from '../profile/profile-dialog';
 import MenuIcon from '../profile/menu-icon';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import daily from '../daily/daily-preview.module.css';
-import { helpTopics, type Lesson } from './lessons';
-import type { GuideStatus } from './spotlight';
+import { usePreviewAccount } from '../profile/preview-account';
+import { helpTopics, helpTopicId, type Lesson } from './lessons';
 import Walkthrough from './walkthrough';
 import s from './handbook.module.css';
 
 export default function Handbook({ current, close }: { current?: string; close(): void }) {
-  const [selection, select] = useState<{ lesson: Lesson; cover: boolean }>();
-  const [launch, report] = useState<GuideStatus>('waiting');
+  const [selection, select] = useState<Lesson>();
   const [query, search] = useState('');
   const [expanded, expand] = useState(false);
   const [closing, hide] = useState(false);
-  const { featured, rows } = helpTopics(current, query, expanded);
+  const { role } = usePreviewAccount();
+  const { featured, rows } = helpTopics(helpTopicId(current ?? '/'), query, expanded, role);
   const searching = !!query.trim();
 
   function leave() {
     select(undefined);
-    report('waiting');
   }
   function dismiss() {
     leave();
@@ -32,18 +31,8 @@ export default function Handbook({ current, close }: { current?: string; close()
     leave();
     search(value);
   }
-  function entry(lesson: Lesson, cover = false) {
-    const selected = selection?.lesson === lesson && selection.cover === cover;
-    const busy = selected && launch !== 'ready' && launch !== 'error';
-    return {
-      type: 'button' as const,
-      'aria-busy': busy,
-      onClick: () => {
-        if (busy) return;
-        report('waiting');
-        select({ lesson, cover });
-      }
-    };
+  function entry(lesson: Lesson) {
+    return { type: 'button' as const, onClick: () => select(lesson) };
   }
 
   return (
@@ -59,16 +48,16 @@ export default function Handbook({ current, close }: { current?: string; close()
         closable={{ 'aria-label': '关闭' }}
         footer={null}
         open={!closing}
-        keyboard={launch !== 'ready'}
+        keyboard={!selection}
         onCancel={dismiss}
         afterClose={close}
       >
         <div className={s.book}>
-          <button {...entry(featured, true)} className={s.cover} data-page={featured.page}>
+          <button {...entry(featured)} className={s.cover} data-page={featured.page}>
             <small>本页推荐</small>
             <strong>{featured.title}</strong>
             <span>
-              {selection?.cover && launch === 'loading' ? '加载中' : '开始引导'}
+              开始引导
               <MenuIcon name="down" />
             </span>
           </button>
@@ -84,19 +73,12 @@ export default function Handbook({ current, close }: { current?: string; close()
               searchLabel="搜索教程"
             />
           </div>
-          {launch === 'error' && selection && (
-            <p role="alert">
-              「{selection.lesson.title}」暂时无法载入。
-              <button {...entry(selection.lesson, selection.cover)}>重试</button>
-            </p>
-          )}
           <div className={s.list}>
             {rows.map((topic) => (
               <button key={topic.id} {...entry(topic)}>
                 <MenuIcon name={topic.icon} />
                 {topic.title}
                 <small>
-                  {!selection?.cover && selection?.lesson === topic && launch === 'loading' && '加载中'}
                   <MenuIcon name="down" />
                 </small>
               </button>
@@ -119,15 +101,7 @@ export default function Handbook({ current, close }: { current?: string; close()
           )}
         </div>
       </PaperModal>
-      {selection && launch !== 'error' && (
-        <Walkthrough
-          key={selection.lesson.id}
-          lesson={selection.lesson}
-          onLaunch={report}
-          back={leave}
-          exit={dismiss}
-        />
-      )}
+      {selection && <Walkthrough key={selection.id} lesson={selection} back={leave} exit={dismiss} />}
     </ConfigProvider>
   );
 }

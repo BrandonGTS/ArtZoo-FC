@@ -2,12 +2,13 @@
 
 import { useOffline, offlineDraft } from '../use-offline';
 import { Button, Input } from 'antd';
-import { useEffect, useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import ContactModal from './contact-modal';
-import { validateContact, type ContactErrors } from './preview-contact';
+import { guestErrors } from './contact-client';
+import { validateContact, type ContactErrors, type Draft } from './preview-contact';
 import s from './contact.module.css';
 
 // A phone's keyboard can shrink just the visual viewport while the page stays full height.
@@ -51,22 +52,8 @@ export default function GuestContact() {
     busy = state === 'sending',
     sent = state === 'sent';
 
-  useEffect(() => {
-    if (!open || !busy || !submit) return;
-    const timer = window.setTimeout(() => {
-      if (!navigator.onLine) return change('ready');
-      const error = submit({ qq: qq.trim(), message: message.trim() });
-      if (error) {
-        fail({ form: error });
-        change('ready');
-      } else {
-        setQQ('');
-        setMessage('');
-        change('sent');
-      }
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [open, busy, submit, qq, message]);
+  const attempt = useRef<(Draft & { requestId: string }) | null>(null);
+  const sending = useRef(false);
 
   return (
     <ContactModal
@@ -89,7 +76,7 @@ export default function GuestContact() {
             <Button disabled={busy} onClick={closeAccount}>
               取消
             </Button>
-            <Button type="primary" htmlType="submit" form={id} disabled={busy || offline}>
+            <Button type="primary" htmlType="submit" form={id} disabled={busy || offline || !submit}>
               {busy ? '提交中…' : errors.form ? '重新提交' : '提交留言'}
             </Button>
           </>
@@ -110,16 +97,37 @@ export default function GuestContact() {
           aria-busy={busy}
           autoComplete="off"
           noValidate
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            if (offline || busy || !submit) return;
+            if (offline || busy || sending.current || !submit) return;
+            const form = event.currentTarget;
             const errors = validateContact({ qq, message });
             fail(errors);
             if (errors.qq || errors.message) {
-              event.currentTarget.querySelector<HTMLElement>(errors.qq ? 'input' : 'textarea')?.focus();
+              form.querySelector<HTMLElement>(errors.qq ? 'input' : 'textarea')?.focus();
               return;
             }
+            const draft = { qq: qq.trim(), message: message.trim() };
+            sending.current = true;
             change('sending');
+            try {
+              if (attempt.current?.qq !== draft.qq || attempt.current.message !== draft.message) {
+                attempt.current = { ...draft, requestId: crypto.randomUUID() };
+              }
+              await submit(draft, attempt.current.requestId);
+              attempt.current = null;
+              setQQ('');
+              setMessage('');
+              change('sent');
+            } catch (reason) {
+              const feedback = guestErrors(reason);
+              fail(feedback);
+              if (feedback.qq || feedback.message)
+                form.querySelector<HTMLElement>(feedback.qq ? 'input' : 'textarea')?.focus();
+              change('ready');
+            } finally {
+              sending.current = false;
+            }
           }}
         >
           <p>

@@ -3,19 +3,12 @@
   --detail-control-top: 0.68rem;
   --detail-control-end: 0.85rem;
   --detail-muted: color-mix(in oklab, var(--ink) 75%, var(--activities-paper));
-  --preview-control-size: 2.25rem;
-  --preview-control-shadow: none;
   --preview-scroll-height: calc(100dvh - 3rem);
   --preview-control-active-color: var(--cover);
   padding: 0;
 }
 .menu {
   z-index: 2;
-}
-.dialog :global(.ant-modal-close),
-.dialog .menu {
-  border-radius: 50%;
-  backdrop-filter: blur(10px);
 }
 .page {
   --tint: var(--line);
@@ -117,7 +110,7 @@
   right: 0;
   transform: rotate(180deg);
 }
-.date time {
+.date > time {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -225,13 +218,11 @@
 }
 .winners li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
 }
-.winners li span:first-child {
+.winners li strong {
   color: var(--accent);
-  font:
-    italic bold 1rem Georgia,
-    serif;
+  font-variant-numeric: tabular-nums;
 }
 .winners li span:last-child {
   text-align: end;

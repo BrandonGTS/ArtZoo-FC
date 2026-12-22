@@ -1,0 +1,1103 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated/astra"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Seeded by migration. AstraSystem_one restricts this table to the single, versioned readiness marker.
+model AstraSystem {
+  marker  String @id
+  version Int    @default(1)
+}
+
+/// Only non-sensitive projections are replayed. Scope binds command and authenticated principal.
+model RequestReceipt {
+  id          String   @id @default(uuid()) @db.Uuid
+  scope       String   @db.VarChar(200)
+  requestId   String   @db.Uuid
+  fingerprint String   @db.Char(64)
+  result      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime @db.Timestamptz(3)
+
+  @@unique([scope, requestId])
+  @@index([expiresAt, id])
+}
+
+model RateSample {
+  id        String   @id @default(uuid()) @db.Uuid
+  bucket    String   @db.Char(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([bucket, createdAt])
+  @@index([createdAt, id])
+}
+
+enum Membership {
+  MEMBER
+  FRIEND
+}
+
+enum AdminRole {
+  NONE
+  ADMIN
+  SUPER_ADMIN
+}
+
+/// Account_admin_member permits management roles only for formal members.
+/// Account_versions keeps password and profile versions positive.
+/// Account_cover_position bounds both cover coordinates to percentages.
+/// Account_origin captures creation. Account_eligibility counts every actual eligibility change.
+model Account {
+  qqCodes            QqCode[]
+  qqBindings         QqBinding[]
+  gallery            LotteryGallery?
+  eligibilityUpdates Int                 @default(0)
+  origin             AccountOrigin?
+  tickets            LotteryTicket[]
+  checkins           Checkin[]
+  lotteries          Lottery[]
+  lotteryEntries     LotteryEntry[]
+  transitions        AccountTransition[]
+  coverX             Int                 @default(50)
+  coverY             Int                 @default(50)
+  id                 String              @id @default(uuid()) @db.Uuid
+  phoneHash          String              @unique @db.Char(64)
+  phoneCipher        String
+  phoneTail          String              @db.Char(4)
+  passwordHash       String
+  authVersion        Int                 @default(1)
+  role               AdminRole           @default(NONE)
+  membership         Membership
+  name               String              @db.VarChar(30)
+  region             String
+  world              String
+  avatar             String              @default("/artzoo/icons/user-round.svg")
+  cover              String              @default("/artzoo/preview/profile/bay.webp")
+  bio                String              @default("")
+  jobs               String[]            @default([])
+  version            Int                 @default(1)
+  disabledAt         DateTime?           @db.Timestamptz(3)
+  createdAt          DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime            @updatedAt @db.Timestamptz(3)
+  sessions           Session[]
+  audits             Audit[]
+  invitations        Invitation[]
+  registration       InvitationUse?
+  images             MediaAsset[]
+  inbox              Notification[]
+  readBatches        ReadBatch[]
+  greetingsSent      Greeting[]          @relation("greetingSender")
+  greetingsReceived  Greeting[]          @relation("greetingRecipient")
+  announcements      Announcement[]
+  handledContacts    Contact[]
+  dailyPosts         DailyPost[]
+  dailyReplies       DailyReply[]
+  postLikes          DailyPostLike[]
+  replyLikes         DailyReplyLike[]
+  wishes             Wish[]
+  wishReplies        WishReply[]
+  interests          WishInterest[]
+  albums             Album[]
+  albumPhotos        AlbumPhoto[]
+  activities         Activity[]
+  registrations      Registration[]
+  activityTemplates  ActivityTemplate[]
+  marks              Attendance[]
+  scoreEvents        ScoreEvent[]
+  standing           Standing?
+  scoreChanges       ScoreChange[]
+  appeals            Appeal[]            @relation("applicant")
+  decisions          Appeal[]            @relation("adjudicator")
+
+  @@unique([world, name])
+  @@index([disabledAt, createdAt, id])
+}
+
+/// Session_lifetime forbids an expiry before issue.
+model Session {
+  tokenHash   String    @id @db.Char(64)
+  accountId   String    @db.Uuid
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  authVersion Int
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([accountId, revokedAt])
+  @@index([expiresAt])
+}
+
+/// Audit_append prevents changes to recorded decisions and account history.
+model Audit {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @db.Uuid
+  actor     Account  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  targetId  String   @db.Uuid
+  reason    String   @db.VarChar(1000)
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([targetId, createdAt, id])
+  @@index([actorId, createdAt])
+}
+
+/// Invitation_policy enforces positive version, future expiry and at most one use for single invites.
+model Invitation {
+  id            String          @id @default(uuid()) @db.Uuid
+  requestId     String          @unique @db.Uuid
+  authorId      String          @db.Uuid
+  author        Account         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  tokenHash     String          @unique @db.Char(64)
+  tokenCipher   String
+  membership    Membership
+  single        Boolean
+  uses          Int             @default(0)
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime        @db.Timestamptz(3)
+  usedAt        DateTime?       @db.Timestamptz(3)
+  revokedAt     DateTime?       @db.Timestamptz(3)
+  registrations InvitationUse[]
+  codes         SmsCode[]
+
+  @@index([createdAt, id])
+  @@index([authorId])
+}
+
+model InvitationUse {
+  id           String     @id @default(uuid()) @db.Uuid
+  invitationId String     @db.Uuid
+  invitation   Invitation @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  accountId    String     @unique @db.Uuid
+  account      Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([invitationId, createdAt])
+}
+
+/// The sender receives the code only after the reservation commits. A delivery failure invalidates it.
+/// SmsCode_policy binds registration to its invitation and caps failed attempts at five.
+model SmsCode {
+  id           String      @id @default(uuid()) @db.Uuid
+  phoneHash    String      @db.Char(64)
+  purpose      String      @db.VarChar(12)
+  codeHash     String
+  attempts     Int         @default(0)
+  invitationId String?     @db.Uuid
+  invitation   Invitation? @relation(fields: [invitationId], references: [id], onDelete: Restrict)
+  consumedAt   DateTime?   @db.Timestamptz(3)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime    @db.Timestamptz(3)
+
+  @@index([phoneHash, consumedAt, createdAt])
+  @@index([invitationId])
+  @@index([createdAt])
+}
+
+enum MediaStage {
+  WRITING
+  READY
+  REMOVING
+  REMOVED
+}
+
+enum MediaAudience {
+  PUBLIC
+  SIGNED
+  MEMBER
+  OWNER
+}
+
+/// MediaRoot_single binds all occupied space to one trusted root, updated only by offline registration.
+model MediaRoot {
+  name     String @id
+  identity String @db.Char(64)
+}
+
+/// MediaAsset_limits requires positive pixel, frame and transfer counts.
+model MediaAsset {
+  id          String      @id @default(uuid()) @db.Uuid
+  ownerId     String      @db.Uuid
+  owner       Account     @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  requestId   String      @db.Uuid
+  fingerprint String      @db.Char(64)
+  kind        String      @db.VarChar(24)
+  stage       MediaStage  @default(WRITING)
+  day         String      @db.Char(10)
+  uploaded    Int
+  bytes       Int
+  mime        String
+  width       Int
+  height      Int
+  frames      Int
+  crop        Json?
+  generation  String      @unique @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime?   @db.Timestamptz(3)
+  releasedAt  DateTime?   @db.Timestamptz(3)
+  attempts    Int         @default(0)
+  retryAt     DateTime?   @db.Timestamptz(3)
+  removedAt   DateTime?   @db.Timestamptz(3)
+  parts       MediaPart[]
+  refs        MediaUse[]
+  albumPhoto  AlbumPhoto?
+
+  @@unique([ownerId, requestId])
+  @@index([ownerId, day])
+  @@index([stage, expiresAt, id])
+  @@index([retryAt, id])
+}
+
+/// MediaPart_content restricts roles and size. Removal is acknowledged once per part.
+model MediaPart {
+  id         String     @id @default(uuid()) @db.Uuid
+  mediaId    String     @db.Uuid
+  media      MediaAsset @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  variant    String     @db.VarChar(12)
+  bytes      Int
+  hash       String     @db.Char(64)
+  identity   String?    @db.Char(64)
+  removingAt DateTime?  @db.Timestamptz(3)
+  removedAt  DateTime?  @db.Timestamptz(3)
+
+  @@unique([mediaId, variant])
+}
+
+/// Public visibility belongs to a live business reference, never to the upload itself.
+model MediaUse {
+  id        String        @id @default(uuid()) @db.Uuid
+  mediaId   String        @db.Uuid
+  media     MediaAsset    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  subject   String        @db.VarChar(32)
+  targetId  String        @db.Uuid
+  audience  MediaAudience
+  original  Boolean       @default(false)
+  createdAt DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@unique([mediaId, subject, targetId])
+  @@index([subject, targetId])
+}
+
+/// Notification_read_batch links only live, read entries to a batch.
+model Notification {
+  id          String     @id @default(uuid()) @db.Uuid
+  seq         BigInt     @unique @default(autoincrement())
+  recipientId String     @db.Uuid
+  recipient   Account    @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  eventKey    String     @db.VarChar(240)
+  type        String     @db.VarChar(16)
+  source      String     @db.VarChar(48)
+  actorId     String?    @db.Uuid
+  subjectId   String?    @db.Uuid
+  replyId     String?    @db.Uuid
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  readAt      DateTime?  @db.Timestamptz(3)
+  deletedAt   DateTime?  @db.Timestamptz(3)
+  batchId     String?    @db.Uuid
+  batch       ReadBatch? @relation(fields: [batchId, recipientId], references: [id, recipientId], onDelete: Restrict)
+
+  @@unique([recipientId, eventKey])
+  @@index([recipientId, deletedAt, seq])
+  @@index([recipientId, deletedAt, readAt, type, seq])
+  @@index([batchId])
+}
+
+model ReadBatch {
+  id          String         @id @default(uuid()) @db.Uuid
+  recipientId String         @db.Uuid
+  recipient   Account        @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  undoneAt    DateTime?      @db.Timestamptz(3)
+  changed     Int            @default(0)
+  entries     Notification[]
+
+  @@unique([id, recipientId])
+  @@index([recipientId, createdAt])
+}
+
+/// Greeting_different_people prevents addressing oneself.
+/// Greeting_reply_pair keeps sticker and answer time together.
+model Greeting {
+  id          String    @id @default(uuid()) @db.Uuid
+  senderId    String    @db.Uuid
+  sender      Account   @relation("greetingSender", fields: [senderId], references: [id], onDelete: Restrict)
+  recipientId String    @db.Uuid
+  recipient   Account   @relation("greetingRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+  day         String    @db.Char(10)
+  sent        String    @db.VarChar(8)
+  sentAt      DateTime  @db.Timestamptz(3)
+  reply       String?   @db.VarChar(8)
+  repliedAt   DateTime? @db.Timestamptz(3)
+
+  @@unique([senderId, recipientId, day])
+  @@index([recipientId, sentAt])
+}
+
+model Announcement {
+  id        String             @id @default(uuid()) @db.Uuid
+  authorId  String             @db.Uuid
+  author    Account            @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  text      String             @db.VarChar(2000)
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+  display   AnnouncementBoard?
+
+  @@index([createdAt, id])
+}
+
+/// AnnouncementBoard_singleton allows a single display pointer and version.
+model AnnouncementBoard {
+  key       String        @id @default("site")
+  currentId String?       @unique @db.Uuid
+  current   Announcement? @relation(fields: [currentId], references: [id], onDelete: Restrict)
+  version   Int           @default(0)
+}
+
+/// Contact_processing records who handled a contact and when as one operation.
+model Contact {
+  id          String    @id @default(uuid()) @db.Uuid
+  qqCipher    String
+  message     String    @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt DateTime? @db.Timestamptz(3)
+  processorId String?   @db.Uuid
+  processor   Account?  @relation(fields: [processorId], references: [id], onDelete: Restrict)
+  version     Int       @default(1)
+
+  @@index([processedAt, id])
+  @@index([createdAt, id])
+}
+
+/// DailyPost_input bounds body length, media, mentions and version.
+model DailyPost {
+  id         String          @id @default(uuid()) @db.Uuid
+  seq        BigInt          @unique @default(autoincrement())
+  authorId   String          @db.Uuid
+  author     Account         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  body       String
+  images     String[]        @default([])
+  mentionIds String[]        @default([]) @db.Uuid
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?       @db.Timestamptz(3)
+  version    Int             @default(1)
+  searchText String
+  likes      DailyPostLike[]
+  replies    DailyReply[]
+
+  @@index([deletedAt, seq])
+  @@index([authorId, deletedAt, seq])
+}
+
+/// DailyReply_input also requires a positive depth for nested replies.
+model DailyReply {
+  id         String           @id @default(uuid()) @db.Uuid
+  seq        BigInt           @unique @default(autoincrement())
+  authorId   String           @db.Uuid
+  author     Account          @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  body       String
+  images     String[]         @default([])
+  mentionIds String[]         @default([]) @db.Uuid
+  createdAt  DateTime         @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?        @db.Timestamptz(3)
+  version    Int              @default(1)
+  postId     String           @db.Uuid
+  post       DailyPost        @relation(fields: [postId], references: [id], onDelete: Restrict)
+  depth      Int              @default(0)
+  parentId   String?          @db.Uuid
+  parent     DailyReply?      @relation("thread", fields: [parentId, postId], references: [id, postId], onDelete: Restrict, onUpdate: NoAction)
+  children   DailyReply[]     @relation("thread")
+  likes      DailyReplyLike[]
+
+  @@unique([id, postId])
+  @@index([postId, deletedAt, seq])
+  @@index([parentId, deletedAt])
+}
+
+model DailyPostLike {
+  accountId String    @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  postId    String    @db.Uuid
+  post      DailyPost @relation(fields: [postId], references: [id], onDelete: Restrict)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, postId])
+  @@index([postId])
+}
+
+model DailyReplyLike {
+  accountId String     @db.Uuid
+  account   Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  replyId   String     @db.Uuid
+  reply     DailyReply @relation(fields: [replyId], references: [id], onDelete: Restrict)
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, replyId])
+  @@index([replyId])
+}
+
+/// Wish_fields constrains title, convenient time, explanation and category.
+model Wish {
+  id        String         @id @default(uuid()) @db.Uuid
+  seq       BigInt         @unique @default(autoincrement())
+  authorId  String         @db.Uuid
+  author    Account        @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  title     String         @db.VarChar(100)
+  category  String         @db.VarChar(20)
+  time      String         @db.VarChar(120)
+  body      String         @db.VarChar(1000)
+  coverUrl  String?
+  version   Int            @default(1)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime?      @db.Timestamptz(3)
+  link      WishActivity?
+  interests WishInterest[]
+  replies   WishReply[]
+
+  @@index([deletedAt, seq])
+  @@index([authorId, deletedAt, seq])
+}
+
+model WishInterest {
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  wishId    String   @db.Uuid
+  wish      Wish     @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([accountId, wishId])
+  @@index([wishId, createdAt, accountId])
+}
+
+/// WishReply_input prevents empty replies and limits attachments and mentions.
+model WishReply {
+  id         String      @id @default(uuid()) @db.Uuid
+  seq        BigInt      @unique @default(autoincrement())
+  authorId   String      @db.Uuid
+  author     Account     @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  wishId     String      @db.Uuid
+  wish       Wish        @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  parentId   String?     @db.Uuid
+  parent     WishReply?  @relation("wishThread", fields: [parentId, wishId], references: [id, wishId], onDelete: Restrict, onUpdate: NoAction)
+  children   WishReply[] @relation("wishThread")
+  body       String      @db.VarChar(2000)
+  images     String[]    @default([])
+  mentionIds String[]    @default([]) @db.Uuid
+  createdAt  DateTime    @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?   @db.Timestamptz(3)
+  version    Int         @default(1)
+
+  @@unique([id, wishId])
+  @@index([wishId, deletedAt, seq])
+  @@index([parentId])
+}
+
+/// Album_settings restricts category, visibility, upload permission and positive version.
+/// Album_activity enforces the upload policy for a linked period and limits ordinary names to 100 characters.
+model Album {
+  activityId    String?      @unique @db.Uuid
+  activity      Activity?    @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  id            String       @id @default(uuid()) @db.Uuid
+  seq           BigInt       @unique @default(autoincrement())
+  creatorId     String       @db.Uuid
+  creator       Account      @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  name          String       @db.VarChar(107)
+  description   String       @default("") @db.VarChar(2000)
+  category      String       @db.VarChar(10)
+  visibility    String       @default("MEMBERS") @db.VarChar(10)
+  uploadMode    String       @default("creator") @db.VarChar(10)
+  uploadsClosed Boolean      @default(false)
+  coverPhotoId  String?      @db.Uuid
+  cover         AlbumPhoto?  @relation("AlbumCover", fields: [coverPhotoId, id], references: [id, albumId], onDelete: Restrict, onUpdate: NoAction)
+  photos        AlbumPhoto[] @relation("AlbumPhotos")
+  version       Int          @default(1)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  deletedAt     DateTime?    @db.Timestamptz(3)
+
+  @@unique([coverPhotoId, id])
+  @@index([deletedAt, seq])
+  @@index([creatorId, deletedAt])
+}
+
+model AlbumPhoto {
+  id         String         @id @default(uuid()) @db.Uuid
+  seq        BigInt         @unique @default(autoincrement())
+  albumId    String         @db.Uuid
+  album      Album          @relation("AlbumPhotos", fields: [albumId], references: [id], onDelete: Restrict)
+  uploaderId String         @db.Uuid
+  uploader   Account        @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  mediaId    String         @unique @db.Uuid
+  asset      MediaAsset     @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  name       String         @db.VarChar(180)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(3)
+  deletedAt  DateTime?      @db.Timestamptz(3)
+  coverOf    Album?         @relation("AlbumCover")
+  featured   FeaturedPhoto?
+
+  @@unique([id, albumId])
+  @@index([albumId, deletedAt, seq])
+  @@index([uploaderId, deletedAt, seq])
+}
+
+model FeaturedPhoto {
+  photoId  String     @id @db.Uuid
+  photo    AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Restrict)
+  position Int        @unique
+}
+
+/// FeaturedBoard_singleton gives the ordered selection a single revision.
+model FeaturedBoard {
+  key     String @id @default("site")
+  version Int    @default(0)
+}
+
+/// Activity_fields enforces time, text, capacity and version bounds. Only offline and duty activities may have meeting notes.
+/// Activity_period pairs each series id with a 1-based, stable period number.
+model Activity {
+  qqListings           QqListing[]
+  scoreEvents          ScoreEvent[]
+  settledAt            DateTime?       @db.Timestamptz(3)
+  album                Album?
+  wishLink             WishActivity?
+  id                   String          @id @default(uuid()) @db.Uuid
+  creatorId            String          @db.Uuid
+  creator              Account         @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title                String          @db.VarChar(100)
+  kind                 String          @db.VarChar(10)
+  startsAt             DateTime        @db.Timestamptz(3)
+  endsAt               DateTime        @db.Timestamptz(3)
+  registrationClosesAt DateTime        @db.Timestamptz(3)
+  capacity             Int?
+  dutyId               String?
+  dutyType             String?
+  dutyName             String?         @db.VarChar(160)
+  composition          String?
+  dutyRevision         Int?
+  catalogVersion       String?
+  address              String?         @db.VarChar(500)
+  meeting              String?         @db.VarChar(2000)
+  agenda               Json
+  requirements         String          @db.VarChar(2000)
+  coverUrl             String?
+  scheduleVersion      Int             @default(1)
+  rosterVersion        Int             @default(0)
+  canceledAt           DateTime?       @db.Timestamptz(3)
+  cancelCause          String?
+  continuedAt          DateTime?       @db.Timestamptz(3)
+  createdAt            DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime        @updatedAt @db.Timestamptz(3)
+  seriesId             String?         @db.Uuid
+  periodNumber         Int?
+  series               ActivitySeries? @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  checkedAt            DateTime?       @db.Timestamptz(3)
+  seats                Seat[]
+  registrations        Registration[]
+
+  @@unique([seriesId, periodNumber])
+  @@index([settledAt, canceledAt, endsAt])
+  @@index([periodNumber, canceledAt, registrationClosesAt])
+  @@index([checkedAt, canceledAt, startsAt])
+  @@index([startsAt, id])
+  @@index([creatorId, endsAt])
+  @@index([canceledAt, registrationClosesAt])
+  @@index([endsAt, id])
+}
+
+/// Seat_position keeps permanent slots within 1..200. Retired slots can still identify historical signups.
+model Seat {
+  id            String         @id @default(uuid()) @db.Uuid
+  activityId    String         @db.Uuid
+  activity      Activity       @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  number        Int
+  active        Boolean        @default(true)
+  groupKey      String?        @db.VarChar(1)
+  requirement   Json
+  registrations Registration[]
+
+  @@unique([id, activityId])
+  @@unique([activityId, number])
+}
+
+model ActivityTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @db.Uuid
+  owner     Account  @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  version   Int      @default(1)
+  template  Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([ownerId, updatedAt, id])
+}
+
+/// Registration_person and Registration_position are unique for active rows only.
+/// Registration_history pairs an ending time with an exit reason, and preserves the chosen slot.
+model Registration {
+  attendance     Attendance?
+  scoreEvents    ScoreEvent[]
+  appeals        Appeal[]
+  id             String       @id @default(uuid()) @db.Uuid
+  activityId     String       @db.Uuid
+  activity       Activity     @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  accountId      String       @db.Uuid
+  account        Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  seatId         String?      @db.Uuid
+  seat           Seat?        @relation(fields: [seatId, activityId], references: [id, activityId], onDelete: Restrict)
+  seatNumber     Int?
+  job            String?      @db.VarChar(40)
+  registeredAt   DateTime     @default(now()) @db.Timestamptz(3)
+  freeWithdrawal Boolean      @default(false)
+  version        Int          @default(1)
+  endedAt        DateTime?    @db.Timestamptz(3)
+  exit           String?      @db.VarChar(12)
+
+  @@index([accountId, endedAt, activityId])
+  @@index([activityId, endedAt, seatNumber])
+  @@index([seatId, activityId])
+}
+
+/// ActivitySeries_state bounds the number of periods and prevents a canceled recruitment from forming.
+model ActivitySeries {
+  id          String     @id @default(uuid()) @db.Uuid
+  total       Int
+  confirmedAt DateTime?  @db.Timestamptz(3)
+  canceledAt  DateTime?  @db.Timestamptz(3)
+  remindedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+  activities  Activity[]
+}
+
+model WishActivity {
+  wishId     String    @id @db.Uuid
+  wish       Wish      @relation(fields: [wishId], references: [id], onDelete: Restrict)
+  activityId String    @unique @db.Uuid
+  activity   Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  detachedAt DateTime? @db.Timestamptz(3)
+}
+
+/// Attendance_state limits the result, source and version and requires a human recorder except for automatic absence.
+model Attendance {
+  registrationId String       @id @db.Uuid
+  registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  status         String       @db.VarChar(8)
+  version        Int          @default(1)
+  source         String       @db.VarChar(8)
+  recorderId     String?      @db.Uuid
+  recorder       Account?     @relation(fields: [recorderId], references: [id], onDelete: Restrict)
+  recordedAt     DateTime     @db.Timestamptz(3)
+  settledAt      DateTime?    @db.Timestamptz(3)
+}
+
+/// ScoreEvent_kind pairs a named event with a fixed nominal delta and a valid source.
+model ScoreEvent {
+  id             String        @id @default(uuid()) @db.Uuid
+  seq            BigInt        @unique @default(autoincrement())
+  eventKey       String        @unique @db.VarChar(128)
+  accountId      String        @db.Uuid
+  account        Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  activityId     String        @db.Uuid
+  activity       Activity      @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  registrationId String?       @db.Uuid
+  registration   Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  kind           String        @db.VarChar(12)
+  delta          Int
+  occurredAt     DateTime      @db.Timestamptz(3)
+  recordedAt     DateTime      @db.Timestamptz(3)
+  revokedAt      DateTime?     @db.Timestamptz(3)
+  version        Int           @default(1)
+  appeals        Appeal[]
+
+  @@index([accountId, occurredAt, seq])
+  @@index([registrationId, revokedAt])
+  @@index([activityId, accountId])
+}
+
+/// Standing_state requires a decay schedule exactly when restricted.
+model Standing {
+  accountId       String    @id @db.Uuid
+  account         Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  points          Int
+  restrictedSince DateTime? @db.Timestamptz(3)
+  nextDecayAt     DateTime? @db.Timestamptz(3)
+  version         Int       @default(1)
+
+  @@index([nextDecayAt, accountId])
+}
+
+/// ScoreChange_balance preserves nonnegative balances for every recalculation and natural decrement.
+model ScoreChange {
+  id          String   @id @default(uuid()) @db.Uuid
+  accountId   String   @db.Uuid
+  account     Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version     Int
+  before      Int
+  after       Int
+  reason      String   @db.VarChar(80)
+  effectiveAt DateTime @db.Timestamptz(3)
+  recordedAt  DateTime @db.Timestamptz(3)
+  sourceId    String?  @db.Uuid
+
+  @@unique([accountId, version])
+}
+
+/// Appeal_pending_event and Appeal_pending_registration allow one open case per source.
+/// Appeal_state requires exactly one source, a decision and reason together, and a decision maker other than the applicant.
+model Appeal {
+  id                 String        @id @default(uuid()) @db.Uuid
+  seq                BigInt        @unique @default(autoincrement())
+  applicantId        String        @db.Uuid
+  applicant          Account       @relation("applicant", fields: [applicantId], references: [id], onDelete: Restrict)
+  registrationId     String?       @db.Uuid
+  registration       Registration? @relation(fields: [registrationId], references: [id], onDelete: Restrict)
+  eventId            String?       @db.Uuid
+  event              ScoreEvent?   @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  sourceVersion      Int
+  original           String?       @db.VarChar(8)
+  requested          String?       @db.VarChar(8)
+  originalRecorderId String?       @db.Uuid
+  status             String        @default("PENDING") @db.VarChar(10)
+  version            Int           @default(1)
+  reason             String        @db.VarChar(1000)
+  createdAt          DateTime      @db.Timestamptz(3)
+  handlerId          String?       @db.Uuid
+  handler            Account?      @relation("adjudicator", fields: [handlerId], references: [id], onDelete: Restrict)
+  decisionReason     String?       @db.VarChar(1000)
+  decidedAt          DateTime?     @db.Timestamptz(3)
+  pointsBefore       Int?
+  pointsAfter        Int?
+
+  @@index([applicantId, seq])
+  @@index([eventId, seq])
+  @@index([registrationId, seq])
+}
+
+/// AccountTransition_facts requires a real membership or availability change.
+/// AccountTransition_append protects historical eligibility from updates and deletes.
+model AccountTransition {
+  id               String     @id @default(uuid()) @db.Uuid
+  seq              BigInt     @unique @default(autoincrement())
+  accountId        String     @db.Uuid
+  account          Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version          Int
+  at               DateTime   @db.Timestamptz(3)
+  beforeMembership Membership
+  membership       Membership
+  wasDisabled      Boolean
+  disabled         Boolean
+
+  @@unique([accountId, version])
+  @@index([accountId, at, seq])
+}
+
+/// Checkin_day ties the business day to the signed instant in Beijing.
+/// Checkin_append prevents editing attendance after the fact.
+model Checkin {
+  accountId String   @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  day       String   @db.Char(10)
+  at        DateTime @db.Timestamptz(3)
+  requestId String   @db.Uuid
+
+  @@id([accountId, day])
+  @@unique([accountId, requestId])
+  @@index([day, accountId])
+}
+
+/// Lottery_rules protects the mode, audience, publication time and status.
+/// Lottery_published allows only a single cancellation or draw and a separate moderation mark.
+/// Lottery_seal seals prize positions upon publication. Lottery_totals checks every ticket and award.
+model Lottery {
+  seal          LotterySeal?
+  draw          LotteryDraw?
+  id            String         @id @default(uuid()) @db.Uuid
+  creatorId     String         @db.Uuid
+  creator       Account        @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  publicationId String         @db.Uuid
+  signature     String         @db.Char(64)
+  revision      Int            @default(1)
+  title         String         @db.VarChar(80)
+  kind          String         @db.VarChar(10)
+  mode          String         @db.VarChar(8)
+  audience      String         @db.VarChar(16)
+  month         String?        @db.Char(7)
+  minDays       Int?
+  claim         String         @default("") @db.VarChar(500)
+  drawAt        DateTime       @db.Timestamptz(3)
+  createdAt     DateTime       @db.Timestamptz(3)
+  state         String         @default("OPEN") @db.VarChar(10)
+  canceledAt    DateTime?      @db.Timestamptz(3)
+  removedAt     DateTime?      @db.Timestamptz(3)
+  prizes        LotteryPrize[]
+  entries       LotteryEntry[]
+
+  @@unique([creatorId, publicationId])
+  @@index([publicationId])
+  @@index([removedAt, state, drawAt, id])
+  @@index([month, drawAt])
+}
+
+/// LotteryPrize_fields keeps the printed position, name and number of units valid.
+/// LotteryPrize_append protects the published prize definition from changes and deletion.
+/// LotteryPrize_open rejects new prizes on an already published lottery.
+model LotteryPrize {
+  tickets   LotteryTicket[]
+  id        String          @id @default(uuid()) @db.Uuid
+  lotteryId String          @db.Uuid
+  lottery   Lottery         @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  position  Int
+  name      String          @db.VarChar(80)
+  quantity  Int
+  imageUrl  String?
+
+  @@unique([lotteryId, position])
+}
+
+/// LotteryEntry_state pairs each withdrawal with the latest entry.
+/// LotteryEntry_open forbids changing the sign-up list after closure.
+model LotteryEntry {
+  lotteryId String    @db.Uuid
+  lottery   Lottery   @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  accountId String    @db.Uuid
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version   Int       @default(1)
+  joinedAt  DateTime  @db.Timestamptz(3)
+  leftAt    DateTime? @db.Timestamptz(3)
+
+  @@id([lotteryId, accountId])
+  @@index([accountId, lotteryId])
+}
+
+/// AccountOrigin_append makes the account's initial eligibility an immutable starting point.
+model AccountOrigin {
+  accountId  String     @id @db.Uuid
+  account    Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  createdAt  DateTime   @db.Timestamptz(3)
+  membership Membership
+  disabled   Boolean
+}
+
+/// LotterySeal_append prevents reopening a published prize list.
+model LotterySeal {
+  lotteryId String  @id @db.Uuid
+  lottery   Lottery @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+}
+
+/// LotteryDraw_numbers ties the totals to the number of eligible participants.
+/// LotteryDraw_open, LotteryDraw_committed and LotteryDraw_append bind the result to a single draw.
+model LotteryDraw {
+  lotteryId    String          @id @db.Uuid
+  lottery      Lottery         @relation(fields: [lotteryId], references: [id], onDelete: Restrict)
+  drawnAt      DateTime        @db.Timestamptz(3)
+  processedAt  DateTime        @db.Timestamptz(3)
+  participants Int
+  awarded      Int
+  unassigned   Int
+  tickets      LotteryTicket[]
+}
+
+/// LotteryTicket_fields requires distinct, numbered prize units and valid check-in counts.
+/// LotteryTicket_open and LotteryTicket_append freeze the eligible roster when the draw is sealed.
+model LotteryTicket {
+  reveal     LotteryReveal?
+  id         String           @id @default(uuid()) @db.Uuid
+  lotteryId  String           @db.Uuid
+  draw       LotteryDraw      @relation(fields: [lotteryId], references: [lotteryId], onDelete: Restrict)
+  accountId  String           @db.Uuid
+  account    Account          @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  membership Membership
+  joinedAt   DateTime         @db.Timestamptz(3)
+  count      Int?
+  number     Int
+  prizeId    String?          @db.Uuid
+  prize      LotteryPrize?    @relation(fields: [prizeId], references: [id], onDelete: Restrict)
+  unit       Int?
+  delivery   LotteryDelivery?
+
+  @@unique([lotteryId, accountId])
+  @@unique([lotteryId, number])
+  @@unique([prizeId, unit])
+  @@index([accountId, lotteryId])
+}
+
+/// LotteryDelivery_once records one outcome per recipient after the result commits.
+model LotteryDelivery {
+  lotteryId String        @db.Uuid
+  accountId String        @db.Uuid
+  ticket    LotteryTicket @relation(fields: [lotteryId, accountId], references: [lotteryId, accountId], onDelete: Restrict)
+  sentAt    DateTime?     @db.Timestamptz(3)
+  skippedAt DateTime?     @db.Timestamptz(3)
+
+  @@id([lotteryId, accountId])
+  @@index([sentAt, skippedAt, lotteryId])
+}
+
+/// LotteryReveal_valid restricts reveals to sealed, visible draws at or after processing.
+/// LotteryReveal_append preserves the first reveal across retries and devices.
+model LotteryReveal {
+  ticketId String        @id @db.Uuid
+  ticket   LotteryTicket @relation(fields: [ticketId], references: [id], onDelete: Restrict)
+  seenAt   DateTime      @db.Timestamptz(3)
+  display  LotterySlot?
+
+  @@index([seenAt(sort: Desc), ticketId])
+}
+
+/// LotteryGallery_version requires a positive version for saved displays.
+model LotteryGallery {
+  accountId String        @id @db.Uuid
+  account   Account       @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  version   Int           @default(1)
+  slots     LotterySlot[]
+}
+
+/// LotterySlot_position restricts each profile to three slots, with position one as the cover.
+/// LotterySlot_owned disallows displaying unauthorised, unpublished, or unawarded tickets.
+model LotterySlot {
+  accountId String         @db.Uuid
+  gallery   LotteryGallery @relation(fields: [accountId], references: [accountId], onDelete: Restrict)
+  position  Int
+  ticketId  String         @unique @db.Uuid
+  reveal    LotteryReveal  @relation(fields: [ticketId], references: [ticketId], onDelete: Restrict)
+
+  @@id([accountId, position])
+}
+
+/// QqGroup_state requires a valid revision and forbids proactive notices in a closed group.
+model QqGroup {
+  listings   QqListing[]
+  id         String      @id @default(uuid()) @db.Uuid
+  scope      String      @unique @db.Char(64)
+  appHash    String      @db.Char(64)
+  name       String      @db.VarChar(40)
+  enabled    Boolean     @default(false)
+  notify     Boolean     @default(false)
+  generation Int         @default(1)
+  version    Int         @default(1)
+  createdAt  DateTime    @db.Timestamptz(3)
+  bindings   QqBinding[]
+  codes      QqCode[]
+  events     QqEvent[]
+
+  @@unique([appHash, name])
+}
+
+/// QqCode_window protects an exclusive expiry and mutually exclusive terminal states.
+/// QqCode_pending permits one unused, uncancelled code per account across groups and sessions.
+model QqCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  accountId   String    @db.Uuid
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  sessionHash String    @db.Char(64)
+  groupId     String    @db.Uuid
+  group       QqGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  generation  Int
+  digest      String    @unique @db.Char(64)
+  requestId   String    @db.Uuid
+  createdAt   DateTime  @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  usedAt      DateTime? @db.Timestamptz(3)
+  canceledAt  DateTime? @db.Timestamptz(3)
+
+  @@unique([accountId, requestId])
+  @@index([accountId, createdAt])
+  @@index([groupId, generation])
+}
+
+/// QqBinding_active_member and QqBinding_active_user enforce both directions while active.
+/// QqBinding_state makes revocation explicit without recycling binding ids.
+model QqBinding {
+  id         String    @id @default(uuid()) @db.Uuid
+  accountId  String    @db.Uuid
+  account    Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  groupId    String    @db.Uuid
+  group      QqGroup   @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  memberHash String    @db.Char(64)
+  boundAt    DateTime  @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  version    Int       @default(1)
+
+  @@index([accountId, revokedAt])
+}
+
+model QqNonce {
+  nonce     String   @id @db.Char(32)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+/// QqEvent_append preserves the result of a consumed native event across restarts.
+model QqEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  groupId    String   @db.Uuid
+  group      QqGroup  @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  eventHash  String   @db.Char(64)
+  memberHash String   @db.Char(64)
+  signature  String   @db.Char(64)
+  at         DateTime @db.Timestamptz(3)
+  code       String   @db.VarChar(40)
+  reply      String?  @db.VarChar(250)
+
+  @@unique([groupId, eventHash])
+  @@index([groupId, at])
+  @@index([groupId, memberHash, at])
+}
+
+/// QqListing_scope enforces an eight-digit group-local reference for a single schedule and group generation.
+model QqListing {
+  id              String       @id @default(uuid()) @db.Uuid
+  groupId         String       @db.Uuid
+  group           QqGroup      @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  activityId      String       @db.Uuid
+  activity        Activity     @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  scheduleVersion Int
+  generation      Int
+  code            String       @db.Char(8)
+  deliveries      QqDelivery[]
+
+  @@unique([groupId, code])
+  @@unique([groupId, activityId, scheduleVersion, generation], map: "QqListing_schedule")
+  @@index([activityId, scheduleVersion])
+}
+
+/// QqDelivery_window enforces nonempty send windows and finite pre-send attempts.
+/// QqDelivery_progress constrains the lease, holder, start, completion and acknowledgement for each state.
+/// QqDelivery_transition prevents re-sending started work and changing confirmed outcomes.
+model QqDelivery {
+  id              String    @id @default(uuid()) @db.Uuid
+  groupId         String    @db.Uuid
+  activityId      String    @db.Uuid
+  scheduleVersion Int
+  generation      Int
+  listing         QqListing @relation(fields: [groupId, activityId, scheduleVersion, generation], references: [groupId, activityId, scheduleVersion, generation], onDelete: Restrict, onUpdate: Restrict, map: "QqDelivery_schedule_fk")
+  kind            String    @db.VarChar(16)
+  dueAt           DateTime  @db.Timestamptz(3)
+  expiresAt       DateTime  @db.Timestamptz(3)
+  state           String    @default("PENDING") @db.VarChar(12)
+  clientId        String?   @db.Uuid
+  fence           Int       @default(0)
+  leaseUntil      DateTime? @db.Timestamptz(3)
+  startedAt       DateTime? @db.Timestamptz(3)
+  finishedAt      DateTime? @db.Timestamptz(3)
+  messageHash     String?   @db.Char(64)
+  ack             String?   @db.VarChar(8)
+  resolvedAt      DateTime? @db.Timestamptz(3)
+
+  @@unique([groupId, activityId, scheduleVersion, kind], map: "QqDelivery_kind")
+  @@unique([groupId, messageHash])
+  @@index([groupId, state, dueAt, id])
+  @@index([groupId, startedAt])
+  @@index([activityId, state])
+  @@index([state, leaseUntil])
+  @@index([state, expiresAt])
+}

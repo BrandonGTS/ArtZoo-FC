@@ -1,0 +1,194 @@
+.example.example {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.example .profile {
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  background: var(--highlight);
+  border-radius: 50%;
+}
+
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--card-gap);
+  align-items: center;
+  max-width: 50rem;
+  margin: 1rem auto;
+  padding: var(--card-padding);
+  border-radius: var(--card-radius);
+  background: var(--activities-paper);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.7rem 1.15rem;
+  border-radius: 2rem;
+  background: var(--ink);
+  color: var(--cream);
+  font-weight: 600;
+}
+
+.control:is(
+  [data-kind='tabs'],
+  [data-kind='kind'],
+  [data-kind='period'],
+  [data-kind='jobs'],
+  [data-kind='times'],
+  [data-kind='post'],
+  [data-kind='fishing'],
+  [data-kind='comment'],
+  [data-kind='prizes'],
+  [data-kind='mine'],
+  [data-kind='member'],
+  [data-kind='standing'],
+  [data-kind='seat'],
+  [data-kind='unread'],
+  [data-kind='day']
+) {
+  flex-basis: 100%;
+  border-radius: 1rem;
+  color: var(--ink);
+  background: var(--paper);
+  justify-content: flex-start;
+}
+
+.control:is(
+  [data-kind='searchMembers'],
+  [data-kind='searchDaily'],
+  [data-kind='name'],
+  [data-kind='group'],
+  [data-kind='title'],
+  [data-kind='time'],
+  [data-kind='reason'],
+  [data-kind='reply']
+) {
+  flex-basis: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--cream);
+  color: var(--cover);
+  font-weight: 400;
+  justify-content: flex-start;
+}
+
+.control:is([data-kind='reason'], [data-kind='reply'], [data-kind='post']) {
+  min-height: 6rem;
+  align-items: flex-start;
+}
+
+.control:is(
+  [data-kind='feature'],
+  [data-kind='recent'],
+  [data-kind='activity'],
+  [data-kind='album'],
+  [data-kind='photo'],
+  [data-kind='cover']
+) {
+  flex: 1 1 min(100%, 13rem);
+  min-block-size: clamp(9rem, 29vh, 19rem);
+  border-radius: var(--card-radius);
+  align-items: end;
+  justify-content: start;
+  font-size: 1.25rem;
+  padding: var(--card-padding);
+  background:
+    linear-gradient(0deg, var(--ink), transparent 60%),
+    var(--scene, url('/artzoo/preview/activities/guild-courtyard.webp')) center/cover;
+}
+
+.control:is([data-kind='feature'], [data-kind='photo'], [data-kind='cover']) {
+  --scene: url('/artzoo/preview/profile/bay.webp');
+}
+.control:is([data-kind='lottery'], [data-kind='stamp'], [data-kind='ticket']) {
+  min-height: 6rem;
+  background: var(--highlight);
+  color: var(--ink);
+  flex: 1 1 100%;
+  border-radius: var(--card-radius);
+}
+
+.control[data-kind='today'] {
+  flex: 1 1 min(100%, 22rem);
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: var(--card-radius);
+}
+.calendar {
+  width: 100%;
+}
+.days,
+.seats {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  justify-items: center;
+  align-items: center;
+  gap: 0.45rem 0;
+  margin-top: 0.75rem;
+}
+.seats {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+}
+.days span,
+.seats span {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: clamp(1.4rem, 4vw, 2.25rem);
+  border-radius: 50%;
+}
+.seats span {
+  background: var(--activities-paper);
+  border: 1px dashed var(--line);
+}
+.days span:nth-of-type(14),
+.seats span:first-child,
+.toggle {
+  background: var(--ink);
+  color: var(--cream);
+}
+.dots b {
+  color: var(--photo);
+}
+.toggle {
+  border-radius: 1rem;
+  padding: 0.2rem 0.2rem 0.2rem 1.25rem;
+}
+.toggle::before,
+.search {
+  content: '';
+  display: block;
+  border-radius: 50%;
+  width: 0.9rem;
+  height: 0.9rem;
+  background: var(--cream);
+}
+.search {
+  border: 2px solid;
+}
+.search::after {
+  content: '';
+  display: block;
+  width: 0.5rem;
+  border-top: 2px solid;
+  transform: translate(0.47rem, 0.67rem) rotate(45deg);
+}
+
+@media (height <= 32rem) and (width >= 35rem) {
+  .example {
+    width: calc(100% - clamp(16.5rem, 39%, 22rem));
+  }
+}

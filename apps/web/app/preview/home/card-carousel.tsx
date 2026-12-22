@@ -22,6 +22,7 @@ type CardCarouselProps = {
   wheel?: boolean;
   initialSlide?: number;
   onPrepareSlide?: (index: number) => void;
+  onSlideChange?: (index: number) => void;
   children: ReactNode;
 };
 
@@ -90,6 +91,7 @@ export default function CardCarousel({
   wheel,
   initialSlide = 0,
   onPrepareSlide,
+  onSlideChange,
   children
 }: CardCarouselProps) {
   const keyboardHintId = useId();
@@ -107,9 +109,12 @@ export default function CardCarousel({
       scrollToSlide(track, (nearestSlide(track) + step + slideCount) % slideCount);
   });
 
+  // Remembering a swipe must not force the track to jump halfway through that same gesture.
+  const [start] = useState(initialSlide);
+  const restore = onSlideChange ? start : initialSlide;
   useLayoutEffect(() => {
-    if (trackRef.current && initialSlide > 0) scrollToSlide(trackRef.current, initialSlide, 'instant');
-  }, [initialSlide]);
+    if (trackRef.current && restore > 0) scrollToSlide(trackRef.current, restore, 'instant');
+  }, [restore]);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -141,19 +146,21 @@ export default function CardCarousel({
         if (wheel && track.contains(focus) && !track.children[index]?.contains(focus))
           track.focus({ preventScroll: true });
         setMarker(index);
+        onSlideChange?.(index);
         onPrepareSlide?.(clampSlide(track, index + 1));
       });
     };
 
     track.addEventListener(eventName, listener);
-    if (showMarkers || onPrepareSlide) track.addEventListener('scroll', updateMarker, { passive: true });
+    if (showMarkers || onPrepareSlide || onSlideChange)
+      track.addEventListener('scroll', updateMarker, { passive: true });
     return () => {
       track.removeEventListener(eventName, listener);
       track.removeEventListener('scroll', updateMarker);
       if (markerFrame !== undefined) window.cancelAnimationFrame(markerFrame);
       window.clearTimeout(timeout);
     };
-  }, [showMarkers, wheel, onPrepareSlide]);
+  }, [showMarkers, wheel, onPrepareSlide, onSlideChange]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const track = event.currentTarget;

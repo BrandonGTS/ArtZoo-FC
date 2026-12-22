@@ -3,10 +3,13 @@
 import { registerHooks } from 'node:module';
 import { existsSync, readFileSync } from 'node:fs';
 import ts from 'typescript';
-const root = new URL('../apps/web/server/auth/', import.meta.url).href;
+const roots = ['auth', 'astra'].map(
+  (name) => new URL('../apps/web/server/' + name + '/', import.meta.url).href
+);
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.startsWith('.') && context.parentURL?.startsWith(root)) {
+    const root = roots.find((base) => context.parentURL?.startsWith(base));
+    if (root && specifier.startsWith('.')) {
       const target = new URL(specifier, context.parentURL);
       if (target.href.startsWith(root) && !/\.[a-z]+$/i.test(target.pathname)) {
         const candidate = new URL(target.href + '.ts');
@@ -16,7 +19,7 @@ registerHooks({
     return next(specifier, context);
   },
   load(url, context, next) {
-    if (url.startsWith(root) && url.endsWith('.ts')) {
+    if (roots.some((root) => url.startsWith(root)) && url.endsWith('.ts')) {
       return {
         format: 'module',
         shortCircuit: true,

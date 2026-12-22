@@ -1,3 +1,4 @@
+import { mediaVariant } from '../media-client';
 import PreviewImage from '../preview-image';
 import { useRef, useState } from 'react';
 import AlbumPhotoViewer from '../album/album-photo-viewer';
@@ -32,7 +33,12 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
       </div>
       <AlbumPhotoViewer
         origin="日常"
-        album={{ name: '日常图片', photos }}
+        album={{
+          name: '日常图片',
+          photos: compact
+            ? photos.map((photo) => ({ ...photo, url: mediaVariant(photo.url, 'preview') }))
+            : photos
+        }}
         open={open}
         index={index}
         onChange={select}

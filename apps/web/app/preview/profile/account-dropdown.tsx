@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 

@@ -1,7 +1,9 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useListState } from '../list-history';
-import { beijingDateKey, toBeijingParts } from '@artzoo/domain';
+import { openDetail } from '../list-navigation';
+import { beijingDateKey, fromBeijingPicker } from '@artzoo/domain';
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -9,25 +11,30 @@ import {
   type Ref,
   useCallback,
   useId,
+  useEffect,
   useMemo,
   useRef,
   useState
 } from 'react';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import CardCarousel from '../home/card-carousel';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
-import {
-  previewToday,
-  previewWeekdays,
-  selectNextPreviewActivity,
-  type PreviewActivity
-} from './activities-preview-data';
+import { previewWeekdays, type PreviewActivity } from './activities-preview-data';
 import ActivityCardInfo from './activity-card-info';
 import ActivityDetailDialog from './activity-detail-dialog';
 import styles from './activities-preview.module.css';
 import { usePreviewAccount } from '../profile/preview-account';
-import CreateActivityDialog from './create-activity-dialog';
+import { useActivityRead } from './activity-client';
+import {
+  activeCalendarItem,
+  calendarItems,
+  calendarSelection,
+  calendarWindow,
+  moveDate,
+  type ActivityList,
+  type CalendarSelection
+} from './activity-calendar';
 import { usePreviewActivityPlanning } from './preview-activity-planning';
 
 const monthNames = [
@@ -45,42 +52,32 @@ const monthNames = [
   '十二月'
 ];
 
-const previewTodayDay = beijingDateKey(previewToday);
-const { year: previewYear, month: previewMonth } = toBeijingParts(previewToday);
-
-function todayCalendar(activities: readonly PreviewActivity[]) {
-  return {
-    month: new Date(Date.UTC(previewYear, previewMonth - 1, 1)),
-    selectedDay: previewTodayDay,
-    focusedActivityId: selectNextPreviewActivity(activities).activity?.id
-  };
-}
-
-function calendarWeeks(month: Date) {
-  const mondayOffset = (month.getUTCDay() + 6) % 7;
-  return Array.from({ length: 6 }, (_, weekIndex) =>
-    previewWeekdays.map((_, weekdayIndex) => {
-      const date = new Date(month);
-      date.setUTCDate(1 - mondayOffset + weekIndex * 7 + weekdayIndex);
-      return date;
-    })
-  );
-}
-
-function ActivitySlide({
-  activity,
-  onEdit
-}: {
-  activity: PreviewActivity;
-  onEdit(activity: PreviewActivity): void;
-}) {
+function ActivitySlide({ activity, initial }: { activity: PreviewActivity; initial: boolean }) {
+  const cover = useRef<HTMLDivElement>(null);
+  const [seen, show] = useState(initial);
+  useEffect(() => {
+    if (!cover.current || !activity.artwork || seen) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      show(true);
+      observer.disconnect();
+    });
+    observer.observe(cover.current);
+    return () => observer.disconnect();
+  }, [activity.artwork, seen]);
   return (
     <>
       <div
         className={styles.activityCover}
-        style={activity.artwork ? { backgroundImage: `url("${activity.artwork}")` } : undefined}
+        ref={cover}
+        data-activity={activity.id}
+        style={
+          (seen || initial) && activity.artwork
+            ? { backgroundImage: `url("${activity.artwork}")` }
+            : undefined
+        }
       >
-        <ActivityDetailDialog activity={activity} triggerClassName={styles.detailTrigger} onEdit={onEdit} />
+        <ActivityDetailDialog activity={activity} triggerClassName={styles.detailTrigger} />
       </div>
       <div className={styles.activityDetails}>
         <ActivityCardInfo activity={activity} heading="h3" showStatus />
@@ -89,7 +86,17 @@ function ActivitySlide({
   );
 }
 
-function ActivityEntry({ date, message, onCreate }: { date: ReactNode; message?: string; onCreate(): void }) {
+function ActivityEntry({
+  date,
+  message,
+  onCreate,
+  retry
+}: {
+  date: ReactNode;
+  message?: string;
+  onCreate(): void;
+  retry?: () => void;
+}) {
   const {
     access: { canHost }
   } = usePreviewAccount();
@@ -97,7 +104,12 @@ function ActivityEntry({ date, message, onCreate }: { date: ReactNode; message?:
     <div className={styles.activityEntry}>
       <span className={styles.activityEntryIcon} aria-hidden="true" />
       {date}
-      {message && <p>{message}</p>}
+      {message && <p role={retry ? 'alert' : 'status'}>{message}</p>}
+      {retry && (
+        <button type="button" className={styles.createActivityButton} onClick={retry}>
+          重试
+        </button>
+      )}
       {date && canHost && (
         <button
           className={styles.createActivityButton}
@@ -117,22 +129,28 @@ function ActivityCard({
   day,
   items = [],
   focusedActivityId,
+  readState,
+  retry,
   cardRef,
-  onCreate,
-  onEdit
+  onCreate
 }: {
   day?: string;
   items?: readonly PreviewActivity[];
   focusedActivityId?: string;
+  readState?: string;
+  retry?: () => void;
   cardRef: Ref<HTMLDivElement>;
   onCreate(): void;
-  onEdit(activity: PreviewActivity): void;
 }) {
   const { access } = usePreviewAccount();
   const headingId = useId();
   const [firstActivity] = items;
+  const firstIndex = Math.max(
+    0,
+    items.findIndex(({ id }) => id === focusedActivityId)
+  );
   const emptyMessage = day ? '当天暂无活动' : '本月暂无活动';
-  const date = day ? formatPreviewDateTime(`${day}T00:00:00+08:00`) : undefined;
+  const date = day ? formatPreviewDateTime(fromBeijingPicker(day + 'T00:00')) : undefined;
   const dateCaption = date ? (
     <time dateTime={day}>
       {date.date} · 周{date.weekday}
@@ -142,17 +160,22 @@ function ActivityCard({
     <ActivityEntry
       key="new"
       date={dateCaption}
-      message={date && !firstActivity ? emptyMessage : undefined}
+      message={readState ?? (date && !firstActivity ? emptyMessage : undefined)}
+      retry={retry}
       onCreate={onCreate}
     />
   );
   return (
     <div className={styles.activityCard} ref={cardRef}>
       <h2 className={styles.activityCardHeading} id={headingId}>
-        {date ? `${date.date} · 当天活动` : emptyMessage}
+        {date ? `${date.date} · 当天活动` : readState ? '当天活动' : emptyMessage}
       </h2>
       <span className={homeStyles.cardAssistiveText} role="status">
-        {firstActivity ? `当天共 ${items.length} 场活动，第一场是${firstActivity.title}` : emptyMessage}
+        {firstActivity
+          ? `当天共 ${items.length} 场活动，第一场是${firstActivity.title}`
+          : readState
+            ? ''
+            : emptyMessage}
       </span>
       {firstActivity ? (
         <CardCarousel
@@ -160,10 +183,7 @@ function ActivityCard({
           headingId={headingId}
           cardName="当天活动"
           slideClassName={styles.activitySlide}
-          initialSlide={Math.max(
-            0,
-            items.findIndex(({ id }) => id === focusedActivityId)
-          )}
+          initialSlide={firstIndex}
           markerLabels={[
             ...items.map(
               (activity, index) => `显示第 ${index + 1} 场，共 ${items.length} 场，${activity.title}`
@@ -172,7 +192,9 @@ function ActivityCard({
           ]}
         >
           {items
-            .map((activity) => <ActivitySlide key={activity.id} activity={activity} onEdit={onEdit} />)
+            .map((activity, i) => (
+              <ActivitySlide key={activity.id} activity={activity} initial={i === firstIndex} />
+            ))
             .concat(access.canHost ? [createEntry] : [])}
         </CardCarousel>
       ) : (
@@ -182,25 +204,24 @@ function ActivityCard({
   );
 }
 
-export default function ActivitiesCalendar() {
-  const { access } = usePreviewAccount();
-  const { activities, saveActivities } = usePreviewActivityPlanning();
-  const [{ month, selectedDay, focusedActivityId }, setCalendar] = useListState<{
-    month: Date;
-    selectedDay?: string;
-    focusedActivityId?: string;
-  }>('calendar', () => todayCalendar(activities));
-  const [creation, setCreation] = useState<{
-    day: string;
-    open: boolean;
-    card: HTMLDivElement | null;
-    editing?: PreviewActivity;
-    editSession?: number;
-  }>();
-  if (creation && !access.canHost) setCreation(undefined);
-  const calendarCardRef = useRef<HTMLDivElement>(null);
-  const editSession = useRef(0);
+export type CalendarForm = {
+  day: string;
+  calendarCard: HTMLDivElement | null;
+  referenceHasActivities: boolean;
+  onPublished(result: { id: string; startsAt: string }): void;
+};
+
+export default function ActivitiesCalendar({ children }: { children?(form: CalendarForm): ReactNode }) {
+  const { now } = usePreviewActivityPlanning();
+  const [{ month, selectedDay: explicitDay, focusedActivityId, firstAfter }, setCalendar] =
+    useListState<CalendarSelection>('calendar', () => calendarSelection(now));
+  const windowDays = useMemo(() => calendarWindow(month), [month]);
+  const list = useActivityRead<ActivityList>(windowDays.path);
+  const today = beijingDateKey(list.data?.now ?? now);
+  const [calendarCard, setCalendarCard] = useState<HTMLDivElement | null>(null);
   const restoreDayFocus = useRef(false);
+  const [publishedId, publishFocus] = useState<string>();
+  const pathname = usePathname();
   // Arrow keys move focus only. Enter, Space or a click commits the date.
   const [cursor, setCursor] = useState<Date>();
   const focusDayButton = useCallback((button: HTMLButtonElement | null) => {
@@ -208,31 +229,53 @@ export default function ActivitiesCalendar() {
     restoreDayFocus.current = false;
     button.focus();
   }, []);
-  const activitiesByDay = useMemo(() => {
-    const grouped = new Map<string, PreviewActivity[]>();
-    for (const activity of [...activities].sort(
-      (left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt)
-    )) {
-      const day = beijingDateKey(activity.startsAt);
-      const items = grouped.get(day);
-      if (items) items.push(activity);
-      else grouped.set(day, [activity]);
-    }
-    return grouped;
-  }, [activities]);
+  const activitiesByDay = useMemo(
+    () => calendarItems(windowDays.keys, list.data?.items),
+    [windowDays, list.data]
+  );
+  const selectedDay =
+    explicitDay ??
+    windowDays.keys.find(
+      (day) => day.startsWith(month.toISOString().slice(0, 7)) && activitiesByDay.has(day)
+    );
   const year = (cursor ?? month).getUTCFullYear();
   const monthNumber = (cursor ?? month).getUTCMonth();
-  const visibleMonth = cursor ? new Date(Date.UTC(year, monthNumber, 1)) : month;
+  const focusMonth = Date.UTC(year, monthNumber, 1);
+  // Crossing a month boundary with the keyboard previews the new grid without changing the chosen card.
+  const other = useMemo(
+    () => (focusMonth !== month.getTime() ? calendarWindow(new Date(focusMonth)) : null),
+    [focusMonth, month]
+  );
+  const preview = useActivityRead<ActivityList>(other?.path ?? null);
+  const visibleItems = useMemo(
+    () => (other ? calendarItems(other.keys, preview.data?.items) : activitiesByDay),
+    [other, preview.data, activitiesByDay]
+  );
+  const visible = other ? preview : list;
   const tabStop = cursor?.toISOString().slice(0, 10) ?? selectedDay ?? month.toISOString().slice(0, 10);
-
+  const activeItems = selectedDay ? activitiesByDay.get(selectedDay) : undefined;
+  const readState = list.error ?? (!list.data ? '正在读取活动…' : undefined);
+  useEffect(() => {
+    const id = publishedId;
+    if (pathname !== '/activities' || !id || !calendarCard || !activeItems?.some((item) => item.id === id))
+      return;
+    const frame = requestAnimationFrame(() => {
+      const target = calendarCard.querySelector<HTMLButtonElement>(
+        '[data-activity="' + CSS.escape(id) + '"] button'
+      );
+      if (target && location.pathname === '/activities') {
+        publishFocus(undefined);
+        target.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, calendarCard, activeItems, publishedId]);
   function moveDay(event: KeyboardEvent<HTMLButtonElement>, date: Date) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
-    const step = days[event.key];
-    if (!step) return;
+    const next = moveDate(date, event.key);
+    if (!next) return;
     event.preventDefault();
-    const next = new Date(date);
-    next.setUTCDate(next.getUTCDate() + step);
+    if (next.getTime() === date.getTime()) return;
     restoreDayFocus.current = true;
     setCursor(next);
   }
@@ -247,48 +290,17 @@ export default function ActivitiesCalendar() {
   }
 
   function navigateMonth(offset: number) {
-    setCalendar((current) => {
-      const nextMonth = new Date(current.month);
-      nextMonth.setUTCMonth(nextMonth.getUTCMonth() + offset);
-      const monthKey = nextMonth.toISOString().slice(0, 7);
-      const firstActivityDay = [...activitiesByDay.keys()].find((day) => day.startsWith(monthKey));
-      return { month: nextMonth, selectedDay: firstActivityDay };
-    });
+    setCursor(undefined);
+    setCalendar({ month: new Date(Date.UTC(year, monthNumber + offset, 1)) });
   }
-
-  function closeCreation() {
-    setCreation((current) => current && { ...current, open: false });
-  }
-
-  function focusActivity(activity: PreviewActivity) {
-    const { year, month } = toBeijingParts(activity.startsAt);
-    setCalendar({
-      month: new Date(Date.UTC(year, month - 1, 1)),
-      selectedDay: beijingDateKey(activity.startsAt),
-      focusedActivityId: activity.id
-    });
-  }
-
-  function editActivity(activity: PreviewActivity) {
-    setCreation({
-      day: beijingDateKey(activity.startsAt),
-      open: true,
-      card: calendarCardRef.current,
-      editing: activity,
-      editSession: ++editSession.current
-    });
-  }
-
-  function publishActivities(items: PreviewActivity[]) {
-    const first = items[0];
-    if (!first) return;
-    saveActivities(items);
-    focusActivity(first);
-    closeCreation();
-  }
-
   function goToToday() {
-    setCalendar(todayCalendar(activities));
+    setCursor(undefined);
+    setCalendar(calendarSelection(list.data?.now ?? now));
+  }
+  function published(result: { id: string; startsAt: string }) {
+    setCursor(undefined);
+    publishFocus(result.id);
+    setCalendar(calendarSelection(result.startsAt, result.id));
   }
 
   return (
@@ -315,6 +327,7 @@ export default function ActivitiesCalendar() {
         </div>
         <table
           role="grid"
+          aria-busy={visible.loading}
           className={styles.monthTable}
           aria-label={`${year}年${monthNumber + 1}月活动月历`}
           onBlur={(event) => {
@@ -332,13 +345,16 @@ export default function ActivitiesCalendar() {
             </tr>
           </thead>
           <tbody>
-            {calendarWeeks(visibleMonth).map((week, weekIndex) => (
+            {(other ?? windowDays).weeks.map((week, weekIndex) => (
               <tr key={weekIndex}>
                 {week.map((date) => {
                   const key = date.toISOString().slice(0, 10);
                   const day = date.getUTCDate();
                   const dayMonth = date.getUTCMonth();
-                  const dayActivities = activitiesByDay.get(key);
+                  const dayActivities = visibleItems.get(key);
+                  const description =
+                    dayActivities?.map(({ title }) => title).join('、') ??
+                    (visible.error ? '读取活动失败' : visible.data ? '无活动' : '正在读取活动');
                   const isSelected = selectedDay === key;
                   return (
                     <td className={dayMonth !== monthNumber ? styles.adjacentDay : undefined} key={key}>
@@ -350,8 +366,8 @@ export default function ActivitiesCalendar() {
                           dayActivities ? `${styles.calendarDay} ${styles.eventDay}` : styles.calendarDay
                         }
                         type="button"
-                        aria-label={`${dayMonth + 1}月${day}日，${dayActivities?.map(({ title }) => title).join('、') ?? '无活动'}`}
-                        aria-current={key === previewTodayDay ? 'date' : undefined}
+                        aria-label={`${dayMonth + 1}月${day}日，${description}`}
+                        aria-current={key === today ? 'date' : undefined}
                         aria-pressed={isSelected}
                         onClick={() => selectDay(date, key)}
                       >
@@ -364,6 +380,7 @@ export default function ActivitiesCalendar() {
             ))}
           </tbody>
         </table>
+        {other && preview.error && <p role="alert">相邻月份的活动暂时无法显示，请重新选择日期。</p>}
         <ul className={styles.legend} role="list" aria-label="日历图例">
           <li className={styles.legendEvent}>当天有活动</li>
           <li className={styles.legendToday}>今天</li>
@@ -371,26 +388,19 @@ export default function ActivitiesCalendar() {
       </section>
       <ActivityCard
         day={selectedDay}
-        items={selectedDay ? activitiesByDay.get(selectedDay) : undefined}
-        focusedActivityId={focusedActivityId}
-        cardRef={calendarCardRef}
-        onEdit={editActivity}
-        onCreate={() =>
-          selectedDay && setCreation({ day: selectedDay, open: true, card: calendarCardRef.current })
-        }
+        items={activeItems}
+        readState={readState}
+        retry={list.error ? list.refresh : undefined}
+        focusedActivityId={focusedActivityId ?? activeCalendarItem(activeItems, firstAfter)}
+        cardRef={setCalendarCard}
+        onCreate={() => openDetail('/activities/new')}
       />
-      {access.canHost && creation && (
-        <CreateActivityDialog
-          key={creation.editing ? 'edit-' + creation.editSession : creation.day}
-          day={creation.day}
-          open={creation.open}
-          calendarCard={creation.card}
-          referenceHasActivities={Boolean(activitiesByDay.get(creation.day)?.length)}
-          editing={creation.editing}
-          onClose={closeCreation}
-          onPublish={publishActivities}
-        />
-      )}
+      {children?.({
+        calendarCard,
+        day: selectedDay ?? today,
+        referenceHasActivities: !!activeItems?.length,
+        onPublished: published
+      })}
     </div>
   );
 }

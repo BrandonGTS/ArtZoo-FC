@@ -2,7 +2,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type CSSProperties } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { EditorState, Selection } from '@tiptap/pm/state';
+import { type EditorState, Selection } from '@tiptap/pm/state';
 import { theme } from 'antd';
 import {
   inlineDocument,
@@ -131,7 +131,17 @@ const InlineStickerInput = forwardRef<InlineStickerInputRef, Props>(function Inl
       selection.current = current.state.selection;
     },
     onCreate({ editor: current }) {
-      if (autoFocus) current.commands.focus('end', { scrollIntoView: false });
+      if (!autoFocus) return;
+      // The picker can open before the lazy editor finishes mounting. Check
+      // focus in the same frame we use it so the dialog keeps its focus.
+      requestAnimationFrame(() => {
+        if (current.isDestroyed || live.current.disabled) return;
+        const { view, state } = current;
+        const dialog = view.dom.ownerDocument.activeElement?.closest('dialog[open], [role="dialog"]');
+        if (!view.dom.isConnected || (dialog && !dialog.contains(view.dom))) return;
+        view.dispatch(state.tr.setSelection(Selection.atEnd(state.doc)));
+        view.focus();
+      });
     }
   });
   function finishComposition() {

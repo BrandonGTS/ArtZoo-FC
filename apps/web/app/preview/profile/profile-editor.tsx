@@ -1,24 +1,22 @@
-import { useOffline, offlineDraft } from '../use-offline';
+import { useProfileEdit } from './use-profile-edit';
 import { useId, useRef, useLayoutEffect, useState } from 'react';
 import { Input } from 'antd';
 import ServerPicker from './server-picker';
-import { AccountError, validateMemberProfile } from '@artzoo/domain';
 import { JobPicker } from '../../../components/members/job-picker';
 import PaperModal from '../../../components/ui/paper-modal';
-import { usePreviewAccount } from './preview-account';
 import { profileDialog } from './profile-dialog';
-import AvatarPicker from './avatar-picker';
+import AvatarPicker, { type AvatarChoice } from './avatar-picker';
+import home from '../home/home-preview.module.css';
 import s from './profile-editor.module.css';
 
 export default function ProfileEditor({ close }: { close(): void }) {
-  const { person, setPerson } = usePreviewAccount();
-  const [draft, change] = useState(person);
+  const edit = useProfileEdit(close);
+  const { initial, error, clearError } = edit;
+  const [draft, change] = useState(initial);
+  const [avatar, setAvatar] = useState<AvatarChoice>();
   const [busy, preparing] = useState(false);
-  const [open, setOpen] = useState(true);
   const form = useRef<HTMLDivElement>(null);
-  const offline = useOffline();
   const errorId = useId();
-  const [error, fail] = useState<{ field: string; message: string }>();
   useLayoutEffect(() => {
     if (!error) return;
     const input = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
@@ -35,50 +33,27 @@ export default function ProfileEditor({ close }: { close(): void }) {
       </span>
     ) : null;
   }
-  function save() {
-    if (busy || offline) return;
-    try {
-      const { displayName, bio } = validateMemberProfile({
-        displayName: draft.name,
-        gameRegion: draft.location[0],
-        gameServer: draft.location[1],
-        bio: draft.bio,
-        commonJobs: draft.jobs,
-        preferredPlaystyles: [],
-        revision: 0
-      });
-      setPerson({ ...draft, name: displayName, bio });
-      setOpen(false);
-    } catch (e) {
-      const field = e instanceof AccountError && e.fieldErrors ? Object.keys(e.fieldErrors)[0] : undefined;
-      fail({ field: field ?? 'displayName', message: e instanceof Error ? e.message : '请检查个人资料' });
-    }
-  }
   return (
     <PaperModal
       {...profileDialog}
-      open={open}
-      afterClose={close}
+      {...edit.dialog}
       width={880}
       title="编辑资料"
-      onCancel={() => setOpen(false)}
-      onOk={save}
-      cancelText="取消"
-      okText="保存"
-      okButtonProps={{ disabled: offline || busy || !draft.name.trim() }}
+      onOk={() => !busy && edit.save(draft, avatar?.upload)}
+      okButtonProps={{ disabled: edit.blocked || busy || !draft.name.trim() }}
     >
-      {offline && (
-        <p className={s.error} role="status">
-          {offlineDraft}
-        </p>
-      )}
-      <div ref={form} className={s.form} data-pause-page-wheel>
+      {edit.notice}
+      <div ref={form} className={s.form} data-pause-page-wheel inert={edit.busy}>
         <div className={s.identity}>
           <AvatarPicker
-            src={draft.avatar}
+            owner={initial.id}
+            src={avatar?.preview ?? initial.avatar}
             busy={busy}
             preparing={preparing}
-            onChange={(avatar) => change((prev) => ({ ...prev, avatar }))}
+            onChange={(next) => {
+              clearError();
+              setAvatar(next);
+            }}
           />
           <div className={s.fields}>
             <label className={s.field} data-field>
@@ -95,7 +70,7 @@ export default function ProfileEditor({ close }: { close(): void }) {
                   exceedFormatter: (value) => Array.from(value).slice(0, 30).join('')
                 }}
                 onChange={(e) => {
-                  fail(undefined);
+                  clearError();
                   change({ ...draft, name: e.target.value });
                 }}
               />
@@ -109,7 +84,7 @@ export default function ProfileEditor({ close }: { close(): void }) {
                 placement="topLeft"
                 value={draft.location}
                 onChange={(location) => {
-                  fail(undefined);
+                  clearError();
                   change({ ...draft, location });
                 }}
               />
@@ -118,21 +93,24 @@ export default function ProfileEditor({ close }: { close(): void }) {
           </div>
         </div>
         <div className={s.field} data-field>
-          <label htmlFor="profile-bio">个人简介</label>
+          <div className={s.bioHeading}>
+            <label htmlFor="profile-bio">个人简介</label>
+            <span>{Array.from(draft.bio.trim()).length} / 1000 字</span>
+          </div>
           <div className={s.bio}>
             <Input.TextArea
               id="profile-bio"
+              classNames={{ textarea: home.previewScrollbar }}
               {...invalid('bio')}
               value={draft.bio}
               autoComplete="off"
               placeholder="向大家介绍一下自己"
               autoSize={{ minRows: 2, maxRows: 5 }}
               onChange={(e) => {
-                fail(undefined);
+                clearError();
                 change({ ...draft, bio: e.target.value });
               }}
             />
-            <span>{Array.from(draft.bio).length} 字</span>
           </div>
           {feedback('bio')}
         </div>
@@ -141,7 +119,13 @@ export default function ProfileEditor({ close }: { close(): void }) {
             <h3>擅长的职业</h3>
             <span aria-live="polite">已选 {draft.jobs.length} 个</span>
           </div>
-          <JobPicker value={draft.jobs} onChange={(jobs) => change({ ...draft, jobs })} />
+          <JobPicker
+            value={draft.jobs}
+            onChange={(jobs) => {
+              clearError();
+              change({ ...draft, jobs: [...new Set(jobs)] });
+            }}
+          />
         </section>
       </div>
     </PaperModal>

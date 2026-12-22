@@ -1,9 +1,10 @@
-import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import { useRef, useState, useCallback, type MouseEvent, type PointerEvent } from 'react';
 import type { Keepsake } from './keepsake';
 
 type TicketPointer = PointerEvent<HTMLButtonElement>;
 type Origin = {
   pointerId: number;
+  handle: HTMLButtonElement;
   x: number;
   y: number;
   time: number;
@@ -34,28 +35,41 @@ function targetAt(e: TicketPointer, count: number, from?: number): TicketTarget 
 export function useTicketDrag(place: (id: string, to: TicketTarget) => void, count: number) {
   const [drag, setDrag] = useState<Drag>();
   const pointer = useRef<Origin | null>(null);
+  const dragged = useRef(false);
+  const cancel = useCallback(() => {
+    const origin = pointer.current;
+    pointer.current = null;
+    if (origin) {
+      dragged.current = !!origin.mode;
+      if (origin.handle.hasPointerCapture(origin.pointerId))
+        origin.handle.releasePointerCapture(origin.pointerId);
+    }
+    setDrag(undefined);
+  }, []);
 
   function bindings(item: Keepsake | undefined, choose: () => void, from?: number) {
     // A drop can empty the source slot before the browser delivers its click.
     const onClick = (e: MouseEvent) => {
-      if (!e.detail || !pointer.current?.mode) choose();
+      if (!e.detail || !dragged.current) choose();
     };
     if (!item)
       return {
         onPointerDown: () => {
-          pointer.current = null;
+          dragged.current = false;
         },
         onClick
       };
     return {
       onPointerDown(e: TicketPointer) {
-        if (!e.isPrimary || e.button !== 0) return;
+        if (!e.isPrimary || e.button !== 0 || pointer.current) return;
+        dragged.current = false;
         const list =
           from === undefined && e.pointerType === 'touch'
             ? (e.currentTarget.closest<HTMLElement>('[data-pause-page-wheel]') ?? undefined)
             : undefined;
         pointer.current = {
           pointerId: e.pointerId,
+          handle: e.currentTarget,
           x: e.clientX,
           y: e.clientY,
           time: e.timeStamp,
@@ -96,17 +110,22 @@ export function useTicketDrag(place: (id: string, to: TicketTarget) => void, cou
       },
       onPointerUp(e: TicketPointer) {
         const origin = pointer.current;
-        if (origin?.pointerId !== e.pointerId || origin.mode !== 'drag') return;
-        const to = targetAt(e, count, from);
-        if (to !== undefined && to !== from) place(item.id, to);
-        setDrag(undefined);
+        if (origin?.pointerId !== e.pointerId) return;
+        if (origin.mode === 'drag') {
+          const to = targetAt(e, count, from);
+          if (to !== undefined && to !== from) place(item.id, to);
+        }
+        cancel();
       },
-      onLostPointerCapture() {
-        setDrag(undefined);
+      onPointerCancel(e: TicketPointer) {
+        if (pointer.current?.pointerId === e.pointerId) cancel();
+      },
+      onLostPointerCapture(e: TicketPointer) {
+        if (pointer.current?.pointerId === e.pointerId) cancel();
       },
       onClick
     };
   }
 
-  return { drag, bindings };
+  return { drag, bindings, cancel };
 }

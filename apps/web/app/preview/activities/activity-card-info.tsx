@@ -2,7 +2,13 @@
 
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import { formatPreviewWeekDateTime } from '../preview-format';
-import { formatPreviewDuration, formatPreviewPeriod, type PreviewActivity } from './activities-preview-data';
+import { usePreviewAccount } from '../profile/preview-account';
+import {
+  activityLocation,
+  formatPreviewDuration,
+  formatPreviewPeriod,
+  type PreviewActivity
+} from './activities-preview-data';
 import styles from './activities-preview.module.css';
 import PreviewActivityStatusTag from './preview-activity-status-tag';
 import { usePreviewActivityRegistration } from './preview-activity-registrations';
@@ -21,6 +27,8 @@ export default function ActivityCardInfo({
   showPeriod?: boolean;
   showStatus?: boolean;
 }) {
+  const { access } = usePreviewAccount();
+  const location = activityLocation(activity, access.signed);
   const { registeredCount } = usePreviewActivityRegistration(activity);
 
   return (
@@ -43,8 +51,8 @@ export default function ActivityCardInfo({
         </li>
         <li>
           <PublisherFactIcon kind="duty" />
-          <span className={styles.location} title={activity.location}>
-            {activity.location}
+          <span className={styles.location} title={location}>
+            {location}
           </span>
         </li>
         <li>

@@ -9,6 +9,9 @@ import { Button } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
 import { ErrorNotice } from '../../../components/account/account-ui';
+import { errorDetail } from '../client';
+import { usePreviewAccount } from '../profile/preview-account';
+import { albumDraft, type UploadPhoto } from './album-viewer-client';
 import { useOffline } from '../use-offline';
 import '@uppy/core/css/style.min.css';
 import '@uppy/dashboard/css/style.min.css';
@@ -16,9 +19,11 @@ import '@uppy/image-editor/css/style.min.css';
 import styles from './album-preview.module.css';
 
 // Decode one at a time. A corrupt photo must not silently enter the gallery.
-async function readable(file: File) {
+async function readable(file: Blob, signal: AbortSignal) {
   const image = new Image();
   const url = URL.createObjectURL(file);
+  const stop = () => image.removeAttribute('src');
+  signal.addEventListener('abort', stop, { once: true });
   try {
     image.src = url;
     await image.decode();
@@ -26,17 +31,26 @@ async function readable(file: File) {
   } catch {
     return false;
   } finally {
+    signal.removeEventListener('abort', stop);
     URL.revokeObjectURL(url);
   }
 }
 
 export default function AlbumUploadDashboard({
   onCancel,
+  version,
+  onBusyChange,
+  beforeUpload,
   onUpload
 }: {
   onCancel: () => void;
-  onUpload: (files: File[]) => void;
+  version: number;
+  onBusyChange?(busy: boolean): void;
+  beforeUpload?(signal: AbortSignal): Promise<void>;
+  onUpload(photos: UploadPhoto[], requestId: string): Promise<void>;
 }) {
+  const { viewerId } = usePreviewAccount();
+  const [prepare] = useState(() => albumDraft(viewerId));
   const [uppy] = useState(() =>
     new Uppy({
       locale: {
@@ -50,7 +64,18 @@ export default function AlbumUploadDashboard({
         }
       },
       restrictions: {
-        allowedFileTypes: ['image/*'],
+        allowedFileTypes: [
+          '.jpg',
+          '.jpeg',
+          '.png',
+          '.webp',
+          '.gif',
+          '.avif',
+          '.tif',
+          '.tiff',
+          '.bmp',
+          '.mpo'
+        ],
         minFileSize: 1,
         maxFileSize: PHOTO_RULES.maxBytes,
         maxNumberOfFiles: PHOTO_RULES.maxBatch
@@ -61,9 +86,15 @@ export default function AlbumUploadDashboard({
   const [editing, setEditing] = useState(false);
   const offline = useOffline();
   const [error, fail] = useState('');
-  const [checking, setChecking] = useState(false);
-  const active = useRef(false);
-  useUppyEvent(uppy, 'file-removed', () => fail(''));
+  const [status, report] = useState('');
+  const [conflict, remember] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  const active = useRef<AbortController>(undefined);
+  const checking = !!status;
+  useUppyEvent(uppy, 'file-removed', () => {
+    fail('');
+    remember(undefined);
+  });
   useUppyEvent(uppy, 'file-editor:start', () => setEditing(true));
   useUppyEvent(uppy, 'file-editor:complete', () => setEditing(false));
   useUppyEvent(uppy, 'file-editor:cancel', () => setEditing(false));
@@ -71,36 +102,72 @@ export default function AlbumUploadDashboard({
 
   useEffect(
     () => () => {
-      active.current = false;
+      active.current?.abort();
       uppy.cancelAll();
     },
     [uppy]
   );
 
   async function submit() {
-    if (offline || active.current || editing || !count) return;
-    active.current = true;
-    setChecking(true);
+    if (offline || active.current || editing || !count || version === conflict) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    report('正在检查照片…');
     fail('');
+    let attaching = false;
     try {
       const files = uppy.getFiles().map(({ data, name }) => {
         if (!(data instanceof Blob)) throw new Error('Missing local image');
-        return data instanceof File ? data : new File([data], name, { type: data.type });
+        return { data, name };
       });
       for (const file of files) {
-        const valid = await readable(file);
-        if (!active.current || !navigator.onLine) return;
+        // TIFF/MPO are handled by the server decoder even on browsers without a native codec.
+        if (/\.(?:tiff?|mpo)$/i.test(file.name)) continue;
+        const valid = await readable(file.data, signal);
+        if (signal.aborted || !navigator.onLine) return;
         if (!valid) return fail('无法读取「' + file.name + '」。请移除或更换这张照片，再试一次。');
       }
-      onUpload(files);
-    } catch {
-      if (active.current) fail('照片未能上传，已保留所选文件。请重试。');
+      if (beforeUpload) {
+        report('正在确认本期上传权限…');
+        await beforeUpload(signal);
+        if (signal.aborted || !navigator.onLine) return;
+      }
+      const prepared = await prepare(viewerId, files, version, {
+        signal,
+        onProgress: ({ loaded, total, completed, count }) => {
+          if (!signal.aborted)
+            report(
+              '已传输 ' +
+                Math.floor((100 * loaded) / total) +
+                '%，已确认 ' +
+                completed +
+                ' / ' +
+                count +
+                ' 张'
+            );
+        }
+      });
+      if (signal.aborted || !navigator.onLine) return;
+      attaching = true;
+      setSaving(true);
+      onBusyChange?.(true);
+      report('正在保存到相册…');
+      await onUpload(prepared.photos, prepared.requestId);
+    } catch (reason) {
+      if (signal.aborted) return;
+      const { code, message } = errorDetail(reason);
+      if (attaching && code === 'CONFLICT') remember(version);
+      fail(message + ' 已保留所选照片。');
     } finally {
-      if (active.current) setChecking(false);
-      active.current = false;
+      if (!signal.aborted) {
+        report('');
+        setSaving(false);
+        if (attaching) onBusyChange?.(false);
+      }
+      active.current = undefined;
     }
   }
-
   return (
     <div className={styles.uploadDashboard}>
       <div inert={checking}>
@@ -115,13 +182,25 @@ export default function AlbumUploadDashboard({
         />
       </div>
       <div role="status" className={styles.uploadStatus}>
-        {offline ? '网络已断开，所选照片仍在这里。请联网后再上传。' : checking ? '正在检查照片…' : null}
+        {offline ? '网络已断开，所选照片仍在这里。请联网后再上传。' : status}
       </div>
       <ErrorNotice message={error} />
       <div className={styles.uploadFooter} style={{ visibility: editing ? 'hidden' : undefined }}>
-        <Button onClick={onCancel}>取消</Button>
-        <Button type="primary" disabled={!count || editing || checking || offline} onClick={submit}>
-          {count ? `上传 ${count} 张` : '上传'}
+        <Button
+          disabled={saving}
+          onClick={() => {
+            active.current?.abort();
+            onCancel();
+          }}
+        >
+          取消
+        </Button>
+        <Button
+          type="primary"
+          disabled={!count || editing || checking || offline || version === conflict}
+          onClick={submit}
+        >
+          {conflict !== undefined ? '确认重试' : count ? `上传 ${count} 张` : '上传'}
         </Button>
       </div>
     </div>

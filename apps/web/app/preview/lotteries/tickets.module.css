@@ -127,7 +127,7 @@
   min-width: 6.5rem;
   min-height: 2.625rem;
 }
-.status[data-status='待揭晓'] + .actions button,
+.status[data-status='待揭晓'] + .actions button:last-child,
 .actions button:last-child:hover {
   background: var(--ink);
   border-color: var(--ink);
@@ -184,6 +184,23 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(1rem, 2.2vw, 2rem);
+}
+.holder {
+  min-width: 0;
+}
+.caption {
+  margin: 0.8rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.caption p {
+  margin: 0.25rem 0 0;
+}
+.caption[role='alert'] {
+  color: var(--ant-color-error-text);
 }
 .ticket {
   --box-center: 17.2cqi;
@@ -543,8 +560,7 @@
   font-size: clamp(0.75rem, 3.25cqi, 0.94rem);
   white-space: nowrap;
 }
-.ticket .foil,
-.end:has(.foil) .outcome {
+.ticket .foil {
   position: absolute;
   inset: var(--frame-inset);
   left: calc(var(--frame-inset) - 2px);
@@ -558,6 +574,11 @@
   border-radius: 0 calc(1rem - var(--frame-inset)) calc(1rem - var(--frame-inset)) 0;
   font-size: max(0.85rem, 3cqi);
   font-weight: 700;
+}
+.foil[role='status'],
+.foil[aria-disabled='true'] {
+  cursor: auto;
+  touch-action: auto;
 }
 .foil canvas {
   position: absolute;

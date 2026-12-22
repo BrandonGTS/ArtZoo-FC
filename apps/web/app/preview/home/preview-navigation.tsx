@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { homeOverlay } from '../list-navigation';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
@@ -20,7 +21,6 @@ import {
 } from '../preview-pages';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { canNavigate } from '../use-offline';
-import { PreviewPageBody } from '../page-state';
 import { cardWheelDelta } from './card-carousel';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
@@ -57,18 +57,18 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const notice = useSearchParams().get('notice');
   const router = useRouter();
   const { notify, contextHolder } = useFeedbackMessage();
-  const page = getPreviewPage(pathname) ?? previewPages[0];
+  const page = getPreviewPage(homeOverlay(pathname) ? '/' : pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
   const { viewer, admin, accountId } = usePreviewAccount().access;
-  const detail = Boolean(standalone) || (isPreviewOtherPage(page) && pathname !== page.href);
+  const detail = Boolean(standalone) || pathname !== page.href;
   const active = standalone?.id ?? page.id;
   const rootRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const highlightRef = useRef<HTMLSpanElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
-  const visit = useListVisit(pathname, accountId, screenRef);
+  const visit = useListVisit(standalone ? pathname : page.href, accountId, screenRef);
   const incomingRef = useRef<HTMLDivElement>(null);
   const navigation = useRef<{
     destination: PreviewPage;
@@ -320,7 +320,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       onClickCapture={(event) => {
         if (
           event.target instanceof Element &&
-          event.target.closest('a[href^="/preview/"]:not([data-home-card-link])') &&
+          event.target.closest('a[href^="/"]:not([data-home-card-link])') &&
           !canNavigate(notify)
         )
           event.preventDefault();
@@ -366,7 +366,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           </div>
         </div>
         <section
-          key={standalone ? pathname + viewer + admin : pathname}
+          key={standalone ? pathname + viewer + admin : page.id}
           id="astra-content"
           ref={screenRef}
           className={standalone ? scrollableScreenClassName : screenClassName(page)}
@@ -387,9 +387,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
             if (distance > 1) closeHint();
           }}
         >
-          <PreviewPageBody>
-            <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
-          </PreviewPageBody>
+          <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
           {notice && viewer !== 'anonymous' && <MessageDialog key={accountId + notice} notice={notice} />}
         </section>
         {next && (

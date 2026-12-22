@@ -10,6 +10,8 @@
   --artzoo-line: #c5c9b1;
   --artzoo-surface: #fffdf4;
   --artzoo-fill: #e4ebd8;
+  --artzoo-dialog-close-size: 2.5rem;
+  --artzoo-dialog-close-radius: 0.375rem;
   --artzoo-body-font: 'Patrick Hand', 'Xiaolai', sans-serif;
 }
 

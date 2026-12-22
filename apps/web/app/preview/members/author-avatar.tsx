@@ -39,7 +39,7 @@ function visits(): string[] {
 // The source post can be deleted from the profile. Keep the dialog with the feed.
 export function AuthorProfiles({ displayed, children }: { displayed?: string; children: ReactNode }) {
   const { logged } = usePreviewAccount();
-  const { loginFor } = usePreviewIdentity();
+  const { hintLogin } = usePreviewIdentity();
   const [current, show] = useState<Visit>();
   const open = useSyncExternalStore(
     subscribe,
@@ -54,7 +54,7 @@ export function AuthorProfiles({ displayed, children }: { displayed?: string; ch
       show({ id, token, trigger });
     }
     if (logged) enter();
-    else loginFor('成员主页', enter);
+    else hintLogin('查看主页');
   }
 
   return (
@@ -86,10 +86,10 @@ export function AuthorProfiles({ displayed, children }: { displayed?: string; ch
   );
 }
 
-export default function AuthorAvatar({ id, src }: { id?: string; src?: string }) {
-  const { community } = usePreviewAccount();
+export default function AuthorAvatar({ id, src, name }: { id?: string; src?: string; name: string }) {
+  const { logged, person } = usePreviewAccount();
   const { displayed } = useContext(Profiles)!;
-  const member = community.find((person) => person.id === id);
+  const member = logged && id ? { id, name: id === person.id ? person.name : name } : undefined;
   const image = src && <PreviewImage avatarSize={44} src={src} alt="" />;
   if (!member || member.id === displayed)
     return (
@@ -114,13 +114,14 @@ export function MemberProfileButton({
   children: ReactNode;
 }) {
   const { visit } = useContext(Profiles)!;
+  const { logged } = usePreviewIdentity();
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <button
       ref={trigger}
       className={className}
       type="button"
-      aria-haspopup="dialog"
+      aria-haspopup={logged ? 'dialog' : undefined}
       aria-label={member.name + '的个人主页'}
       onClick={() => visit(member.id, trigger)}
     >

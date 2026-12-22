@@ -1,4 +1,4 @@
-import type { LotteryView } from '../../server/lottery/contract';
+import type { LotteryView } from '@artzoo/domain';
 export type LotteryControl = { label: string; action: 'join' | 'leave' | null; disabled: boolean };
 /** Presentation only. Command eligibility and permanent AUTO withdrawal remain server-owned. */
 export function lotteryControls(

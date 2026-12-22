@@ -137,6 +137,7 @@
 }
 .group {
   justify-content: space-between;
+  flex-wrap: wrap;
   border-bottom: var(--rule);
   padding-bottom: 1rem;
 }
@@ -145,7 +146,7 @@
   border: 0;
 }
 .group small,
-.group span {
+.group > span {
   color: var(--artzoo-primary);
   font-variant-numeric: tabular-nums;
   font-size: 0.83rem;
@@ -169,6 +170,14 @@
   color: inherit;
   font: inherit;
   font-weight: 600;
+  user-select: all;
+}
+.content :global(.ant-select) {
+  min-width: 0;
+  width: 100%;
+}
+.content p[role='alert'] {
+  color: var(--ant-color-error-text);
 }
 .wait {
   color: var(--artzoo-primary);

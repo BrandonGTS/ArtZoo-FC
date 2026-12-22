@@ -1,26 +1,168 @@
 'use client';
 
-import { useId } from 'react';
-import { Button, ConfigProvider, DatePicker, Form, Input, InputNumber, Select } from 'antd';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { Button, ConfigProvider, DatePicker, Form, Input, InputNumber, Select, Upload } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs, { type Dayjs } from 'dayjs';
-import { beijingMonth, earliestMonthlyDrawAt, toBeijingPicker, type LotteryInput } from '@artzoo/domain';
+import {
+  beijingMonth,
+  earliestMonthlyDrawAt,
+  monthlyLotteryWindow,
+  prizeCount,
+  toBeijingPicker,
+  type LotteryInput
+} from '@artzoo/domain';
 import { beijingPickerTimestamp } from '../../../components/beijing-picker';
 import { offlineDraft, useOffline } from '../use-offline';
-import { useLotteryPublication } from '../../../components/lottery/lottery-publisher';
-import LotteryPrizeUpload from '../../../components/lottery/lottery-prize-upload';
-import { PUBLICATION_UNKNOWN } from '../../../components/lottery/publication-recovery';
-import PaperModal from '../../../components/ui/paper-modal';
-import { readPreviewImage } from '../preview-cover-input';
+import { usePreviewAccount } from '../profile/preview-account';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { errorDetail } from '../client';
+import type { MediaProgress } from '../media-client';
+import { prizeFile, type LotteryDraft, type PrizePhoto } from './lottery-create';
+import { lotteryPublisher, openPublished } from './lottery-create-session';
+import PaperModal, { DialogCloseButton } from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
-import controls from '../preview-icon-controls.module.css';
 import activity from '../activities/create-activity-dialog.module.css';
 import detail from '../activities/activity-detail-dialog.module.css';
 import { Stamps, TicketFace } from './ticket';
 import ticket from './tickets.module.css';
 import styles from './create-lottery-dialog.module.css';
 
-type Publication = ReturnType<typeof useLotteryPublication>;
+type Values = Omit<LotteryDraft, 'month' | 'drawDate'> & { month?: Dayjs; drawDate?: Dayjs };
+const initial: Values = {
+  title: '',
+  kind: 'ORDINARY',
+  audience: 'MEMBER',
+  month: undefined,
+  minDays: null,
+  prizes: [{ name: '', quantity: 1 }]
+};
+
+const characterCount = (text: string) => Array.from(text.trim()).length;
+const limit = (max: number) => ({
+  validator: (_: unknown, value?: string) =>
+    !value || characterCount(value) <= max
+      ? Promise.resolve()
+      : Promise.reject(new Error('请控制在 ' + max + ' 字以内。'))
+});
+
+function useDraft() {
+  const { access } = usePreviewAccount();
+  const [form] = Form.useForm<Values>();
+  const values = Form.useWatch([], form) ?? initial;
+  const [calendarNow, tick] = useState(() => new Date());
+  const [removePrize, setRemovePrize] = useState<number | null>(null);
+  const [writer] = useState(() => lotteryPublisher(access.accountId));
+  const [pending, setPending] = useState(writer.pending);
+  const [receiptOnly, setReceiptOnly] = useState(writer.receiptOnly);
+  const [missing, setMissing] = useState(false);
+  const [error, fail] = useState('');
+  const [busy, mark] = useState(false);
+  const [progress, report] = useState<MediaProgress>();
+  const active = useRef<AbortController>(undefined);
+  const mounted = useRef(false);
+  const offline = useOffline();
+  const prizes = values.prizes?.length ? values.prizes : initial.prizes;
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      active.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    let timer: number;
+    const update = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      tick(now);
+      timer = window.setTimeout(update, 60000 - (now.getTime() % 60000));
+    };
+    timer = window.setTimeout(update, 60000 - (Date.now() % 60000));
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  async function submit(fields?: Values) {
+    if (!mounted.current || active.current || !access.canCreateLottery || offline || removePrize !== null)
+      return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    active.current = controller;
+    mark(true);
+    report(undefined);
+    fail('');
+    setMissing(false);
+    try {
+      const draft = fields
+        ? {
+            ...fields,
+            month: fields.month?.format('YYYY-MM') ?? null,
+            drawDate: fields.drawDate?.format('YYYY-MM-DDTHH:mm') ?? ''
+          }
+        : undefined;
+      const receipt = await writer.publish(access.accountId, signal, draft, report);
+      if (!signal.aborted) openPublished(receipt.id);
+    } catch (cause) {
+      if (signal.aborted) return;
+      const problem = errorDetail(cause);
+      const notFound = writer.receiptOnly() && problem.code === 'NOT_FOUND';
+      setMissing(notFound);
+      setPending(writer.pending());
+      fail(notFound ? '暂未查到上次发布，原请求可能仍在处理。' : problem.message);
+      if (!writer.pending() && problem.fieldErrors) {
+        const errors = problem.fieldErrors;
+        const names = ['month', 'minDays', 'drawDate', 'kind', 'title', 'audience', 'claim'] as const;
+        const fields = names.flatMap((name) => {
+          const message = errors[name === 'drawDate' ? 'drawAt' : name];
+          return message ? [{ name, errors: [message] }] : [];
+        });
+        form.setFields(fields);
+      }
+    } finally {
+      if (!signal.aborted) mark(false);
+      active.current = undefined;
+    }
+  }
+  function reset() {
+    if (!missing || busy || !receiptOnly) return;
+    writer.forget();
+    setReceiptOnly(false);
+    setPending(false);
+    fail('');
+  }
+  return {
+    form,
+    values,
+    prizes,
+    winners: prizeCount(prizes.map((p) => ({ ...p, quantity: p.quantity || 0 }))),
+    monthly: values.kind === 'MONTHLY',
+    monthMax: values.month ? monthlyLotteryWindow(values.month.format('YYYY-MM'), calendarNow).maxDays : 31,
+    calendarNow,
+    removePrize,
+    setRemovePrize,
+    locked: busy || pending,
+    busy,
+    offline,
+    progress,
+    submit,
+    error,
+    reset,
+    missing,
+    pending,
+    receiptOnly,
+    clear: () => {
+      if (!pending) fail('');
+    }
+  };
+}
+type Publication = ReturnType<typeof useDraft>;
+
 type Kind = LotteryInput['kind'];
 const kinds = [
   {
@@ -87,7 +229,7 @@ function KindPicker({
 }
 
 function Settings({ model }: { model: Publication }) {
-  const { values, monthly, monthMax, calendarNow, locked, form } = model;
+  const { values, monthly, monthMax, calendarNow, locked } = model;
   const month = values.month?.format('YYYY-MM');
   const days = values.minDays;
   const earliest =
@@ -99,20 +241,18 @@ function Settings({ model }: { model: Publication }) {
   return (
     <section className={activity.section}>
       <Form.Item name="kind" noStyle>
-        <KindPicker
-          disabled={locked}
-          onChange={(kind) => form.setFieldValue('mode', kind === 'MONTHLY' ? 'AUTO' : 'MANUAL')}
-        />
-      </Form.Item>
-      <Form.Item name="mode" hidden>
-        <Input />
+        <KindPicker disabled={locked} />
       </Form.Item>
       <Form.Item
         name="title"
         label="抽奖标题"
-        rules={[{ required: true, whitespace: true, message: '请填写抽奖标题' }]}
+        rules={[{ required: true, whitespace: true, message: '请填写抽奖标题' }, limit(80)]}
       >
-        <Input autoComplete="off" maxLength={80} showCount placeholder="给这场抽奖起个名字" />
+        <Input
+          autoComplete="off"
+          count={{ strategy: characterCount, max: 80, show: true }}
+          placeholder="给这场抽奖起个名字"
+        />
       </Form.Item>
       {monthly && (
         <>
@@ -124,7 +264,7 @@ function Settings({ model }: { model: Publication }) {
                 { required: true, message: '请选择签到月份' },
                 {
                   validator: (_, v?: Dayjs) =>
-                    !v || v.format('YYYY-MM') >= beijingMonth(new Date())
+                    !v || v.format('YYYY-MM') >= beijingMonth(calendarNow)
                       ? Promise.resolve()
                       : Promise.reject(new Error('请选择本月或之后的月份'))
                 }
@@ -183,7 +323,8 @@ function Settings({ model }: { model: Publication }) {
               validator: (_, v?: Dayjs) => {
                 if (!v) return Promise.resolve();
                 const time = beijingPickerTimestamp(v.format('YYYY-MM-DDTHH:mm') + ':00');
-                if (time <= calendarNow.getTime()) return Promise.reject(new Error('请选择未来的开奖时间'));
+                if (!Number.isFinite(time) || time <= calendarNow.getTime())
+                  return Promise.reject(new Error('请选择未来的开奖时间'));
                 if (earliest && time < earliest.getTime())
                   return Promise.reject(new Error('开奖不得早于 ' + earliestText));
                 return Promise.resolve();
@@ -204,8 +345,70 @@ function Settings({ model }: { model: Publication }) {
   );
 }
 
+function PrizeImage({
+  value,
+  onChange,
+  model,
+  index
+}: {
+  value?: PrizePhoto;
+  onChange?(value: PrizePhoto): void;
+  model: Publication;
+  index: number;
+}) {
+  const { notify, contextHolder } = useFeedbackMessage();
+  const [failed, placeholder] = useState('');
+  const url = value?.preview;
+  useEffect(
+    () => () => {
+      if (url) URL.revokeObjectURL(url);
+    },
+    [url]
+  );
+  return (
+    <>
+      {contextHolder}
+      <Upload.Dragger
+        accept=".png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.tif,.tiff,.mpo"
+        multiple={false}
+        disabled={model.locked}
+        showUploadList={false}
+        beforeUpload={(file, files) => {
+          if (files.length !== 1) {
+            if (file === files[0]) notify('error', '每项请选择一张不超过 30 MiB 的图片。');
+            return Upload.LIST_IGNORE;
+          }
+          try {
+            if (!model.locked) onChange?.({ file: prizeFile(file), preview: URL.createObjectURL(file) });
+          } catch (cause) {
+            notify('error', errorDetail(cause).message);
+          }
+          return Upload.LIST_IGNORE;
+        }}
+      >
+        <span className={home.visuallyHidden}>
+          {(url ? '更换' : '选择') + '第 ' + index + ' 项奖品图片（可选）'}
+        </span>
+        {url ? (
+          failed === url ? (
+            <small>
+              已选图片
+              <br />
+              暂不可预览
+            </small>
+          ) : (
+            <Image unoptimized src={url} width={64} height={64} alt="" onError={() => placeholder(url)} />
+          )
+        ) : (
+          <span aria-hidden="true">＋</span>
+        )}
+      </Upload.Dragger>
+    </>
+  );
+}
+
 function Prizes({ model }: { model: Publication }) {
-  const { form, prizes, locked, owner, removePrize, setRemovePrize, setUploading, winners } = model;
+  const { form, prizes, locked, removePrize, setRemovePrize, winners } = model;
   return (
     <section className={activity.section}>
       <div className={activity.sectionHeading}>
@@ -218,18 +421,14 @@ function Prizes({ model }: { model: Publication }) {
             {fields.map(({ name, key }) => (
               <div key={key} className={styles.prizeRow}>
                 <div className={styles.upload}>
-                  <Form.Item name={[name, 'imageUrl']} noStyle>
-                    <LotteryPrizeUpload
-                      disabled={locked}
-                      readLocal={owner ? undefined : readPreviewImage}
-                      onBusyChange={(value) => setUploading((n) => Math.max(0, n + (value ? 1 : -1)))}
-                    />
+                  <Form.Item name={[name, 'photo']} noStyle>
+                    <PrizeImage model={model} index={name + 1} />
                   </Form.Item>
-                  {prizes[name]?.imageUrl && (
+                  {prizes[name]?.photo && (
                     <button
                       type="button"
                       disabled={locked}
-                      onClick={() => form.setFieldValue(['prizes', name, 'imageUrl'], undefined)}
+                      onClick={() => form.setFieldValue(['prizes', name, 'photo'], undefined)}
                       aria-label={'清除奖品图片' + (name + 1)}
                     >
                       ×
@@ -239,16 +438,28 @@ function Prizes({ model }: { model: Publication }) {
                 <Form.Item
                   name={[name, 'name']}
                   label="奖品名称"
-                  rules={[{ required: true, whitespace: true, message: '请填写奖品名称' }]}
+                  rules={[{ required: true, whitespace: true, message: '请填写奖品名称' }, limit(80)]}
                 >
-                  <Input autoComplete="off" placeholder="填写奖品名称" maxLength={80} />
+                  <Input
+                    autoComplete="off"
+                    placeholder="填写奖品名称"
+                    aria-label={'第 ' + (name + 1) + ' 项奖品名称'}
+                  />
                 </Form.Item>
                 <Form.Item
                   name={[name, 'quantity']}
                   label="份数"
-                  rules={[{ required: true, message: '请填写份数' }]}
+                  rules={[
+                    { required: true, message: '请填写份数' },
+                    { type: 'integer', min: 1, max: 1000, message: '请填 1 至 1,000 之间的整数' }
+                  ]}
                 >
-                  <InputNumber precision={0} min={1} max={1000} />
+                  <InputNumber
+                    precision={0}
+                    min={1}
+                    max={1000}
+                    aria-label={'第 ' + (name + 1) + ' 项奖品份数'}
+                  />
                 </Form.Item>
                 {fields.length > 1 && (
                   <Button
@@ -277,7 +488,7 @@ function Prizes({ model }: { model: Publication }) {
               >
                 ＋ 添加奖品
               </button>
-              <span className={activity.caption}>图片选填，每项限 1 张</span>
+              <span className={activity.caption}>图片选填，每项 1 张，最大 30 MiB</span>
             </div>
             <PaperModal
               open={removePrize !== null}
@@ -311,20 +522,7 @@ function Prizes({ model }: { model: Publication }) {
 }
 
 function Preview({ model }: { model: Publication }) {
-  const offline = useOffline();
-  const {
-    values,
-    monthly,
-    owner,
-    session,
-    prizes,
-    winners,
-    uncertain,
-    busy,
-    uploading,
-    publishForm,
-    publishDisabled
-  } = model;
+  const { values, monthly, prizes, winners, offline, pending, busy, progress, error } = model;
   const date = values.drawDate;
   const target = monthly ? values.minDays : null;
   return (
@@ -333,14 +531,13 @@ function Preview({ model }: { model: Publication }) {
       <article className={ticket.ticket} data-kind={values.kind}>
         <TicketFace
           title={values.title?.trim() || '抽奖标题'}
-          creator={session?.user?.displayName || '你'}
+          creator="你"
           prizes={prizes.map((p) => ({
-            ...p,
+            imageUrl: p.photo?.preview,
             name: p.name?.trim() || '奖品名称',
             quantity: p.quantity || 0
           }))}
           monthly={monthly}
-          example={!owner}
         >
           {target && target > 0 ? <Stamps target={Math.min(31, target)} count={0} /> : null}
         </TicketFace>
@@ -381,48 +578,117 @@ function Preview({ model }: { model: Publication }) {
           {offlineDraft}
         </p>
       )}
-      {uncertain && (
+      {busy && progress && progress.completed < progress.count && (
+        <label className={styles.progress} role="status">
+          已上传 {progress.completed} / {progress.count} 张
+          <progress value={progress.loaded} max={progress.total} />
+        </label>
+      )}
+      {error && (
         <p role="alert" className={styles.error}>
-          {PUBLICATION_UNKNOWN}
+          {error}
         </p>
       )}
       <button
-        type="button"
-        onClick={publishForm}
-        disabled={offline || publishDisabled || (!uncertain && winners > 1000)}
+        type={pending ? 'button' : 'submit'}
+        aria-busy={busy}
+        disabled={busy || offline || winners > 1000}
+        onClick={pending ? () => void model.submit() : undefined}
         className={detail.register + ' ' + activity.publish}
       >
         {busy
-          ? '发布中…'
-          : uploading
-            ? '图片上传中…'
-            : uncertain
-              ? '重试本次发布'
-              : owner
-                ? '发布抽奖'
-                : '创建示例抽奖'}
+          ? pending
+            ? '正在核对…'
+            : progress && progress.completed < progress.count
+              ? '正在上传…'
+              : '正在发布…'
+          : pending
+            ? '核对并重试'
+            : '发布抽奖'}
       </button>
       <p className={activity.caption}>
-        {owner ? '每人最多中奖一次，开奖后结果不可更改。' : '仅在本页预览，刷新后清除。'}
+        {pending
+          ? '正在等待发布结果。重试会先查询原记录，未查到时再原样提交。'
+          : '发布后不可修改，关闭后不保留草稿。'}
       </p>
     </aside>
   );
 }
 
-export default function CreateLotteryDialog({
-  close,
-  published
-}: {
-  close(): void;
-  published(sample?: LotteryInput): void;
-}) {
-  const model = useLotteryPublication({ onPublished: () => published(), onExample: published });
-  const { contextHolder, busy, removePrize, form, submit, startingValues, locked, owner, canCreate } = model;
+export default function CreateLotteryDialog({ close }: { close(): void }) {
+  const { access } = usePreviewAccount();
+  const { loginFor, dialog } = usePreviewIdentity();
+  const secondary = !!dialog;
+  if (!access.canCreateLottery)
+    return (
+      <PaperModal
+        open
+        title="发起抽奖"
+        onCancel={close}
+        footer={null}
+        keyboard={!secondary}
+        mask={{ closable: !secondary }}
+        focusable={{ trap: !secondary }}
+        wrapProps={{ inert: secondary }}
+      >
+        {access.signed ? (
+          <p role="alert">仅正式成员可以发起抽奖。</p>
+        ) : (
+          <>
+            <p>请先登录后再发起抽奖。</p>
+            <Button type="primary" onClick={() => loginFor('发起抽奖')}>
+              登录后继续
+            </Button>
+          </>
+        )}
+      </PaperModal>
+    );
+  return <DraftDialog key={access.accountId} close={close} />;
+}
+
+function DraftDialog({ close }: { close(): void }) {
+  const model = useDraft();
+  const { removePrize, form, locked, busy } = model;
+  if (model.receiptOnly)
+    return (
+      <PaperModal
+        open
+        title="核对上次发布"
+        closable={!busy}
+        keyboard={!busy}
+        mask={{ closable: false }}
+        onCancel={close}
+        footer={
+          <>
+            <Button disabled={busy} onClick={close}>
+              返回列表
+            </Button>
+            {model.missing && (
+              <Button onClick={model.reset} disabled={busy}>
+                另建一场
+              </Button>
+            )}
+            <Button
+              loading={busy}
+              disabled={model.offline}
+              type="primary"
+              onClick={() => void model.submit()}
+            >
+              查询发布结果
+            </Button>
+          </>
+        }
+      >
+        <p>上次发布结果尚未确认。查询只会打开已经发布的抽奖，不会重新提交。</p>
+        {model.error && <p role="alert">{model.error}</p>}
+        {model.missing && <p>如果要另建一场，请先确认不会重复发布。</p>}
+        {model.offline && <p role="status">已离线，请联网后重试。</p>}
+      </PaperModal>
+    );
   const secondary = removePrize !== null;
   return (
     <ConfigProvider locale={zhCN}>
-      {contextHolder}
-      <PaperModal
+      <DetailModal
         open
         width={1120}
         title="发起抽奖"
@@ -442,40 +708,42 @@ export default function CreateLotteryDialog({
       >
         <div className={activity.toolbar + ' ' + styles.toolbar}>
           <h2>发起抽奖</h2>
-          <button
-            type="button"
-            className={controls.close + ' ' + activity.close}
-            aria-label="关闭发起抽奖"
-            onClick={close}
-            disabled={busy}
-          >
-            <span aria-hidden="true" className={controls.closeIcon} />
-          </button>
+          <DialogCloseButton disabled={busy} aria-label="关闭发起抽奖" onClick={close} />
         </div>
-        {owner && !canCreate ? (
-          <p role="alert">仅正式成员和管理员可以发起抽奖。</p>
-        ) : (
-          <Form
-            layout="vertical"
-            autoComplete="off"
-            requiredMark={false}
-            form={form}
-            initialValues={startingValues}
-            onFinish={(values) => {
-              if (navigator.onLine) return submit(values);
-            }}
-            disabled={locked}
-            scrollToFirstError={{ focus: true, block: 'center' }}
-            className={activity.grid + ' ' + styles.grid}
-          >
-            <div className={activity.formContent}>
-              <Settings model={model} />
-              <Prizes model={model} />
-            </div>
-            <Preview model={model} />
-          </Form>
-        )}
-      </PaperModal>
+        <Form
+          layout="vertical"
+          autoComplete="off"
+          requiredMark={false}
+          form={form}
+          initialValues={initial}
+          onFinish={model.submit}
+          onValuesChange={model.clear}
+          disabled={locked}
+          scrollToFirstError={{ focus: true, block: 'center' }}
+          className={activity.grid + ' ' + styles.grid}
+        >
+          <div className={activity.formContent}>
+            <Settings model={model} />
+            <Prizes model={model} />
+            <section className={activity.section}>
+              <Form.Item
+                name="claim"
+                label="领奖说明（选填）"
+                rules={[limit(500)]}
+                extra="仅中奖人揭晓后可见。请勿收集收件地址。"
+              >
+                <Input.TextArea
+                  rows={2}
+                  count={{ strategy: characterCount, max: 500, show: true }}
+                  autoComplete="off"
+                  placeholder="说明如何联系你领取奖品"
+                />
+              </Form.Item>
+            </section>
+          </div>
+          <Preview model={model} />
+        </Form>
+      </DetailModal>
     </ConfigProvider>
   );
 }

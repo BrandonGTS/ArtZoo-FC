@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mediaBudgetFail, mediaByteCount, mediaBudgetDay } from '@artzoo/domain';
+import { mediaBudgetFail, mediaByteCount, mediaBudgetDay } from '@artzoo/domain/media-budget';
 import type { MediaBudgetTx, MediaBudgetReceipt } from './media-budget.js';
 
 /** Narrow, server-generated quotes. No paths, caller-defined policy, proof boolean or arbitrary component keys. */

@@ -1,68 +1,126 @@
-import { usePreviewIdentity } from '../profile/preview-identity';
-import { useState } from 'react';
-import { toBeijingParts, type LotteryView } from '@artzoo/domain';
-import { useLotteryResource } from '../../../components/lottery/lottery-browser';
+import { usePreviewAccount } from '../profile/preview-account';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { toBeijingParts } from '@artzoo/domain';
 import type { TicketView } from './lottery-dialog';
 import Ticket from './ticket';
-import { canReviewTicket, participated } from './ticket-state';
+import { errorDetail } from '../client';
+import { useOffline } from '../use-offline';
+import { canViewDraw, revealTicket, prizeFor } from './reveal-client';
+import { invalidateTickets } from './lottery-signals';
+import { personalDraw, publicDraw, type DrawRow } from './draw-ui';
 import styles from './tickets.module.css';
 
 type ResultProps = {
+  row: DrawRow;
   compact?: boolean;
-  owner?: string;
-  seen?: number;
   focus?: boolean;
   open(view: TicketView): void;
-  reveal(time: number): void;
 };
 
-function ResultTicket({ seen, ...props }: ResultProps & { row: LotteryView }) {
-  return <Ticket {...props} revealed={!!seen} />;
-}
+type Answer = { source: DrawRow; receipt?: DrawRow; issue?: string };
 
-export function PendingTicket({
-  id,
-  example,
-  ...props
-}: ResultProps & { id: string; example?: LotteryView }) {
-  const [retry, setRetry] = useState(0);
-  const { data, error } = useLotteryResource<LotteryView>(
-    example ? null : '/api/lotteries/' + id,
-    false,
-    retry
+export function PendingTicket({ row, compact, focus, open, pin }: ResultProps & { pin?(id: string): void }) {
+  const { access } = usePreviewAccount();
+  const offline = useOffline();
+  const active = useRef<AbortController | undefined>(undefined);
+  const [sending, send] = useState(false);
+  const [answer, setAnswer] = useState<Answer>();
+  const { accountId, signed } = access;
+
+  useLayoutEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = undefined;
+    },
+    [accountId, row.id]
   );
-  const row = example ?? data;
-  if (!example && error)
-    return (
-      <p role="alert">
-        {error} <button onClick={() => setRetry((n) => n + 1)}>重试</button>
-      </p>
-    );
-  if (!row) return <p role="status">正在加载抽奖券…</p>;
-  if (!participated(row)) return <p role="status">这张抽奖券已不可用。</p>;
-  return <ResultTicket row={row} {...props} />;
+
+  // Use the acknowledged ticket immediately while the list re-reads mine.
+  // The next server snapshot supersedes the receipt, including a removed draw.
+  const current = answer?.source === row ? answer : undefined;
+  if (answer && !current) setAnswer(undefined);
+  const ticket = current?.receipt ?? row;
+  const draw = personalDraw(ticket, signed);
+  if (!canViewDraw(ticket, signed)) return null;
+
+  async function reveal() {
+    if (active.current || offline || sending || !draw.sealed || (current && !current.issue)) return;
+    const request = new AbortController();
+    active.current = request;
+    send(true);
+    pin?.(row.id);
+    try {
+      const receipt = await revealTicket(row, accountId, request.signal);
+      if (!request.signal.aborted) setAnswer({ source: row, receipt });
+      invalidateTickets();
+    } catch (error) {
+      if (request.signal.aborted) {
+        // A completed write may have outlived its modal. Re-read without
+        // applying any of that response to a replacement ticket or account.
+        invalidateTickets();
+        return;
+      }
+      const { code, message } = errorDetail(error);
+      const stale = [
+        'NOT_FOUND',
+        'SESSION_CHANGED',
+        'FORBIDDEN',
+        'UNAUTHENTICATED',
+        'ACCOUNT_DISABLED',
+        'CONFLICT'
+      ].includes(code);
+      setAnswer({ source: row, issue: message });
+      if (stale) invalidateTickets();
+    } finally {
+      if (!request.signal.aborted) {
+        active.current = undefined;
+        send(false);
+      }
+    }
+  }
+
+  const prize = prizeFor(ticket, signed);
+  return (
+    <div className={styles.holder}>
+      <Ticket
+        row={ticket}
+        compact={compact}
+        focus={focus}
+        open={open}
+        revealed={!!draw.revealed}
+        reveal={draw.sealed ? reveal : undefined}
+        foilState={
+          sending || (current && !current.issue)
+            ? 'pending'
+            : offline
+              ? 'offline'
+              : current?.issue
+                ? 'retry'
+                : undefined
+        }
+      />
+      {draw.sealed && current?.issue && !sending && (
+        <p role="alert" className={styles.caption}>
+          {current.issue}
+        </p>
+      )}
+      {prize && (
+        <div className={styles.caption}>
+          <strong>已收入纪念票册</strong>
+          {ticket.claim ? <p>领奖说明　{ticket.claim}</p> : <p>请站外联系发起人领奖。</p>}
+        </div>
+      )}
+    </div>
+  );
 }
 
-export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: LotteryView; scratch(): void }) {
-  const { logged } = usePreviewIdentity();
+export function HistoryRow({ row, scratch, ...props }: ResultProps & { scratch(): void }) {
+  const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
-  const [now] = useState(Date.now);
-  const { seen, open } = props;
-  const sealed = participated(row) && !seen;
-  const canReview = canReviewTicket(row, seen, now);
+  const { sealed, revealed, status } = personalDraw(row, access.signed);
+  const result = publicDraw(row);
+  const canReview = revealed && canViewDraw(row, access.signed);
   const { year, month, day } = toBeijingParts(row.drawAt);
-  const status =
-    row.state === 'CANCELLED'
-      ? '已取消'
-      : sealed
-        ? '待揭晓'
-        : row.mine.prize
-          ? '已中奖'
-          : participated(row)
-            ? '未中奖'
-            : logged || props.owner
-              ? '未参与'
-              : '已开奖';
   return (
     <li>
       <div className={styles.record}>
@@ -70,10 +128,10 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
           {year}.{String(month).padStart(2, '0')}.{String(day).padStart(2, '0')}
         </time>
         <div className={styles.summary}>
-          <button onClick={() => open(sealed ? 'sealed' : 'detail')}>{row.title}</button>
+          <button onClick={() => props.open('detail')}>{row.title}</button>
           <small>
             {row.creator.displayName || '成员'} 发起
-            {row.result && ' · ' + row.result.participants + ' 人参加'}
+            {result && ' · ' + result.participants + ' 人参加'}
           </small>
         </div>
         <span className={styles.status} data-status={status}>
@@ -85,14 +143,15 @@ export function HistoryRow({ row, scratch, ...props }: ResultProps & { row: Lott
               {expanded ? '收起奖券' : '查看奖券'}
             </button>
           )}
-          <button onClick={() => (sealed ? scratch() : open(row.result ? 'winners' : 'detail'))}>
-            {sealed ? '去刮奖' : row.result ? '查看名单' : '查看详情'}
+          <button onClick={() => props.open(result ? 'winners' : 'detail')}>
+            {result ? '公开结果' : '查看详情'}
           </button>
+          {sealed && <button onClick={scratch}>查看奖券</button>}
         </div>
       </div>
       {expanded && canReview && (
         <div className={styles.review}>
-          <ResultTicket row={row} {...props} />
+          <PendingTicket row={row} {...props} />
         </div>
       )}
     </li>

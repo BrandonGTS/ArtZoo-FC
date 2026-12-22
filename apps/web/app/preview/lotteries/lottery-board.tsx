@@ -1,157 +1,121 @@
 'use client';
 
-import { closeLayer, openLayer, replaceListParam } from '../list-navigation';
+import { closeDetail, openDetail, replaceListParam } from '../list-navigation';
+import { useListTransition } from '../use-list-transition';
 import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
-import { useSearchParams } from 'next/navigation';
-import { ConfigProvider } from 'antd';
-import { Suspense, useEffect, useState } from 'react';
-import SampleSession from '../lotteries/sample-session';
-import { useAuthSession } from '../../../components/auth-session';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { Button, ConfigProvider } from 'antd';
+import { startTransition, Suspense, useEffect, useState } from 'react';
+import { isMemberId } from '@artzoo/domain';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import DetailModal from '../detail-modal';
+import { profileDialog } from '../profile/profile-dialog';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
-import { useLotteryResource } from '../../../components/lottery/lottery-browser';
 import CreateLotteryDialog from './create-lottery-dialog';
 import LotteryDialog, { type TicketView } from './lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from './preview-tickets';
 import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
 import home from '../home/home-preview.module.css';
-import { EmptyList } from '../page-state';
+import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
-import { publishedSample } from './sample-tickets';
 import Ticket from './ticket';
 import { HistoryRow, PendingTicket } from './ticket-history';
-import { localPage, participated } from './ticket-state';
+import { openPendingList } from './draw-ui';
+import { ticketPins } from './reveal-client';
 import styles from './tickets.module.css';
 
-function closeCreator() {
-  closeLayer('create');
-}
-
 export default function LotteryBoard({ announcement }: { announcement: string }) {
+  const { access } = usePreviewAccount();
   return (
-    <SampleSession>
-      <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
-        <PreviewHeader announcement={announcement}>
-          <div className={home.hero}>
-            <h1 className={home.visuallyHidden}>抽奖</h1>
-            <div className={home.title} lang="en" aria-hidden="true">
-              Guild <em>Lottery</em>
-            </div>
-          </div>
-        </PreviewHeader>
-        <Suspense>
-          <MemberTickets />
-        </Suspense>
-      </ConfigProvider>
-    </SampleSession>
+    <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+      <Suspense>
+        <Catalog announcement={announcement} key={access.accountId} />
+      </Suspense>
+    </ConfigProvider>
   );
 }
 
-function MemberTickets() {
-  const { session } = useAuthSession();
-  return <Catalog key={session?.user?.id ?? 'guest'} />;
-}
-
-function Catalog() {
-  const { logged, access } = usePreviewAccount();
-  const { session, loading, error, refresh } = useAuthSession();
-  const actor = session?.user;
+function Catalog({ announcement }: { announcement: string }) {
+  const { access } = usePreviewAccount();
   const params = useSearchParams();
-  const creating = params.get('create') === '1';
-  const canCreate = actor
-    ? actor.membership === 'MEMBER' || actor.adminRole !== 'NONE'
-    : access.canCreateLottery;
-
-  const [category, setCategory] = useListState(
-    'category',
-    params.get('category') === 'completed' ? 'completed' : 'ongoing'
-  );
+  const path = usePathname();
+  const segment = /^\/lotteries\/([^/]+)$/.exec(path)?.[1];
+  const creating = segment === 'new';
+  const id = creating ? undefined : segment;
+  const completed = params.get('category') === 'completed';
+  const hydrated = useHydrated();
+  const [pending, setPending] = useListState('pending', params.get('category') === 'pending');
+  const scratching = access.signed && pending && !completed;
+  const category = completed ? 'completed' : scratching ? 'pending' : 'ongoing';
   const [query, setQuery] = useListState('query', '');
   const [search, setSearch] = useListState('search', '');
   const [page, setPage] = useListState('page', 1);
-  const [detail, setDetail] = useState<{ id: string; view: TicketView }>();
-  const [pinned, setPinned] = useState<string[]>([]);
-  const [target, setTarget] = useState<string>();
-  const ongoing = category === 'ongoing';
-  const personal = !!actor || logged;
-  const scratching = category === 'pending';
-  if (!personal && scratching) {
-    setCategory('ongoing');
-    setPinned([]);
-    setTarget(undefined);
-    setPage(1);
-    setDetail(undefined);
-  }
-  const path = `/api/lotteries?page=${page}&category=${category}&search=${encodeURIComponent(search)}`;
-  const tickets = usePreviewTickets(scratching ? null : path, ongoing);
-  const { data, error: listError, loading: fetching, revision, reload, examples, draw } = tickets;
-  const { busy, change, notify, contextHolder, seen } = tickets;
+  const [view, setView] = useState<{ id: string; mode: TicketView }>();
+  const [target, setTarget] = useState<string | undefined>(id);
+  const [pins] = useState(ticketPins);
   useEffect(() => {
-    if (creating && !canCreate && new URL(location.href).searchParams.has('create')) {
-      notify('warning', logged ? '只有正式成员和管理员能发起抽奖。' : '请先登录后再发起抽奖。');
-      closeCreator();
-    }
-    if (!loading && !creating && params.has('category')) replaceListParam('category', null);
-  }, [loading, creating, canCreate, params, logged, notify]);
-  const draws = useLotteryResource<{ id: string; title: string }[]>(
-    '/api/lotteries?view=my-draws',
-    false,
-    revision
+    if (!scratching) pins.clear();
+  }, [pins, scratching]);
+  const list = usePreviewTickets({ category, q: search, page, target }, scratching ? pins : undefined);
+  const selected = usePreviewTickets(id ? { id } : undefined);
+  const { change, contextHolder } = list;
+  const { display, holding, beforeSwitch } = useListTransition(
+    { data: list.data, category },
+    !!list.data,
+    !list.data && list.loading && !list.error && !id && !list.offline,
+    access.accountId,
+    // The public list and the viewer's ticket status are read in sequence.
+    340
   );
-  const entries = actor ? (draws.data ?? []) : examples.filter(participated);
-  const count = entries.filter((row) => !seen.has(row.id)).length;
-  // Keep the just-scratched cards in place until the user leaves this view.
-  const queue = entries.filter((row) => !seen.has(row.id) || pinned.includes(row.id));
-  const waiting = localPage(queue, search, page, target);
-  const list = actor
-    ? data
-    : localPage(
-        examples.filter((row) => (row.state === 'OPEN') === ongoing),
-        search,
-        page
-      );
-  const current = scratching ? waiting : list;
+  const { data, category: visible } = display;
+  const rows = data?.items ?? [];
+  const count = data?.pending ?? 0;
+  const detail = selected.rows[0];
+  const close = () =>
+    closeDetail(
+      completed || (detail && detail.state !== 'OPEN') ? '/lotteries?category=completed' : '/lotteries'
+    );
+  if (id && (!isMemberId(id) || selected.code === 'NOT_FOUND'))
+    return <MissingState target="抽奖" back={close} />;
 
   function filter(value: string) {
+    pins.clear();
+    if (scratching && !target && value.trim() === search && page === 1) list.refresh();
     setTarget(undefined);
     setSearch(value.trim());
     setPage(1);
   }
 
-  function uncover(id: string, time: number) {
-    tickets.reveal(id, time);
-    setPinned((ids) => [...ids, id]);
-  }
-
   function goScratch(id: string) {
-    if (!personal) return;
-    setDetail(undefined);
+    if (!access.signed) return;
+    pins.clear();
+    pins.pin(id);
+    openPendingList();
     setSearch('');
     setQuery('');
-    setPinned([]);
-    setCategory('pending');
+    setPending(true);
     setPage(1);
     setTarget(id);
-    if (actor) reload((n) => n + 1);
   }
 
-  function previewDraw(ticket: (typeof examples)[number]) {
-    if (!access.canEnterLottery(ticket.audience)) return;
-    if (draw(ticket.id)) goScratch(ticket.id);
-  }
-
-  const problem = actor ? (scratching ? draws.error : listError) : error;
-  function ticketProps(id: string) {
-    return {
-      owner: actor?.id,
-      seen: seen.get(id),
-      open: (view: TicketView) => setDetail({ id, view }),
-      reveal: (time: number) => uncover(id, time)
+  function openTicket(id: string) {
+    return (mode: TicketView) => {
+      setView({ id, mode });
+      openDetail('/lotteries/' + encodeURIComponent(id) + (completed ? '?category=completed' : ''));
     };
   }
   return (
     <>
+      <PreviewHeader announcement={announcement}>
+        <div className={home.hero}>
+          <h1 className={home.visuallyHidden}>抽奖</h1>
+          <div className={home.title} lang="en" aria-hidden="true">
+            Guild <em>Lottery</em>
+          </div>
+        </div>
+      </PreviewHeader>
       {contextHolder}
       <div className={styles.tools + ' ' + styles.palette}>
         <div className={home.subtitle + ' ' + styles.categories}>
@@ -165,15 +129,18 @@ function Catalog() {
                 label: <>待揭晓{count > 0 && <span className={styles.badge}>{count}</span>}</>
               },
               { key: 'completed', label: '历史抽奖' }
-            ].filter(({ key }) => personal || key !== 'pending')}
+            ].filter(({ key }) => access.signed || key !== 'pending')}
             activeKey={category}
-            onTabChange={(value) => {
-              setCategory(value);
-              if (actor && value === 'pending') reload((n) => n + 1);
-              setPinned([]);
-              setTarget(undefined);
-              setPage(1);
-            }}
+            onTabChange={(value) =>
+              startTransition(() => {
+                beforeSwitch();
+                pins.clear();
+                replaceListParam('category', value === 'completed' ? 'completed' : null);
+                setPending(value === 'pending');
+                setTarget(undefined);
+                setPage(1);
+              })
+            }
           />
         </div>
         <CollectionSearch
@@ -189,59 +156,63 @@ function Catalog() {
           searchLabel="搜索抽奖标题"
           placeholder="搜索抽奖"
         />
-        {canCreate && (
-          <button className={styles.create} onClick={() => openLayer('create', '1')}>
+        {access.canCreateLottery && (
+          <button className={styles.create} onClick={() => openDetail('/lotteries/new')}>
             ＋ 发起抽奖
           </button>
         )}
       </div>
-      {problem ? (
-        <p role="alert">
-          {problem}{' '}
-          <button onClick={() => (actor ? reload((value) => value + 1) : void refresh().catch(() => {}))}>
+      {list.error ? (
+        <EmptyList>
+          <span role="alert">{list.error}</span>{' '}
+          <Button disabled={list.loading} onClick={list.refresh}>
             重试
-          </button>
-        </p>
-      ) : (loading && !session) || (actor && (scratching ? draws.loading : fetching)) ? (
-        <p role="status">正在加载抽奖券…</p>
-      ) : scratching && waiting.items.length ? (
-        <div className={styles.grid + ' ' + styles.palette}>
-          {waiting.items.map(({ id }) => (
+          </Button>
+        </EmptyList>
+      ) : !data ? (
+        <EmptyList>正在读取抽奖…</EmptyList>
+      ) : visible === 'pending' && rows.length ? (
+        <div inert={holding} aria-busy={holding} className={styles.grid + ' ' + styles.palette}>
+          {rows.map((row) => (
             <PendingTicket
-              key={access.accountId + id}
-              id={id}
-              focus={id === target}
-              example={actor ? undefined : examples.find((row) => row.id === id)}
-              {...ticketProps(id)}
+              key={row.id}
+              row={row}
+              pin={pins.pin}
+              focus={row.id === target}
+              open={openTicket(row.id)}
             />
           ))}
         </div>
-      ) : !scratching && list?.items.length ? (
-        ongoing ? (
-          <div className={styles.grid + ' ' + styles.palette}>
-            {list.items.map((row) => (
+      ) : rows.length ? (
+        visible === 'ongoing' ? (
+          <div inert={holding} aria-busy={holding} className={styles.grid + ' ' + styles.palette}>
+            {rows.map((row) => (
               <Ticket
                 key={row.id}
                 row={row}
-                owner={actor?.id}
-                busy={busy.includes(row.id)}
+                busy={list.busy}
+                blocked={list.offline || (!holding && list.loading)}
                 join={() => void change(row.id, 'join')}
-                open={(view) => setDetail({ id: row.id, view })}
-                drawn={() => previewDraw(row)}
+                open={openTicket(row.id)}
                 revealed={false}
-                reveal={(time) => uncover(row.id, time)}
               />
             ))}
           </div>
         ) : (
-          <ul className={styles.history + ' ' + styles.palette}>
-            {list.items.map((row) => (
-              <HistoryRow key={row.id} row={row} scratch={() => goScratch(row.id)} {...ticketProps(row.id)} />
+          <ul inert={holding} aria-busy={holding} className={styles.history + ' ' + styles.palette}>
+            {rows.map((row) => (
+              <HistoryRow
+                key={row.id}
+                row={row}
+                scratch={() => goScratch(row.id)}
+                open={openTicket(row.id)}
+              />
             ))}
           </ul>
         )
       ) : (
         <EmptyList
+          inert={holding}
           clear={
             search
               ? () => {
@@ -253,20 +224,20 @@ function Catalog() {
         >
           {search
             ? '没有找到匹配的抽奖。'
-            : scratching
+            : visible === 'pending'
               ? '暂无待揭晓的抽奖券。'
-              : ongoing
+              : visible === 'ongoing'
                 ? '暂无进行中的抽奖。'
                 : '暂无历史抽奖。'}
         </EmptyList>
       )}
-      {current && !problem && (
-        <div className={styles.pagination}>
+      {data && data.total > 0 && (
+        <div className={styles.pagination} inert={holding} aria-busy={holding}>
           <ListPagination
             numbered
             getScrollContainer={(nav) => nav.closest<HTMLElement>('[data-preview-page="lotteries"]')}
-            page={current.page}
-            totalPages={Math.ceil(current.total / current.pageSize)}
+            page={data.page}
+            totalPages={data.totalPages}
             onPageChange={(next) => {
               setPage(next);
               setTarget(undefined);
@@ -275,45 +246,80 @@ function Catalog() {
           />
         </div>
       )}
-      {creating && canCreate && session && !error && (
+      {creating && access.canCreateLottery && hydrated && (
         <div data-pause-page-wheel>
-          <CreateLotteryDialog
-            key={access.accountId}
-            close={closeCreator}
-            published={(sample) => {
-              closeCreator();
-              setSearch('');
-              setQuery('');
-              setCategory('ongoing');
-              setTarget(undefined);
-              setPinned([]);
-              setPage(1);
-              if (sample) tickets.publish(publishedSample(sample));
-              else reload((value) => value + 1);
-              notify('success', sample ? '示例抽奖已添加，刷新后恢复' : '抽奖已发布');
-            }}
-          />
+          <CreateLotteryDialog close={close} />
         </div>
       )}
-      {detail && (actor || examples.some((item) => item.id === detail.id)) && (
+      {id && (
+        <TicketRoute
+          selected={selected}
+          close={close}
+          view={view?.id === id ? view.mode : 'detail'}
+          scratch={() => (scratching ? close() : goScratch(id))}
+        />
+      )}
+    </>
+  );
+}
+
+export function HomeTicket({ id }: { id: string }) {
+  const selected = usePreviewTickets({ id });
+  return (
+    <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
+      <TicketRoute
+        selected={selected}
+        view="detail"
+        close={() => closeDetail('/')}
+        scratch={() => history.replaceState({}, '', '/lotteries?category=pending')}
+      />
+    </ConfigProvider>
+  );
+}
+
+function TicketRoute({
+  selected,
+  view,
+  scratch,
+  close
+}: {
+  selected: ReturnType<typeof usePreviewTickets>;
+  view: TicketView;
+  scratch(): void;
+  close(): void;
+}) {
+  const hydrated = useHydrated();
+  const detail = selected.rows[0];
+  return (
+    <>
+      {selected.contextHolder}
+      {!detail && hydrated && (
+        <DetailModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
+          {selected.error ? (
+            <p role="alert">
+              {selected.error} {selected.draft.reason && '处理原因已保留，请重试后重新确认。'}
+              <Button disabled={selected.loading} onClick={selected.refresh}>
+                重试
+              </Button>
+            </p>
+          ) : (
+            <p role="status">正在读取抽奖详情…</p>
+          )}
+        </DetailModal>
+      )}
+      {detail && (
         <div data-pause-page-wheel>
           <LotteryDialog
             key={detail.id}
-            id={detail.id}
-            view={detail.view}
-            example={actor ? undefined : examples.find((row) => row.id === detail.id)}
-            busy={busy.includes(detail.id)}
-            change={(action) => change(detail.id, action)}
-            scratch={() => (scratching ? setDetail(undefined) : goScratch(detail.id))}
-            close={() => setDetail(undefined)}
-            removed={() => {
-              setDetail(undefined);
-              if (current && current.page > 1 && current.items.length === 1) setPage(current.page - 1);
-              if (!actor) {
-                tickets.remove(detail.id);
-                notify('success', '已从本页移除示例抽奖');
-              } else reload((n) => n + 1);
-            }}
+            row={detail}
+            view={view}
+            busy={selected.busy}
+            draft={selected.draft}
+            refreshing={selected.loading}
+            moderate={(reason) => selected.change(detail.id, 'moderate', reason)}
+            change={(action) => selected.change(detail.id, action)}
+            scratch={scratch}
+            close={close}
           />
         </div>
       )}

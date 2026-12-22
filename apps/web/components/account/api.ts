@@ -1,5 +1,5 @@
 import { markBackgroundRequest, withUserOperation } from '../user-operation';
-import { safeAccountReturnTo, type ApiError, type ApiResult } from '@artzoo/domain';
+import type { ApiError, ApiResult } from '@artzoo/domain';
 
 export class AccountApiError extends Error {
   readonly detail: ApiError;
@@ -14,6 +14,7 @@ type AccountRequestOptions = {
   body?: unknown;
   signal?: AbortSignal;
   userInitiated?: boolean;
+  viewer?: string;
 };
 
 export async function accountRequest<T>(path: string, options: AccountRequestOptions = {}): Promise<T> {
@@ -26,11 +27,17 @@ export async function accountRequest<T>(path: string, options: AccountRequestOpt
 async function performAccountRequest<T>(path: string, options: AccountRequestOptions): Promise<T> {
   let response: Response;
   try {
+    const headers: Record<string, string> = {};
+    if (options.method) {
+      headers['Content-Type'] = 'application/json';
+      headers['X-ArtZoo-Request'] = '1';
+    }
+    if (options.viewer) headers['X-Astra-Viewer'] = options.viewer;
     const init: RequestInit = {
       method: options.method ?? 'GET',
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: options.method ? { 'Content-Type': 'application/json', 'X-ArtZoo-Request': '1' } : undefined,
+      headers: options.method || options.viewer ? headers : undefined,
       body: options.method ? JSON.stringify(options.body ?? {}) : undefined,
       signal: options.signal
         ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)])
@@ -74,8 +81,4 @@ export function errorDetail(error: unknown): ApiError {
   return error instanceof AccountApiError
     ? error.detail
     : { code: 'UNKNOWN_ERROR', message: '操作未完成，请稍后再操作。' };
-}
-
-export function safeReturnTo(value: string): string {
-  return safeAccountReturnTo(value);
 }

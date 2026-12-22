@@ -33,7 +33,11 @@ export function databasePoolOptions(env: Record<string, string | undefined>): Po
 /** Three-second wall deadline includes waiting for a connection. Expired probes
  * destroy their connection; a transaction-local server deadline also cancels SQL,
  * rather than leaving a query running after a Promise.race timeout. */
-export function probeDatabase(pool: Pick<Pool, 'connect'>, timeoutMs = 3000): Promise<void> {
+export function probeDatabase(
+  pool: Pick<Pool, 'connect'>,
+  timeoutMs = 3000,
+  requireAstra = false
+): Promise<void> {
   return new Promise((resolve, reject) => {
     const started = performance.now();
     let client: PoolClient | undefined;
@@ -63,9 +67,15 @@ export function probeDatabase(pool: Pick<Pool, 'connect'>, timeoutMs = 3000): Pr
         const remaining = Math.max(1, Math.floor(timeoutMs - (performance.now() - started)));
         await client.query("SELECT set_config('statement_timeout', $1, true)", [String(remaining)]);
         if (expired) return;
-        const rows = await client.query<{ ok: number }>('SELECT 1::int AS ok');
+        const rows = requireAstra
+          ? await client.query<{ ok: number }>(
+              'SELECT 1::int AS ok FROM "AstraSystem" WHERE "marker" = $1 AND "version" >= 1',
+              ['astra']
+            )
+          : await client.query<{ ok: number }>('SELECT 1::int AS ok');
         if (expired) return;
-        if (rows.rows[0]?.ok !== 1) throw new Error('Database probe failed');
+        if (rows.rows[0]?.ok !== 1)
+          throw new Error(requireAstra ? 'ASTRA_SCHEMA_UNAVAILABLE' : 'Database probe failed');
         await client.query('COMMIT');
         if (expired) return;
         clearTimeout(deadline);

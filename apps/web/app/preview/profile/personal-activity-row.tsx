@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import Image from 'next/image';
 import { toBeijingParts } from '@artzoo/domain';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
-import ActivityDetailDialog from '../activities/activity-detail-dialog';
-import type { PreviewActivity } from '../activities/activities-preview-data';
+import detail from '../activities/activity-detail-dialog.module.css';
+import { usePreviewAccount } from './preview-account';
+import { activityLocation, formatPreviewPeriod, ownsActivity } from '../activities/activities-preview-data';
 import type { PersonalActivity } from '../activities/preview-activity-registrations';
 import { formatPreviewDateTime } from '../preview-format';
 import activityStyles from '../activities/activities-preview.module.css';
@@ -11,20 +12,22 @@ import s from './profile-content.module.css';
 
 export default function PersonalActivityRow({
   item: { activity, registeredCount, registration, wasRegistered, withdrawn },
-  setOpenId,
   className,
+  open,
   past,
-  children,
-  onEdit
+  children
 }: {
   item: PersonalActivity;
-  setOpenId(id?: string): void;
   className?: string;
+  open(id: string): void;
   past?: boolean;
   children?: ReactNode;
-  onEdit?(activity: PreviewActivity): void;
 }) {
-  const { id, title, artwork, startsAt, location, owned, capacity, mode } = activity;
+  const { access } = usePreviewAccount();
+  const location = activityLocation(activity, access.signed);
+  const { title, artwork, startsAt, capacity, mode } = activity;
+  const owned = ownsActivity(activity, access.accountId);
+  const period = mode === 'SERIES' ? formatPreviewPeriod(activity.period) : undefined;
   const joined = past ? wasRegistered : Boolean(registration);
   const label = past ? (withdrawn ? '已退出' : '曾报名') : '已报名';
   const { month, day } = toBeijingParts(startsAt);
@@ -63,12 +66,16 @@ export default function PersonalActivityRow({
         </div>
       </div>
       {children}
-      <ActivityDetailDialog
-        activity={activity}
-        triggerClassName={s.open}
-        onEdit={onEdit}
-        onOpenChange={(open) => setOpenId(open ? id : undefined)}
-      />
+      <button
+        type="button"
+        className={detail.trigger + ' ' + s.open}
+        data-personal-activity={activity.id}
+        aria-haspopup="dialog"
+        aria-label={'活动详情：' + title + (period ? '，' + period : '')}
+        onClick={() => open(activity.id)}
+      >
+        活动详情
+      </button>
     </article>
   );
 }

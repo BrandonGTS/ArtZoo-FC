@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import type { Viewer } from '../profile/preview-identity';
-import { contactLimited, contactNotice, processContact, type Contact, type Draft } from './preview-contact';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { canAdminister, isMemberId } from '@artzoo/domain';
+import { sessionInvalid, useAstra } from '../client';
+import { managementPath } from '../preview-pages';
+import { usePreviewIdentity } from '../profile/preview-identity';
+import { queuePath } from '../management/queue';
+import { readContactQueue, readContactDetail, submitContact } from './contact-client';
 
 // Keep the day headings and relative times on the same clock, without refreshing other preview pages.
 export function useInboxClock(live: boolean) {
@@ -22,53 +27,61 @@ export function useInboxClock(live: boolean) {
   return now;
 }
 
-export function usePreviewContacts(viewer: Viewer, admin: boolean, name: string, demo = false) {
-  const [entries, update] = useState<Contact[]>(() =>
-    demo
-      ? [
-          {
-            id: 'contact-demo-new',
-            qq: '123456789',
-            message:
-              '你好！我是红玉海的回归玩家，很喜欢你们的部队合照。想问问最近还招人吗？我一般晚上八点以后在线。',
-            createdAt: Date.now() - 3600000
-          },
-          {
-            id: 'contact-demo-done',
-            initiallyRead: true,
-            qq: '100002468',
-            message: '上周在海雾村遇到了你们的摄影小队，想把拍好的合照交给组织者。',
-            createdAt: Date.now() - 86400000,
-            processed: { name: '白桃乌龙', at: Date.now() - 82800000 }
-          }
-        ]
-      : []
-  );
-
-  function submit(draft: Draft) {
-    const createdAt = Date.now();
-    if (!navigator.onLine) return '留言还没发出。内容已保留，请联网后重试。';
-    if (contactLimited(entries, draft.qq, createdAt)) return '提交过于频繁，请稍后再试。';
-    const id = 'contact-' + crypto.getRandomValues(new Uint32Array(4)).join('-');
-    update((list) => [{ ...draft, id, createdAt }, ...list]);
-  }
-
-  return {
-    entries: admin ? entries : [],
-    submit: viewer === 'anonymous' ? submit : undefined,
-    hasNotices: admin && entries.length > 0,
-    notices: (now: number) => (admin ? entries.map((entry) => contactNotice(entry, now)) : []),
-    detail(id: string) {
-      if (!admin) return;
-      const entry = entries.find((item) => item.id === id);
-      if (!entry) return;
-      return {
-        entry,
-        process() {
-          const at = Date.now();
-          update((list) => processContact(list, id, name, at));
-        }
-      };
+function useContactQuery<T>(
+  viewer: string,
+  path: string | null,
+  read: (path: string, signal: AbortSignal) => Promise<T>
+) {
+  const { refresh: verify } = usePreviewIdentity();
+  const [blocked, deny] = useState(false);
+  // Do not show a cached letter when returning to this tab or rechecking permissions.
+  const request = blocked ? null : path;
+  const [visit, setVisit] = useState({ request, revision: 0 });
+  if (visit.request !== request) setVisit({ request, revision: visit.revision + 1 });
+  const query = useAstra(request, viewer + ':' + visit.revision, 30000, read);
+  const { refresh } = query;
+  useEffect(() => {
+    if (!path || blocked) return;
+    function check() {
+      if (!document.hidden) refresh();
     }
-  };
+    const hide = () => deny(true);
+    window.addEventListener(sessionInvalid, hide);
+    window.addEventListener('online', check);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      window.removeEventListener(sessionInvalid, hide);
+      window.removeEventListener('online', check);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [path, blocked, refresh]);
+  async function retry() {
+    if (blocked) {
+      const user = await verify();
+      if (user?.id !== viewer || user.membership !== '正式成员' || !canAdminister(user.role)) return;
+      deny(false);
+    }
+    refresh();
+  }
+  return { ...query, blocked, retry, error: blocked ? '暂时无法确认管理权限，请重新确认。' : query.error };
+}
+
+export function usePreviewContacts(viewer: string, admin: boolean) {
+  const path = usePathname();
+  const tab = useSearchParams().get('tab');
+  const enabled = admin && path === managementPath && tab === 'letters';
+  const [current, set] = useState({ history: false, requested: 1 });
+  if (!enabled && (current.history || current.requested !== 1)) set({ history: false, requested: 1 });
+  const position = { ...current, move: (history: boolean, requested: number) => set({ history, requested }) };
+  const route = queuePath('management/contacts?expectedViewer=' + viewer, current.history, current.requested);
+  const list = useContactQuery(viewer, enabled ? route : null, readContactQueue);
+  return { ...list, position, submit: viewer === 'anonymous' ? submitContact : undefined };
+}
+
+// Mounted by the open detail dialog only, including when launched from a bell on another page.
+export function useContactDetail(viewer: string, admin: boolean, id: string) {
+  const path = admin && isMemberId(id) ? 'management/contacts/detail?id=' + id : null;
+  return useContactQuery(viewer, path, readContactDetail);
 }

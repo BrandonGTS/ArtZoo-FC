@@ -7,7 +7,6 @@ export interface SecurityEnvironment {
 export interface SecurityPolicy {
   origin: string | null;
   secure: boolean;
-  cookieName: string;
 }
 function configurationError(): never {
   throw new AccountError('SERVICE_UNAVAILABLE', '网站来源配置无效或尚未配置', 503);
@@ -30,15 +29,15 @@ export function resolveSecurityPolicy(environment: SecurityEnvironment, requestU
     const url = canonicalOrigin(publicOrigin);
     if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) configurationError();
     const secure = url.protocol === 'https:';
-    return { origin: url.origin, secure, cookieName: secure ? '__Host-artzoo-session' : 'artzoo-session' };
+    return { origin: url.origin, secure };
   }
   if (deploymentEnv === 'production' || nodeEnv === 'production') {
     const url = canonicalOrigin(publicOrigin);
     if (url.protocol !== 'https:') configurationError();
-    return { origin: url.origin, secure: true, cookieName: '__Host-artzoo-session' };
+    return { origin: url.origin, secure: true };
   }
   const url = publicOrigin ? canonicalOrigin(publicOrigin) : requestUrl ? new URL(requestUrl) : null;
-  return { origin: url?.origin ?? null, secure: url?.protocol === 'https:', cookieName: 'artzoo-session' };
+  return { origin: url?.origin ?? null, secure: url?.protocol === 'https:' };
 }
 export function securityPolicy(requestUrl?: string): SecurityPolicy {
   return resolveSecurityPolicy(

@@ -1,10 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  directoryPage,
-  directorySamples,
-  memberDirectory
-} from '../../apps/web/app/preview/members/directory.ts';
+import { directoryPage, directorySamples, memberDirectory } from '../fixtures/members/directory.ts';
 
 const members = [
   { ...directorySamples[0], id: 'owner', name: '白桃乌龙', membership: '正式成员' },

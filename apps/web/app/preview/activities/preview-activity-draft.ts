@@ -35,6 +35,7 @@ export type PreviewActivityDraft = {
   location: string;
   meeting: string;
   startsAt: string | null;
+  registrationLeadMinutes?: number;
   duration: number | null;
   weekdays: number[];
   seriesEnd: 'COUNT' | 'DATE';
@@ -57,6 +58,8 @@ export type PreviewActivityIssue = {
     | 'composition'
     | 'customCapacity'
     | 'location'
+    | 'meeting'
+    | 'registrationLeadMinutes'
     | 'startsAt'
     | 'rescheduleAgreement'
     | 'duration'
@@ -106,6 +109,7 @@ export function createActivityDraft(): PreviewActivityDraft {
     location: '',
     meeting: '',
     startsAt: null,
+    registrationLeadMinutes: 0,
     duration: 90,
     weekdays: [],
     seriesEnd: 'COUNT',
@@ -120,26 +124,32 @@ export function createActivityDraft(): PreviewActivityDraft {
 export function draftFromActivity(activity: PreviewActivity): PreviewActivityDraft {
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const duty = DUTY_CATALOG_DATA.find(
-    ({ enabled, name, type }) => enabled && name === activity.location && type === dutyType
+    ({ enabled, name, type, id }) =>
+      enabled && type === dutyType && (activity.dutyId ? id === activity.dutyId : name === activity.location)
   );
   return {
     ...createActivityDraft(),
     kind: activity.scene === 'OFFLINE' ? 'offline' : dutyType ? 'duty' : 'social',
     mode: activity.mode,
     title: activity.title,
-    dutyType: duty?.type ?? 'OTHER',
-    dutyId: duty?.id,
-    customDuty: activity.location,
-    composition: 'CUSTOM',
+    dutyType: dutyType ?? 'OTHER',
+    dutyId: activity.dutyId ?? duty?.id,
+    customDuty: dutyType === 'OTHER' ? activity.location : '',
+    composition: activity.composition ?? duty?.partyComposition ?? 'CUSTOM',
     seatRequirements:
-      activity.scene === 'GAME'
+      activity.scene === 'GAME' && dutyType
         ? (activity.registrationSeats?.map(({ requirement }) => requirement) ?? [])
         : [],
     capacity: activity.capacity,
     customCapacity: activity.capacity,
     unlimited: activity.capacity === null,
-    location: activity.location,
-    meeting: activity.scene === 'OFFLINE' ? (activity.meetingInstructions ?? '') : '',
+    location: activity.scene === 'OFFLINE' ? activity.location : '',
+    registrationLeadMinutes:
+      activity.scene === 'OFFLINE'
+        ? (activity.registrationLeadMinutes ??
+          (Date.parse(activity.startsAt) - Date.parse(activity.registrationClosesAt)) / 60_000)
+        : undefined,
+    meeting: activity.scene === 'OFFLINE' || dutyType ? (activity.meetingInstructions ?? '') : '',
     startsAt: toBeijingPicker(activity.startsAt),
     duration: activity.durationMinutes,
     agenda: activity.agenda.map((entry, index) => ({ ...entry, id: 'existing-' + index })),
@@ -155,7 +165,7 @@ export function catalogDuty(draft: PreviewActivityDraft) {
 }
 
 export function isDraftSeries(draft: PreviewActivityDraft) {
-  return draft.kind === 'duty' && draft.mode === 'SERIES';
+  return draft.kind !== 'offline' && draft.mode === 'SERIES';
 }
 
 export function draftSeatTemplate(draft: PreviewActivityDraft): readonly DutySeatTemplate[] {
@@ -168,15 +178,29 @@ export function draftSeatTemplate(draft: PreviewActivityDraft): readonly DutySea
   );
 }
 
+function seriesWeekdays(manual: number[], first: Date) {
+  return repeatedWeekdays(manual, toBeijingParts(first).weekday || 7);
+}
+
+function parseStart(value: string) {
+  try {
+    const start = fromBeijingPicker(value);
+    if (!value.startsWith('0000') && toBeijingPicker(start) === value) return start;
+  } catch {
+    return;
+  }
+}
+
 type DraftSchedule =
-  | { periods: { startsAt: Date; endsAt: Date }[]; error?: never }
+  | { periods: { startsAt: Date; endsAt: Date }[]; weekdays?: number[]; error?: never }
   | {
       periods?: never;
       error: PreviewActivityIssue;
     };
 
 export function draftSchedule(draft: PreviewActivityDraft, day: string): DraftSchedule {
-  if (!isDraftSeries(draft)) return { periods: [] };
+  if (draft.mode === 'SINGLE') return { periods: [] };
+  if (!isDraftSeries(draft)) return { error: { field: 'startsAt', message: '线下活动仅支持单次。' } };
   if (!validDuration(draft.duration)) {
     return { error: { field: 'duration', message: '请输入有效的每期时长' } };
   }
@@ -192,22 +216,24 @@ export function draftSchedule(draft: PreviewActivityDraft, day: string): DraftSc
   if (draft.seriesEnd === 'DATE' && !draft.seriesEndDate) {
     return { error: { field: 'seriesEndDate', message: '请选择结束日期' } };
   }
-  const start = fromBeijingPicker(draft.startsAt ?? day + 'T00:00');
-  const weekdays = repeatedWeekdays(draft.weekdays, toBeijingParts(start).weekday || 7);
+  const start = parseStart(draft.startsAt ?? day + 'T00:00');
+  if (!start) return { error: { field: 'startsAt', message: '请选择有效的北京时间' } };
   try {
-    return {
-      periods: generateSeriesPeriods(
-        start,
-        validateSeriesInput({
-          weekdays,
-          durationMinutes: draft.duration,
-          end:
-            draft.seriesEnd === 'COUNT'
-              ? { kind: 'COUNT', count: draft.periodCount }
-              : { kind: 'DATE', date: draft.seriesEndDate }
-        })
-      )
-    };
+    const weekdays = seriesWeekdays(draft.weekdays, start);
+    const periods = generateSeriesPeriods(
+      start,
+      validateSeriesInput({
+        weekdays,
+        durationMinutes: draft.duration,
+        end:
+          draft.seriesEnd === 'COUNT'
+            ? { kind: 'COUNT', count: draft.periodCount }
+            : { kind: 'DATE', date: draft.seriesEndDate }
+      })
+    );
+    if (periods.some(({ startsAt }, index) => index > 0 && startsAt < periods[index - 1]!.endsAt))
+      return { error: { field: 'duration', message: '各期时间不能重叠，请缩短每期时长或调整重复日' } };
+    return { periods, weekdays };
   } catch {
     return {
       error: {
@@ -222,15 +248,79 @@ export function validDuration(value: number | null): value is number {
   return value !== null && Number.isSafeInteger(value) && value >= 1 && value <= 2147483647;
 }
 
+const sizeOf = (text: string) => Array.from(text.trim()).length;
+
+function validateTime(
+  draft: PreviewActivityDraft,
+  { template, now, editing }: { template?: boolean; now?: number; editing?: PreviewActivity }
+): PreviewActivityIssue | undefined {
+  if (!draft.startsAt) {
+    if (draft.mode === 'SERIES') return { field: 'startsAt', message: '请选择首期日期和时间' };
+    return template ? undefined : { field: 'startsAt', message: '请选择开始时间' };
+  }
+  const start = parseStart(draft.startsAt);
+  if (!start) return { field: 'startsAt', message: '请选择有效的北京时间' };
+  if (template || now === undefined) return;
+  const moved = !editing || draft.startsAt !== toBeijingPicker(editing.startsAt);
+  if (start.getTime() <= now) return { field: 'startsAt', message: '开始时间须晚于当前时间' };
+  if (editing?.mode === 'SERIES') return;
+  const closes = registrationDeadline(draft, start);
+  if (draft.kind !== 'offline') {
+    if (moved && closes <= now)
+      return { field: 'startsAt', message: '游戏活动提前 30 分钟截止报名，请选择更晚的开始时间' };
+    return;
+  }
+  if (editing?.scene === 'OFFLINE' && Date.parse(editing.registrationClosesAt) <= now) {
+    if (moved || closes !== Date.parse(editing.registrationClosesAt))
+      return { field: 'registrationLeadMinutes', message: '报名已截止，不能再改动开场或截止时间' };
+  } else if (closes <= now)
+    return { field: 'registrationLeadMinutes', message: '报名截止须晚于当前时间，请调整提前量或开始时间' };
+}
+
+export function registrationDeadline(draft: PreviewActivityDraft, start: Date) {
+  const lead = draft.kind === 'offline' ? (draft.registrationLeadMinutes ?? 0) : 30;
+  return start.getTime() - lead * 60_000;
+}
+
 export function validatePreviewDraft(
   draft: PreviewActivityDraft,
-  schedule: DraftSchedule
+  schedule: DraftSchedule,
+  options: { template?: boolean; now?: number; editing?: PreviewActivity; rescheduleAgreed?: boolean } = {}
 ): PreviewActivityIssue | undefined {
+  const { editing, now, rescheduleAgreed } = options;
+  if (draft.kind !== 'social' && sizeOf(draft.meeting) > 2000)
+    return { field: 'meeting', message: '集合说明最多 2000 字' };
+  if (editing?.mode === 'SERIES') {
+    if (
+      !editing.confirmed ||
+      editing.seriesCanceled ||
+      editing.canceled ||
+      !isDraftSeries(draft) ||
+      (now !== undefined && Date.parse(editing.startsAt) <= now)
+    )
+      return { field: 'startsAt', message: '仅可编辑已成团、未开始且未取消的期次。' };
+    const timing = validateTime(draft, options);
+    if (timing) return timing;
+    if (draft.startsAt !== toBeijingPicker(editing.startsAt) && !rescheduleAgreed)
+      return { field: 'rescheduleAgreement', message: '改期前请确认已征得全员同意。' };
+    return validatePreviewAgenda(draft, editing.durationMinutes);
+  }
   if (!draft.title.trim()) return { field: 'title', message: '请填写活动名称' };
+  if (sizeOf(draft.title) > ACTIVITY_LIMITS.title) return { field: 'title', message: '活动名称最多 100 字' };
   if (draft.kind === 'duty') {
     if (draft.dutyType === 'OTHER' && !draft.customDuty.trim()) {
       return { field: 'customDuty', message: '请填写副本名称' };
     }
+    if (draft.dutyType === 'OTHER' && sizeOf(draft.customDuty) > 100)
+      return { field: 'customDuty', message: '副本名称最多 100 字' };
+    if (
+      draft.dutyType === 'OTHER' &&
+      draft.composition === 'CUSTOM' &&
+      (!Number.isInteger(draft.customCapacity) ||
+        (draft.customCapacity ?? 0) < 1 ||
+        (draft.customCapacity ?? 0) > ACTIVITY_LIMITS.seats)
+    )
+      return { field: 'customCapacity', message: '请输入 1 至 200 人的活动人数' };
     if (draft.dutyType !== 'OTHER' && !catalogDuty(draft)) {
       return { field: 'dutyId', message: '请选择具体副本' };
     }
@@ -238,7 +328,14 @@ export function validatePreviewDraft(
   if (draft.kind === 'offline' && !draft.location.trim()) {
     return { field: 'location', message: '请填写活动地点' };
   }
-  if (!draft.startsAt) return { field: 'startsAt', message: '请选择开始时间' };
+  if (draft.kind === 'offline') {
+    if (sizeOf(draft.location) > 500) return { field: 'location', message: '活动地点最多 500 字' };
+    const lead = draft.registrationLeadMinutes ?? 0;
+    if (!Number.isSafeInteger(lead) || lead < 0 || lead > 2147483647)
+      return { field: 'registrationLeadMinutes', message: '请填写不小于 0 的整数分钟' };
+  }
+  const timing = validateTime(draft, options);
+  if (timing) return timing;
   if (!validDuration(draft.duration)) {
     return schedule.error?.field === 'duration'
       ? schedule.error
@@ -268,16 +365,27 @@ export function validatePreviewAgenda(
   duration: number
 ): PreviewActivityIssue | undefined {
   let previous = 0;
-  for (const { id, minutesAfterStart, description } of draftAgendaEntries(draft.agenda)) {
+  let total = 0;
+  const entries = draftAgendaEntries(draft.agenda);
+  if (!entries.length) return { field: 'requirements', message: '请至少添加一项活动安排' };
+  for (const { id, minutesAfterStart, description } of entries) {
     if (minutesAfterStart === null) {
       return { field: agendaField('time', id), message: '请选择安排时间' };
     }
     const message = agendaTimeError(minutesAfterStart, previous, duration);
     if (message) return { field: agendaField('time', id), message };
     if (!description.trim()) return { field: agendaField('description', id), message: '请填写活动安排' };
+    total += sizeOf(description);
+    if (total >= ACTIVITY_LIMITS.description)
+      return {
+        field: agendaField('description', id),
+        message: '活动安排和参与要求合计最多 2000 字，请缩短安排'
+      };
     previous = minutesAfterStart;
   }
   if (!draft.requirements.trim()) return { field: 'requirements', message: '请填写参与要求' };
+  if (total + sizeOf(draft.requirements) > ACTIVITY_LIMITS.description)
+    return { field: 'requirements', message: '活动安排和参与要求合计最多 2000 字' };
 }
 
 export function activityFromDraft(
@@ -309,16 +417,18 @@ export function activityFromDraft(
       mode: 'SINGLE',
       location: draft.location.trim() || '待填地点',
       capacity: draft.unlimited ? null : (draft.capacity ?? 0),
-      registrationClosesAt: startIso,
+      registrationClosesAt: new Date(registrationDeadline(draft, start)).toISOString(),
+      registrationLeadMinutes: draft.registrationLeadMinutes ?? 0,
       meetingInstructions: draft.meeting.trim()
     };
   }
-  const registrationClosesAt = new Date(start.getTime() - 30 * 60_000).toISOString();
+  const registrationClosesAt = new Date(registrationDeadline(draft, start)).toISOString();
   const game = {
     ...base,
     scene: 'GAME' as const,
     registrationClosesAt,
     dutyType: draft.kind === 'duty' ? draft.dutyType : undefined,
+    ...(draft.kind === 'duty' ? { meetingInstructions: draft.meeting.trim() } : {}),
     location:
       draft.kind === 'social'
         ? '游戏内'
@@ -346,25 +456,29 @@ export function activityFromDraft(
 
 export function saveActivityTemplate(draft: PreviewActivityDraft, day: string): PreviewActivityTemplate {
   const { startsAt, seriesEndDate, ...fields } = draft;
-  const firstDay = startsAt?.slice(0, 10) ?? day;
+  const first = fromBeijingPicker((startsAt?.slice(0, 10) ?? day) + 'T00:00');
   return {
     ...fields,
+    weekdays: isDraftSeries(draft) ? seriesWeekdays(draft.weekdays, first) : [],
     time: startsAt?.slice(11),
-    seriesEndOffset: seriesEndDate
-      ? (Date.parse(seriesEndDate + 'T00:00Z') - Date.parse(firstDay + 'T00:00Z')) / dayMilliseconds
-      : null
+    seriesEndOffset:
+      isDraftSeries(draft) && draft.seriesEnd === 'DATE' && seriesEndDate
+        ? (fromBeijingPicker(seriesEndDate + 'T00:00').getTime() - first.getTime()) / dayMilliseconds
+        : null
   };
 }
 
 export function applyActivityTemplate(template: PreviewActivityTemplate, day: string): PreviewActivityDraft {
   const { time, seriesEndOffset, ...fields } = template;
+  const first = fromBeijingPicker(day + 'T00:00');
   return {
     ...fields,
+    weekdays: template.mode === 'SERIES' ? seriesWeekdays(template.weekdays, first) : [],
     startsAt: time ? day + 'T' + time : null,
     seriesEndDate:
       seriesEndOffset === null
         ? null
-        : new Date(Date.parse(day + 'T00:00Z') + seriesEndOffset * dayMilliseconds).toISOString().slice(0, 10)
+        : toBeijingPicker(first.getTime() + seriesEndOffset * dayMilliseconds).slice(0, 10)
   };
 }
 
@@ -378,6 +492,7 @@ export function editedActivities(
   if (editing.mode !== 'SERIES') return [updated];
   const changed =
     updated.requirements !== editing.requirements ||
+    (updated.meetingInstructions ?? '') !== (editing.meetingInstructions ?? '') ||
     updated.agenda.length !== editing.agenda.length ||
     updated.agenda.some(
       (entry, index) =>
@@ -393,7 +508,17 @@ export function editedActivities(
       activity.period.seriesId === editing.period.seriesId &&
       !activity.canceled &&
       Date.parse(activity.startsAt) > now
-        ? [{ ...activity, agenda: updated.agenda, requirements: updated.requirements }]
+        ? [
+            {
+              ...activity,
+              agenda: updated.agenda,
+              requirements: updated.requirements,
+              ...(activity.dutyType &&
+                updated.meetingInstructions !== undefined && {
+                  meetingInstructions: updated.meetingInstructions
+                })
+            }
+          ]
         : []
     )
   ];

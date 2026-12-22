@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./media-budget": {
+      "types": "./dist/media-budget.d.ts",
+      "import": "./dist/media-budget.js"
     }
   },
   "scripts": {

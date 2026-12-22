@@ -42,6 +42,19 @@
   container-type: inline-size;
 }
 
+.hintLayer {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+
 .scrollPane {
   position: relative;
   max-block-size: var(--preview-scroll-height);
@@ -123,7 +136,6 @@
   --preview-control-size: 2.25rem;
   --preview-control-color: var(--cream);
   --preview-control-active-color: var(--highlight);
-  --preview-control-shadow: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 1px 2px var(--ink));
 
   position: sticky;
   z-index: 1;
@@ -141,14 +153,6 @@
   align-items: center;
   gap: 0.25rem;
   margin-block-start: calc(var(--detail-clip-top) + var(--detail-control-inset));
-}
-
-.close {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
 }
 
 .dialog :global(.operation-menu-popup[role='menu']) .moderationMenuItem:global(.ant-btn) {
@@ -232,6 +236,7 @@
   gap: 0.625rem 1rem;
 }
 
+.sourceWish,
 .meetingInstructions {
   grid-column: 1 / -1;
 }
@@ -459,6 +464,7 @@
 
 .managementAgreement {
   display: flex;
+  min-block-size: 2.75rem;
   align-items: center;
   gap: 0.5rem;
 }
@@ -469,6 +475,7 @@
 
 .attendanceList {
   display: grid;
+  container-type: inline-size;
   gap: 0.375rem;
   padding: 0;
   list-style: none;
@@ -489,11 +496,21 @@
   display: grid;
 }
 
+.attendanceStamp {
+  grid-column: 1/-1;
+}
+.attendanceStamp,
 .attendancePerson span {
   color: var(--detail-muted);
   font-size: 0.8125rem;
 }
 
+.attendanceChoices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0.25rem;
+}
 .attendanceAction {
   min-block-size: 2rem;
   padding-inline: 0.625rem;
@@ -581,8 +598,23 @@
   opacity: 0.5;
 }
 
+@container (width < 18rem) {
+  .attendanceRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .attendanceChoices,
+  .attendanceRow > .attendanceAction {
+    grid-column: 1/-1;
+    justify-self: end;
+  }
+}
+
 @container (width < 36rem) {
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.dialog:focus-visible {
+  outline-width: 0;
 }

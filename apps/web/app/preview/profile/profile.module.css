@@ -14,7 +14,6 @@
   overflow: hidden;
 }
 .cover img,
-.banner,
 .avatar > img:first-child {
   object-fit: cover;
   object-position: 72% 26%;
@@ -170,19 +169,27 @@
 }
 .form {
   display: grid;
-  gap: 1rem;
-  padding-block: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 1.2rem;
   overflow-wrap: anywhere;
+  gap: 0.7rem;
+  color: var(--cover);
+  text-align: center;
 }
-.banner {
-  width: 100%;
-  height: auto;
-  border-radius: 1rem;
+.form small {
+  font-size: 0.875rem;
+  color: var(--artzoo-secondary);
+  text-wrap: balance;
+}
+.form small span {
+  display: inline-block;
 }
 .upload {
   position: relative;
   height: 3rem;
-  --cover: var(--artzoo-heading);
+  width: min(100%, 14rem);
+  margin-inline: auto;
+  border-radius: var(--ant-border-radius-lg);
 }
 .upload span {
   display: flex;

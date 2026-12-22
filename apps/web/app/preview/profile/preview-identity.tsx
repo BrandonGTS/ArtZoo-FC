@@ -1,143 +1,288 @@
 'use client';
 
-import { usePathname, useSearchParams } from 'next/navigation';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useHydrated } from '../../../components/account/use-hydrated';
-import { directorySamples } from '../members/directory';
-import { replaceListParam } from '../list-navigation';
-import { managementPath } from '../preview-pages';
-import type { MemberChanges } from '../management/members';
-import { PreviewComparison } from './preview-comparison';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react';
+import type { AdminRole } from '@artzoo/domain';
+import type { DirectoryMember } from '../members/directory';
+import { apiRead, apiWrite, bindPageViewer, sessionInvalid } from '../client';
+import { artzooTheme } from '../../../components/astra-theme';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { safeDestination } from '../routes';
 
-export type Member = 'owner' | 'guest' | 'friend';
-export type Viewer = Member | 'anonymous';
-
+export type Viewer = string;
+export type Member = string;
+export type SessionUser = DirectoryMember & { role: AdminRole; phoneTail: string; version: number };
+export type Session = { user: SessionUser | null; interruption?: 'expired' | 'disabled' };
 export type AccountEntry = 'login' | 'reset' | 'member' | 'friend' | 'expired';
+type Dialog = AccountEntry | 'issued' | 'contact' | null;
 
-function previewEntry(
-  account: string | null,
-  invite: string | null
-): AccountEntry | 'issued' | 'contact' | null {
-  if (invite && /^[a-f0-9]{32}[.][a-f0-9]{32}$/.test(invite)) return 'issued';
-  if (invite !== null) return invite === 'member' || invite === 'friend' ? invite : 'expired';
-  return account === 'login' || account === 'reset' || account === 'contact' ? account : null;
+type Snapshot = { session?: Session; unavailable: boolean; scopeKey: number };
+
+type OpenDialog = {
+  page: string;
+  scopeKey: number;
+  dialog: Dialog;
+  origin?: string;
+};
+
+// Only a local guest sign-in may keep the public screen and its pending action.
+// All other identity or permission changes must discard the previous account tree.
+function nextSnapshot(
+  previous: Snapshot,
+  session?: Session,
+  localLogin = false,
+  unavailable = false
+): Snapshot {
+  const before = previous.session?.user;
+  const after = session?.user;
+  const same =
+    before?.id === after?.id && before?.role === after?.role && before?.membership === after?.membership;
+  const preserve = same || (localLogin && !before && !!after);
+  return { session, unavailable, scopeKey: previous.scopeKey + (preserve ? 0 : 1) };
+}
+
+function stripAccountParam() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('account')) return;
+  url.searchParams.delete('account');
+  const { astraList, astraDetail, astraProfileScroll } = window.history.state ?? {};
+  window.history.replaceState({ astraList, astraDetail, astraProfileScroll }, '', url);
 }
 
 function useIdentity() {
   const path = usePathname();
   const params = useSearchParams();
-  const entry = path === '/preview/home' ? previewEntry(params.get('account'), params.get('invite')) : null;
-  const [as] = useState(() => params.get('as'));
-  // Only the optional comparison frame starts a simulated management session.
-  const [managementEntry] = useState(path === managementPath && as === 'management');
-  const ready = useHydrated() || !managementEntry;
-  const managementDemo =
-    managementEntry &&
-    ready &&
-    window.frameElement?.id === 'preview-site' &&
-    window.frameElement.hasAttribute('data-management');
-  const issue = params.get('state');
-  const interruption: 'expired' | 'disabled' | undefined =
-    issue === 'disabled' || issue === 'expired' ? issue : undefined;
-  const [edits, setChanges] = useState<MemberChanges>((): MemberChanges =>
-    interruption === 'disabled' ? { owner: { membership: '正式成员', role: 'NONE', disabled: true } } : {}
-  );
-  const changes: MemberChanges = managementDemo
-    ? { 'traveler-5': { membership: '其他亲友', role: 'NONE', disabled: true }, ...edits }
-    : edits;
-  const [logged, setLogged] = useState(!entry && !interruption && as !== 'visitor');
-  const [dialog, setDialog] = useState(entry);
-  const [previous, setPrevious] = useState(entry);
-  if (entry !== previous) {
-    setPrevious(entry);
-    setDialog(entry);
-    if (entry) setLogged(false);
-  }
-  const [origin, setOrigin] = useState('');
-  const resume = useRef<(() => void) | undefined>(undefined);
+  const page = path + '?' + params;
+  const router = useRouter();
+  const invitationToken = path.startsWith('/invite/') ? path.slice(8) : null;
+  const account = params.get('account');
+  const entry: Dialog = invitationToken
+    ? 'issued'
+    : path === '/login' || account === 'login'
+      ? 'login'
+      : account === 'reset' || account === 'contact'
+        ? account
+        : null;
+  const [{ session, unavailable, scopeKey }, setSnapshot] = useState<Snapshot>({
+    unavailable: false,
+    scopeKey: 0
+  });
+  const user = session?.user ?? null;
+  const viewer = user?.id ?? 'anonymous';
+  const ready = !!session;
+  useLayoutEffect(() => (ready ? bindPageViewer(viewer) : undefined), [ready, viewer]);
+  const [opened, setOpened] = useState<OpenDialog>();
+  const stale = opened && (opened.page !== page || opened.scopeKey !== scopeKey);
+  if (stale) setOpened(undefined);
+  const active = stale ? undefined : opened;
+  const dialog = user && !invitationToken ? null : active ? active.dialog : entry;
+  const [changed, setChanged] = useState(false);
+  if (user && changed) setChanged(false);
   const trigger = useRef<Element | null>(null);
-  function loginFor(content: string, onLogin?: () => void) {
+  const channel = useRef<BroadcastChannel | null>(null);
+  const current = useRef<AbortController | null>(null);
+  const writing = useRef<symbol | null>(null);
+  const location = useRef({ page, scopeKey });
+  useLayoutEffect(() => {
+    location.current = { page, scopeKey };
+  }, [page, scopeKey]);
+
+  const refresh = useCallback(async () => {
+    if (writing.current) return;
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    try {
+      const next = await apiRead<Session>('session', signal);
+      if (signal.aborted) return;
+      setSnapshot((previous) => nextSnapshot(previous, next));
+      return next.user;
+    } catch {
+      if (signal.aborted) return;
+      setSnapshot((previous) => nextSnapshot(previous, { user: null }, false, true));
+    }
+  }, []);
+  useEffect(() => {
+    const bus = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('astra-session') : null;
+    channel.current = bus;
+    const check = () => {
+      void refresh();
+    };
+    const switched = () => {
+      // Another tab has changed the cookie. Hide private data before revalidating.
+      writing.current = null;
+      setOpened(undefined);
+      setChanged(false);
+      setSnapshot((previous) => nextSnapshot(previous));
+      check();
+    };
+    const visible = () => {
+      if (!document.hidden) check();
+    };
+    check();
+    bus?.addEventListener('message', switched);
+    window.addEventListener(sessionInvalid, check);
+    window.addEventListener('pageshow', check);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', visible);
+    const timer = window.setInterval(visible, 30000);
+    return () => {
+      window.clearInterval(timer);
+      current.current?.abort();
+      writing.current = null;
+      bus?.close();
+      channel.current = null;
+      window.removeEventListener('pageshow', check);
+      window.removeEventListener(sessionInvalid, check);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [refresh]);
+
+  // The first failed session read clears the cookie. A client-side route
+  // change keeps this provider alive, so recheck once when leaving that page.
+  const previousPath = useRef(path);
+  useEffect(() => {
+    const moved = previousPath.current !== path;
+    previousPath.current = path;
+    if (moved && session?.interruption) void refresh();
+  }, [path, refresh, session?.interruption]);
+
+  const destination = safeDestination(params.get('returnTo'));
+  useEffect(() => {
+    if (!user || invitationToken) return;
+    if (path === '/login') router.replace(destination);
+    else if (entry) stripAccountParam();
+  }, [path, user, entry, invitationToken, destination, router]);
+
+  const { hintLogin, contextHolder } = useLoginHint();
+  function loginFor(origin: string) {
     trigger.current = document.activeElement;
-    resume.current = onLogin;
-    setOrigin(content);
-    setDialog('login');
+    setOpened({ page, scopeKey, dialog: 'login', origin });
   }
   function openContact() {
     trigger.current = document.activeElement;
-    setDialog('contact');
+    setOpened({ page, scopeKey, dialog: 'contact' });
   }
   useLayoutEffect(() => {
     if (dialog) return;
     const opener = trigger.current;
     trigger.current = null;
-    if (document.activeElement === document.body && opener instanceof HTMLElement)
+    if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected)
       opener.focus({ preventScroll: true });
   }, [dialog]);
+
   function closeAccount() {
-    resume.current = undefined;
-    setDialog(null);
-    setOrigin('');
-    if (!entry) return;
-    const url = new URL(window.location.href);
-    url.searchParams.delete('invite');
-    url.searchParams.delete('account');
-    window.history.replaceState(null, '', url);
+    if (location.current.page !== page || location.current.scopeKey !== scopeKey) return;
+    setOpened({ page, scopeKey, dialog: null });
+    if (invitationToken || path === '/login') router.replace('/');
+    else if (entry) stripAccountParam();
   }
-  const [active, setActive] = useState<Member>(as === 'friend' ? 'friend' : 'owner');
-  // Only a profile URL selects a demo identity. Keep it when following ordinary links.
-  const visiting = path === '/preview/profile' && params.get('visitor') === '1';
-  const id = visiting ? 'guest' : params.get('member');
-  const selected = id === 'guest' || id === 'friend' ? id : 'owner';
-  const member =
-    path === '/preview/profile' &&
-    logged &&
-    !managementDemo &&
-    !changes[selected]?.disabled &&
-    as !== 'visitor' &&
-    as !== 'friend'
-      ? selected
-      : active;
-  if (member !== active) setActive(member);
-  const viewer: Viewer = logged ? member : 'anonymous';
-  // A directory visit changes the displayed profile, never the viewer's identity.
-  const view = path === '/preview/members' ? params.get('view') : null;
-  const target = view === directorySamples[0]?.id ? 'friend' : view;
-  const home = member === 'owner' ? '/preview/profile' : '/preview/profile?member=' + member;
+
+  function apply(next: Session, localLogin = false) {
+    current.current?.abort();
+    setSnapshot((previous) => nextSnapshot(previous, next, localLogin));
+    channel.current?.postMessage('refresh');
+  }
+
+  async function changeLogin(credentials?: { phone: string; password: string }, requestId?: string) {
+    if (writing.current) throw new Error('正在处理账号请求，请稍候。');
+    const operation = Symbol();
+    writing.current = operation;
+    current.current?.abort();
+    try {
+      const next = credentials
+        ? await apiWrite<Session>('auth/login', credentials, requestId)
+        : await apiWrite('auth/logout', {}).then(() => ({ user: null }));
+      if (writing.current !== operation) {
+        // The server may already have replaced the cookie, even after navigation.
+        void refresh();
+        throw new Error('账号已切换，请重新确认。');
+      }
+      if (credentials && !next?.user) throw new Error('无法确认登录状态，请重试。');
+      const here = () => location.current.page === page && location.current.scopeKey === scopeKey;
+      apply(next, !!credentials && here());
+      if (credentials && here()) {
+        setOpened({ page, scopeKey, dialog: null });
+        if (invitationToken) router.replace(destination);
+      }
+    } catch (error) {
+      // A lost response does not tell us whether the server has changed the cookie.
+      if (writing.current === operation) {
+        writing.current = null;
+        void refresh();
+      }
+      throw error;
+    } finally {
+      if (writing.current === operation) writing.current = null;
+    }
+  }
+
   return {
+    user,
+    refresh,
+    scopeKey,
     ready,
-    interruption,
-    managementDemo,
-    changes,
-    setChanges,
-    logged,
-    setLogged,
-    member,
+    unavailable,
+    interruption: session?.interruption,
+    logged: !!user,
+    member: viewer,
     viewer,
-    directoryView: target,
-    home,
-    visiting,
+    home: '/profile',
     dialog,
-    invitationToken: params.get('invite'),
-    origin,
+    invitationToken,
+    origin: active?.origin ?? '',
     openLogin: () => loginFor(''),
     loginFor,
-    finishLogin() {
-      if (interruption) replaceListParam('state', null);
-      setLogged(true);
-      resume.current?.();
+    hintLogin,
+    contextHolder,
+    changed,
+    setChanged,
+    login: (phone: string, password: string, requestId: string) =>
+      changeLogin({ phone, password }, requestId),
+    logout: () => changeLogin(),
+    passwordChanged() {
+      apply({ user: null });
+      setChanged(true);
     },
-    setActive,
     openContact,
     closeAccount
   };
 }
 
-const Identity = createContext<ReturnType<typeof useIdentity> | null>(null);
+export function useLoginHint(getContainer?: () => HTMLElement) {
+  const { notify, contextHolder } = useFeedbackMessage({
+    compact: true,
+    infoColor: artzooTheme.token?.colorInfo,
+    getContainer
+  });
+  return {
+    contextHolder,
+    hintLogin(action: string) {
+      notify('info', '请先登录再' + action);
+    }
+  };
+}
+
+const Identity = createContext<Omit<ReturnType<typeof useIdentity>, 'contextHolder'> | null>(null);
 export function PreviewIdentityProvider({ children }: { children: ReactNode }) {
-  const identity = useIdentity();
-  if (!identity.ready) return null;
-  const content = <PreviewComparison>{children}</PreviewComparison>;
-  return <Identity.Provider value={identity}>{content}</Identity.Provider>;
+  const { contextHolder, ...identity } = useIdentity();
+  return (
+    <Identity.Provider value={identity}>
+      {contextHolder}
+      {children}
+    </Identity.Provider>
+  );
 }
 export function usePreviewIdentity() {
   return useContext(Identity)!;

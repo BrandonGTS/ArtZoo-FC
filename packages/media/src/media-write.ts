@@ -1,5 +1,5 @@
 import type { Prisma } from '@artzoo/db';
-import { mediaBudgetFail } from '@artzoo/domain';
+import { mediaBudgetFail } from '@artzoo/domain/media-budget';
 import { verifiedBoundWrite, type BoundWriteProof, type BoundDescription } from './stock-bound-io.js';
 
 export type MediaWriteProof = BoundWriteProof;

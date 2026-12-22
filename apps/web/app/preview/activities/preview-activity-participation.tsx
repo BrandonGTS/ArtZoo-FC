@@ -2,17 +2,20 @@
 
 import { ACTIVITY_JOBS, jobMeetsSeat } from '@artzoo/domain';
 import { Button, ConfigProvider } from 'antd';
-import { type FormEvent, useId, useRef, useState } from 'react';
-import { useOffline } from '../use-offline';
+import { useEffect, useId, useRef, useState } from 'react';
+import { ActivityConfirmation } from './activity-confirmation';
+import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { usePreviewAccount } from '../profile/preview-account';
-import { usePreviewIdentity } from '../profile/preview-identity';
+import { useLoginHint } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
-import { artzooTheme } from '../../../components/providers';
+import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivity, PreviewRegistration } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 import {
   canMovePreviewRegistration,
+  isCanceledActivity,
   isPreviewRegistrationValid,
+  previewActivityStatus,
   previewActivitySeats,
   previewRegistrationStatus,
   previewSeatMember,
@@ -34,44 +37,55 @@ function RegistrationCount({ count, capacity }: { count: number; capacity: numbe
   );
 }
 
-function ActivityParticipation({ activity: source }: { activity: PreviewActivity }) {
-  const { logged, loginFor } = usePreviewIdentity();
-  const signIn = () => loginFor('「' + activity.title + '」');
-  const offline = useOffline();
-  const confirmationId = useId();
-  const confirmation = useRef<HTMLDialogElement>(null);
-  const feedback = useRef<HTMLParagraphElement>(null);
-  const [pending, setPending] = useState<PendingAction | null>(null);
+function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
   const {
-    roster,
-    registration,
-    registeredCount,
-    withdrawn,
-    freeWithdrawal,
-    register,
-    move,
-    withdraw,
-    blocked
-  } = usePreviewActivityRegistration(source);
-  const activity = source.mode === 'SERIES' && source.period.number > 1 ? source : roster;
-  const status = previewRegistrationStatus(activity, registration);
-  const withdrawal = previewWithdrawal(activity, freeWithdrawal);
+    access: { signed: logged },
+    reviews
+  } = usePreviewAccount();
+  const { now, scoresUnavailable } = usePreviewActivityPlanning();
+  const confirmationId = useId();
+  const feedback = useRef<HTMLParagraphElement>(null);
+  // Keep messages in the dialog's accessible subtree, but place them above
+  // its clipping boundary at the same viewport offset as the other hints.
+  const hintLayer = useRef<HTMLDivElement>(null);
+  const { hintLogin, contextHolder } = useLoginHint(() => {
+    const layer = hintLayer.current;
+    return layer && typeof layer.showPopover === 'function'
+      ? layer
+      : (feedback.current?.closest('dialog') ?? document.body);
+  });
+  useEffect(() => {
+    const layer = hintLayer.current;
+    if (!layer || typeof layer.showPopover !== 'function') return;
+    // AntD removes the portal children after the last message finishes exiting.
+    const sync = () => layer.togglePopover(layer.childElementCount > 0);
+    const observer = new MutationObserver(sync);
+    observer.observe(layer, { childList: true });
+    return () => observer.disconnect();
+  }, [logged]);
+  const signIn = () => hintLogin('报名');
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const { registration, registeredCount, withdrawn, blocked } = usePreviewActivityRegistration(activity);
+  const canceled = isCanceledActivity(activity);
+  const pendingCancellation = previewActivityStatus(activity, registeredCount, now) === 'SERIES_PENDING';
+  const status = previewRegistrationStatus(activity, registration, now);
+  const withdrawal = previewWithdrawal(activity, now);
   const withdrawing = pending?.action === 'withdraw';
   const moving = pending?.action === 'move';
   const viewing = pending?.action === 'view';
   const draft = pending?.action === 'register' || moving ? pending.registration : null;
-  const seats = roster.scene === 'GAME' ? previewActivitySeats(roster) : [];
+  const seats = activity.scene === 'GAME' ? previewActivitySeats(activity) : [];
   const draftSeat = draft?.scene === 'GAME' ? seats[draft.seatNumber - 1] : undefined;
   const dutyType = activity.scene === 'GAME' ? activity.dutyType : undefined;
   const ownSeat = registration?.scene === 'GAME' ? registration : undefined;
-  const canMove = Boolean(ownSeat) && canMovePreviewRegistration(activity);
+  const canMove = Boolean(ownSeat) && canMovePreviewRegistration(activity, now);
   const otherPeriod = activity.mode === 'SERIES' && activity.period.number > 1;
   const confirmed = activity.mode === 'SERIES' && activity.confirmed;
   const member =
-    viewing && roster.scene === 'GAME'
+    logged && viewing && !canceled && activity.scene === 'GAME'
       ? ownSeat?.seatNumber === pending.seatNumber
         ? { name: '你', job: ownSeat.job }
-        : previewSeatMember(roster, pending.seatNumber - 1)
+        : previewSeatMember(activity, pending.seatNumber - 1)
       : undefined;
   const availableJobs =
     dutyType && draftSeat
@@ -95,34 +109,31 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
           .filter(Boolean)
           .join(' · ')
       : messages[status];
-  const message = activity.canceled
-    ? '活动已取消'
-    : otherPeriod && !confirmed
-      ? '仅首期开放报名'
-      : confirmed && !registration
-        ? '已成团 · 名单已锁定'
-        : withdrawn
-          ? status === 'closed'
-            ? '已退出报名 · 报名已截止'
-            : '已退出报名'
-          : registrationMessage;
+  function participationMessage() {
+    if (canceled) return activity.mode === 'SERIES' && activity.seriesCanceled ? '整组已取消' : '活动已取消';
+    if (pendingCancellation) return '未能成团，等待系统处理。';
+    if (otherPeriod && !confirmed) return '仅首期开放报名';
+    if (confirmed && !registration) return '已成团 · 名单已锁定';
+    if (withdrawn) return status === 'closed' ? '已退出报名 · 报名已截止' : '已退出报名';
+    return registrationMessage;
+  }
+  const message = participationMessage();
   let withdrawalNotice: string | undefined;
   if (registration && !otherPeriod) {
     if (!withdrawal.allowed) withdrawalNotice = withdrawal.reason;
-    else if (previewRegistrationStatus(activity) === 'closed') withdrawalNotice = '报名已截止';
+    else if (previewRegistrationStatus(activity, undefined, now) === 'closed')
+      withdrawalNotice = '报名已截止';
   }
   function confirmationError() {
     if (!pending || viewing) return;
-    if (offline) return '网络已断开，请联网后再确认。';
     if (withdrawing) {
-      if (!withdrawal.allowed || pending.registration !== registration)
-        return '报名状态已变化，请返回活动详情确认。';
+      if (!withdrawal.allowed || !registration) return '报名状态已变化，请返回活动详情确认。';
       return;
     }
     if (draft?.scene === 'GAME' && (!draftSeat || draftSeat.occupied))
       return '这个席位已被占用或移除，请返回重选。';
     if (moving) return canMove ? undefined : '当前不能换位，请返回活动详情。';
-    if (blocked) return '当前无法报名游戏活动。';
+    if (blocked) return scoresUnavailable ? '暂时无法核实记点，请返回活动重试。' : '当前无法报名游戏活动。';
     if (status !== 'open') return message;
   }
   const conflict = confirmationError();
@@ -143,34 +154,46 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
 
   function openConfirmation(next: PendingAction) {
     if (!logged) return signIn();
-    if (!confirmation.current || confirmation.current.open) return;
-    setPending(next);
-    confirmation.current.showModal();
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!logged || !pending || pending.action === 'view' || !canConfirm) return;
-    if (pending.action === 'withdraw') withdraw(activity, pending.registration);
-    else if (pending.action === 'move') {
-      if (activity.scene === 'GAME' && registration) move(activity, registration, pending.registration);
-    } else register(activity, pending.registration);
-    confirmation.current?.close();
-    requestAnimationFrame(() => feedback.current?.focus({ preventScroll: true }));
+    if (!pending) setPending(next);
   }
 
   return (
     <section className={styles.participation}>
+      {contextHolder}
+      {!logged && (
+        <div
+          ref={hintLayer}
+          popover="manual"
+          role="region"
+          aria-label="操作提示"
+          className={styles.hintLayer}
+        />
+      )}
       <h3>活动参与</h3>
       <RegistrationCount count={registeredCount} capacity={activity.capacity} />
       <p ref={feedback} className={styles.registrationStatus} role="status" tabIndex={-1}>
         {status === 'open' && blocked
-          ? '当前记点已达 3 点，暂时无法报名新的游戏活动。'
+          ? scoresUnavailable
+            ? reviews.loading
+              ? '正在核实记点…'
+              : '暂时无法核实记点。'
+            : '当前记点已达 3 点，暂时无法报名新的游戏活动。'
           : !logged && status === 'open'
             ? null
             : message}
       </p>
-      {registration && !otherPeriod && !confirmed && (
+      {status === 'open' && blocked && scoresUnavailable && !reviews.loading && (
+        <button type="button" className={styles.attendanceAction} onClick={reviews.refresh}>
+          重新读取记点
+        </button>
+      )}
+      {confirmed && !canceled && activity.capacity !== null && registeredCount < activity.capacity && (
+        <p className={styles.withdrawalNotice}>本期有空位，请联系发起者协调。已锁定的名单不开放报名。</p>
+      )}
+      {confirmed && registration && !canceled && (
+        <p className={styles.withdrawalNotice}>已成团，不能再退出或换位。</p>
+      )}
+      {registration && !canceled && !otherPeriod && !confirmed && (
         <>
           {withdrawalNotice && <p className={styles.withdrawalNotice}>{withdrawalNotice}</p>}
           <Button
@@ -188,7 +211,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
           </Button>
         </>
       )}
-      {activity.scene === 'GAME' && !activity.canceled ? (
+      {activity.scene === 'GAME' && !canceled ? (
         <PreviewActivityTeamTabs seats={seats} label="报名队伍" ownSeatNumber={ownSeat?.seatNumber}>
           {(teamSeats) => (
             <div className={styles.seats} role="group" aria-label="报名席位">
@@ -205,7 +228,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
                     key={seatNumber}
                     type="button"
                     className={styles.seatChoice}
-                    data-occupied={seat.occupied || undefined}
+                    data-occupied={(seat.occupied && !mine) || undefined}
                     data-registered={mine || undefined}
                     aria-label={label}
                     aria-pressed={mine || selected}
@@ -234,6 +257,7 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
         </PreviewActivityTeamTabs>
       ) : (
         logged &&
+        activity.scene === 'OFFLINE' &&
         status === 'open' && (
           <button
             className={styles.register}
@@ -247,29 +271,36 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
         )
       )}
       {!logged && status === 'open' && (
-        <button className={styles.register} type="button" aria-haspopup="dialog" onClick={signIn}>
+        <button className={styles.register} type="button" onClick={signIn}>
           登录后报名
         </button>
       )}
-      <dialog
-        className={styles.registrationDialog}
-        id={confirmationId}
-        ref={confirmation}
-        aria-labelledby={confirmationId + '-title'}
-        onClose={(event) => {
-          if (!event.currentTarget.open) setPending(null);
-        }}
-      >
-        <form className={styles.registrationForm} onSubmit={submit}>
-          <h2 id={confirmationId + '-title'}>
-            {viewing
+      {pending && (
+        <ActivityConfirmation
+          activity={activity}
+          id={confirmationId}
+          action={pending.action}
+          title={
+            viewing
               ? previewSeatLabel(seats, pending.seatNumber)
               : withdrawing
                 ? '确认退出报名'
                 : moving
                   ? '确认换席位'
-                  : registrationTitle}
-          </h2>
+                  : registrationTitle
+          }
+          conflict={conflict}
+          disabled={!canConfirm}
+          choice={draft ?? undefined}
+          onClose={(accepted) => {
+            setPending(null);
+            if (accepted) requestAnimationFrame(() => feedback.current?.focus({ preventScroll: true }));
+          }}
+        >
+          {draft && !conflict && activity.mode === 'SERIES' && (
+            <p>本次报名涵盖全部 {activity.period.total} 期。成团后不能退出或换位。</p>
+          )}
+          {viewing && !member && <p role="status">席位信息已变化，请返回查看。</p>}
           {member && <p>{[member.name, member.job].filter(Boolean).join(' · ')}</p>}
           {moving && ownSeat && draft?.scene === 'GAME' && (
             <dl className={styles.facts}>
@@ -293,9 +324,6 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
               </div>
             </dl>
           )}
-          {withdrawing && withdrawal.allowed && (
-            <p>{withdrawal.points === 1 ? '距开场不足2小时，预计记1点。' : '无违规，不记点数。'}</p>
-          )}
           {!!availableJobs.length && (
             <fieldset className={styles.jobChoices} aria-label="参加职业">
               {availableJobs.map(({ name }) => (
@@ -318,34 +346,8 @@ function ActivityParticipation({ activity: source }: { activity: PreviewActivity
               ))}
             </fieldset>
           )}
-          {conflict && <p role="alert">{conflict}</p>}
-          <div className={styles.registrationActions}>
-            <button
-              className={styles.cancelRegistration}
-              type="button"
-              onClick={() => confirmation.current?.close()}
-              autoFocus
-            >
-              {viewing ? '关闭' : conflict ? '返回活动' : '取消'}
-            </button>
-            {viewing ? null : withdrawing ? (
-              <Button
-                className={styles.withdrawRegistration}
-                htmlType="submit"
-                type="primary"
-                danger
-                disabled={!canConfirm}
-              >
-                确认退出报名
-              </Button>
-            ) : (
-              <button className={styles.register} type="submit" disabled={!canConfirm}>
-                {moving ? '确认换位' : '确认报名'}
-              </button>
-            )}
-          </div>
-        </form>
-      </dialog>
+        </ActivityConfirmation>
+      )}
     </section>
   );
 }

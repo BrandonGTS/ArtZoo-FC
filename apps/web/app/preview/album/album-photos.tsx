@@ -1,7 +1,15 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
+import { openDetail, closeDetail } from '../list-navigation';
+import DetailModal from '../detail-modal';
 import PreviewImage from '../preview-image';
-import { useState, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useHydrated } from '../../../components/account/use-hydrated';
+import { ListPagination } from '../../../components/collection-controls';
+import { Button } from 'antd';
+import { errorDetail } from '../client';
+import { photoStep } from './album-viewer-client';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { usePreviewAlbums } from './preview-albums';
@@ -12,31 +20,176 @@ import AlbumPhotoViewer from './album-photo-viewer';
 import { previewPhotoName, type PreviewAlbum } from './album-preview-data';
 import styles from './album-preview.module.css';
 
-export default function AlbumPhotos({
-  album,
-  grid,
-  selection,
-  onUpload,
-  onSetCover,
-  onRemovePhoto
-}: {
+type ViewerProps = {
   album: PreviewAlbum;
-  grid: RefObject<HTMLUListElement | null>;
-  selection?: { ids: ReadonlySet<string>; onToggle: (id: string) => void };
-  onUpload: () => void;
-  onSetCover: (id: string) => void;
-  onRemovePhoto: (id: string, moderate: boolean) => void;
-}) {
-  const [index, setIndex] = useState(0);
-  const [open, setOpen] = useState(false);
-  const { feature, slides } = usePreviewAlbums();
+  returnTo: '相册' | '首页' | '活动';
+  page: number;
+  totalPages: number;
+  missing: boolean;
+  loading?: boolean;
+  error?: string;
+  onRetry?(): void;
+  onPageChange(page: number): void;
+  grid?: RefObject<HTMLUListElement | null>;
+};
+export function usePhotoViewer({
+  album,
+  returnTo,
+  page,
+  totalPages,
+  missing,
+  loading = false,
+  error,
+  onRetry,
+  onPageChange,
+  grid
+}: ViewerProps) {
+  const hydrated = useHydrated();
+  const photoId = useSearchParams().get('photoId')?.toLowerCase();
+  const albumPath = '/album/' + encodeURIComponent(album.id);
+  const [turn, turnTo] = useState<{ page: number; index: number; from: string }>();
+  const [lastIndex, rememberIndex] = useState(0);
+  const arrived = turn && (page === turn.page || turn.page > totalPages);
+  const selectedIndex =
+    turn && arrived
+      ? Math.min(turn.index, album.photos.length - 1)
+      : album.photos.findIndex((item) => item.id === (turn?.from ?? photoId));
+  if (selectedIndex >= 0 && selectedIndex !== lastIndex) rememberIndex(selectedIndex);
+  const index = selectedIndex < 0 ? lastIndex : selectedIndex;
+  function replacePhoto(id?: string) {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('photoId', id);
+    else url.searchParams.delete('photoId');
+    const { astraDetail, astraList } = history.state ?? {};
+    history.replaceState({ astraDetail, astraList }, '', url);
+  }
+  function close() {
+    turnTo(undefined);
+    closeDetail(albumPath);
+  }
+  // A page read must not locate the previous photo. Replace this history
+  // entry with the new id only once its page arrives, keeping Back one step.
+  function changePhoto(next: number) {
+    if (loading || turn || !photoId) return;
+    const target = photoStep(page, 24, album.count, next);
+    if (!target) return;
+    if (target.page === page) {
+      const photo = album.photos[target.index];
+      if (photo) replacePhoto(photo.id);
+      return;
+    }
+    turnTo({ ...target, from: photoId });
+    replacePhoto();
+    onPageChange(target.page);
+  }
+  useLayoutEffect(() => {
+    if (!turn) return;
+    const back = () => turnTo(undefined);
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [turn]);
+  const destination = arrived && !loading && !error ? album.photos[selectedIndex] : undefined;
+  if (turn && arrived && !loading && !error && (!destination || destination.id === photoId))
+    turnTo(undefined);
+  useLayoutEffect(() => {
+    if (destination && destination.id !== photoId) replacePhoto(destination.id);
+  }, [destination, photoId]);
+  const viewer = (
+    <>
+      {hydrated && (photoId !== undefined || turn) && selectedIndex < 0 && (
+        <DetailModal
+          open
+          title={loading || error ? '查看照片' : '照片暂时无法查看'}
+          footer={null}
+          onCancel={close}
+        >
+          {loading ? (
+            <p role="status">正在加载照片…</p>
+          ) : error ? (
+            <p role="alert">
+              {error} {onRetry && <Button onClick={onRetry}>重试</Button>}
+            </p>
+          ) : (
+            <p role="status">{missing ? '照片可能已移除，或当前账号没有查看权限。' : '照片暂时无法查看。'}</p>
+          )}
+        </DetailModal>
+      )}
+      <AlbumPhotoViewer
+        origin={returnTo}
+        album={album}
+        index={index}
+        open={selectedIndex >= 0}
+        onChange={changePhoto}
+        onClose={close}
+        offset={(page - 1) * 24}
+        total={album.count}
+        loading={loading || (!!turn && !error)}
+        error={error}
+        onRetry={onRetry}
+        afterClose={() =>
+          grid?.current?.children[index + 1]?.querySelector('button')?.focus({ preventScroll: true })
+        }
+      />
+    </>
+  );
+  return { viewer, albumPath, photoId, turn };
+}
+
+export default function AlbumPhotos(
+  props: ViewerProps & {
+    grid: RefObject<HTMLUListElement | null>;
+    selection?: { ids: ReadonlySet<string>; onToggle: (id: string) => void };
+    onUpload: () => void;
+    onSetCover: (id: string) => void;
+    onRemovePhoto: (id: string, moderate: boolean) => void;
+  }
+) {
+  const {
+    album,
+    page,
+    totalPages,
+    loading = false,
+    error,
+    onRetry,
+    onPageChange,
+    grid,
+    selection,
+    onUpload,
+    onSetCover,
+    onRemovePhoto
+  } = props;
+  const { viewer, albumPath, photoId, turn } = usePhotoViewer(props);
+  const { feature, slides, error: featureError, loading: featureLoading, revalidate } = usePreviewAlbums();
+  const restoreMenu = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreMenu.current || featureLoading) return;
+    restoreMenu.current = false;
+    if (feature && document.activeElement === document.body)
+      grid.current
+        ?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+        ?.focus({ preventScroll: true });
+  }, [feature, featureLoading, grid]);
   const { notify, contextHolder } = useFeedbackMessage();
 
   return (
     <>
       {contextHolder}
-      <ul className={styles.photos} aria-label="照片缩略图" ref={grid}>
-        <li hidden={!album.canUpload}>
+      {album.canFeature && featureError && !selection && !photoId && !error && !!album.photos.length && (
+        <p role="status">
+          暂时无法读取首页精选。
+          <Button
+            loading={featureLoading}
+            onClick={() => {
+              restoreMenu.current = true;
+              revalidate();
+            }}
+          >
+            重新加载精选
+          </Button>
+        </p>
+      )}
+      <ul className={styles.photos} aria-label="照片缩略图" ref={grid} aria-busy={loading}>
+        <li hidden={!album.canUpload || !!selection}>
           <button className={styles.uploadTile} type="button" disabled={!album.canUpload} onClick={onUpload}>
             <svg
               aria-hidden="true"
@@ -62,10 +215,11 @@ export default function AlbumPhotos({
           if (album.canSetCover) {
             items.push({ key: 'cover', label: '设为封面', disabled: album.coverPhotoId === photo.id });
           }
-          if (album.canFeature && 'url' in photo)
+          if (feature && album.canFeature)
             items.push({ key: 'feature', label: picked ? '取消首页精选' : '设为首页精选' });
           if (photo.canDelete) items.push({ key: 'delete', label: '删除', danger: true });
-          if (album.canModerate) items.push({ key: 'moderate', label: '违规删除', danger: true });
+          if (photo.canModerate && !photo.canDelete)
+            items.push({ key: 'moderate', label: '违规删除', danger: true });
           return (
             <li className={styles.photoItem} key={photo.id}>
               <button
@@ -73,20 +227,21 @@ export default function AlbumPhotos({
                 type="button"
                 aria-label={`${selection ? '选择' : '查看'} ${name}`}
                 aria-pressed={selected}
-                disabled={Boolean(selection && !photo.canDelete && !album.canModerate)}
-                style={'color' in photo ? { backgroundColor: photo.color } : undefined}
+                disabled={Boolean(
+                  selection && (loading || error || (!photo.canDelete && !photo.canModerate))
+                )}
+                aria-haspopup={selection ? undefined : 'dialog'}
                 onClick={() => {
                   if (selection) {
                     selection.onToggle(photo.id);
                     return;
                   }
-                  setIndex(position);
-                  setOpen(true);
+                  openDetail(albumPath + '?photoId=' + encodeURIComponent(photo.id));
                 }}
               >
-                {'url' in photo ? <PreviewImage src={photo.url} alt="" fill /> : null}
+                <PreviewImage src={photo.thumbnail} alt="" fill />
                 <span className={styles.photoPosition} aria-hidden="true">
-                  {String(position + 1).padStart(2, '0')}
+                  {String(photo.position).padStart(2, '0')}
                   {picked && album.canFeature && !selection && ' · 精选'}
                 </span>
                 {selection ? (
@@ -100,13 +255,18 @@ export default function AlbumPhotos({
                   <OperationMenu
                     label={`${name}的管理操作`}
                     items={items}
+                    disabled={loading || !!error}
                     icon={<PreviewOperationIcon />}
                     compositeKeyboard
-                    onAction={(action) => {
+                    onAction={async (action) => {
                       if (action === 'cover') onSetCover(photo.id);
                       else if (action === 'feature' && album.canFeature) {
-                        feature(ref, picked ? 'remove' : 'add');
-                        notify('success', picked ? '已取消首页精选' : '已加入首页精选');
+                        try {
+                          if (await feature?.(ref, picked ? 'remove' : 'add'))
+                            notify('success', picked ? '已取消首页精选' : '已加入首页精选');
+                        } catch (reason) {
+                          notify('error', errorDetail(reason).message);
+                        }
                       } else if (action === 'delete' || action === 'moderate') {
                         onRemovePhoto(photo.id, action === 'moderate');
                       }
@@ -118,15 +278,31 @@ export default function AlbumPhotos({
           );
         })}
       </ul>
-      {!album.photos.length ? <p className={styles.empty}>暂无照片</p> : null}
-      <AlbumPhotoViewer
-        album={album}
-        index={index}
-        open={open}
-        onChange={setIndex}
-        onClose={() => setOpen(false)}
-        afterClose={() => grid.current?.children[index + 1]?.querySelector('button')?.focus()}
+      {photoId === undefined && !turn && loading && !album.photos.length && (
+        <p role="status" className={styles.empty}>
+          正在加载照片…
+        </p>
+      )}
+      {photoId === undefined && !turn && !loading && error && (
+        <p role="alert" className={styles.empty}>
+          {error} {onRetry && <Button onClick={onRetry}>重试</Button>}
+        </p>
+      )}
+      {!album.photos.length && !loading && !error && (
+        <p role="status" className={styles.empty}>
+          暂无照片
+        </p>
+      )}
+      <ListPagination
+        numbered
+        label="相册照片分页"
+        page={page}
+        totalPages={totalPages}
+        loading={loading}
+        onPageChange={onPageChange}
+        getScrollContainer={(node) => node.closest<HTMLElement>('[data-preview-page]')}
       />
+      {viewer}
     </>
   );
 }

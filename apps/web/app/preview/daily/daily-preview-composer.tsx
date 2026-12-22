@@ -9,13 +9,15 @@ import styles from './daily-preview.module.css';
 export default function DailyPreviewComposer({
   active = true,
   onPublish,
+  imageKind,
   variant = 'share'
 }: {
   active?: boolean;
-  onPublish(submission: DailyPreviewSubmission): void;
+  onPublish?(submission: DailyPreviewSubmission): Promise<void>;
+  imageKind?: 'wish-reply' | 'album-reply';
   variant?: 'share' | 'reply';
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
@@ -45,8 +47,9 @@ export default function DailyPreviewComposer({
     setExpanded(false);
   }
 
-  function publish(submission: DailyPreviewSubmission) {
-    onPublish(submission);
+  async function publish(submission: DailyPreviewSubmission) {
+    if (!onPublish) return;
+    await onPublish(submission);
     discardAndClose();
   }
 
@@ -64,6 +67,7 @@ export default function DailyPreviewComposer({
     };
 
     const closeOnOutside = (event: MouseEvent) => {
+      if (container.querySelector('form[aria-busy=true]')) return;
       const press = outsidePress;
       outsidePress = null;
       if (
@@ -122,7 +126,7 @@ export default function DailyPreviewComposer({
             type="button"
             aria-controls={editorId}
             aria-expanded={expanded}
-            onClick={logged ? open : () => loginFor('这条日常', open)}
+            onClick={logged ? open : () => hintLogin('回复日常')}
             ref={promptRef}
           >
             {!logged ? '登录后回复' : isReply ? '写下回复…' : '说点什么…'}
@@ -143,8 +147,9 @@ export default function DailyPreviewComposer({
               key={access.accountId + ':' + draft}
               active={active && expanded}
               variant={variant}
+              imageKind={imageKind}
               onCancel={discardAndClose}
-              onPublish={publish}
+              onPublish={onPublish ? publish : undefined}
             />
           )}
         </div>

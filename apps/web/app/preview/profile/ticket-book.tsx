@@ -2,10 +2,11 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type TouchEven
 import Image from 'next/image';
 import Link from 'next/link';
 import PaperModal from '../../../components/ui/paper-modal';
-import { stickers } from '../../../components/stickers/sticker-codec';
 import { art, Icon, usePreviewAccount } from './preview-account';
-import { usePreviewIdentity } from './preview-identity';
-import { useRevealedSampleWins } from '../lotteries/preview-tickets';
+import { useAstra } from '../client';
+import { useLotteryRefresh } from '../lotteries/lottery-signals';
+import { useOffline } from '../use-offline';
+import { displayPath, readDisplay } from './keepsake-client';
 import { Print, type Keepsake } from './keepsake';
 import TicketDisplay, { slots } from './ticket-display';
 import { formatPreviewDateTime } from '../preview-format';
@@ -15,123 +16,12 @@ import home from '../home/home-preview.module.css';
 import s from './profile.module.css';
 import book from './ticket-book.module.css';
 
-const illustration = (id: string) => stickers.find((item) => item.id === id)?.url;
-const archive: Keepsake[] = [
-  {
-    id: 'anniversary',
-    title: '周年庆纪念券',
-    prize: '限定坐骑',
-    creator: '白桃',
-    drawnAt: '2026-10-31T20:00:00+08:00',
-    stamps: 9
-  },
-  {
-    id: 'coast',
-    title: '海滨祭纪念券',
-    prize: '观赏鱼缸',
-    creator: '团子',
-    drawnAt: '2026-08-16T19:30:00+08:00',
-    imageUrl: illustration('12')
-  },
-  {
-    id: 'flowers',
-    title: '春日花园祭',
-    prize: '花束',
-    creator: '春野',
-    drawnAt: '2026-04-18T21:00:00+08:00',
-    imageUrl: illustration('06')
-  },
-  {
-    id: 'starlight',
-    title: '星芒节纪念券',
-    prize: '冬日礼盒',
-    creator: '小满',
-    drawnAt: '2025-12-25T20:00:00+08:00',
-    stamps: 12
-  },
-  {
-    id: 'haunted-house',
-    title: '守护天节夜宴',
-    prize: '南瓜灯',
-    creator: '阿栗',
-    drawnAt: '2025-10-31T21:30:00+08:00',
-    imageUrl: illustration('03')
-  },
-  {
-    id: 'moonlight',
-    title: '月下茶会',
-    prize: '月兔玩偶',
-    creator: '春野',
-    drawnAt: '2025-10-06T20:00:00+08:00',
-    imageUrl: illustration('10')
-  },
-  {
-    id: 'fireworks',
-    title: '红莲节花火会',
-    prize: '烟花礼盒',
-    creator: '团子',
-    drawnAt: '2025-08-31T20:30:00+08:00',
-    stamps: 7
-  },
-  {
-    id: 'beach',
-    title: '盛夏沙滩派对',
-    prize: '夏日墨镜',
-    creator: '小满',
-    drawnAt: '2025-07-19T19:00:00+08:00',
-    imageUrl: illustration('05')
-  },
-  {
-    id: 'race',
-    title: '陆行鸟竞速赛',
-    prize: '陆行鸟饲料',
-    creator: '白桃',
-    drawnAt: '2025-05-24T21:00:00+08:00',
-    imageUrl: illustration('17')
-  },
-  {
-    id: 'eggs',
-    title: '彩蛋狩猎祭',
-    prize: '彩蛋篮',
-    creator: '阿栗',
-    drawnAt: '2025-04-30T19:00:00+08:00',
-    stamps: 10
-  },
-  {
-    id: 'concert',
-    title: '春日音乐会',
-    prize: '管弦乐琴乐谱',
-    creator: '团子',
-    drawnAt: '2025-03-22T20:00:00+08:00',
-    imageUrl: illustration('01')
-  },
-  {
-    id: 'new-year',
-    title: '星降节纪念券',
-    prize: '新年福袋',
-    creator: '白桃',
-    drawnAt: '2025-01-15T20:00:00+08:00',
-    stamps: 8
-  }
-];
-// These samples were already published by the demo owner. New wins are never auto-selected.
-const featured = {
-  owner: ['anniversary', 'coast', 'flowers'],
-  guest: ['starlight', 'moonlight', 'race'],
-  friend: ['coast']
-};
-
 const theme = home.previewDialog + ' ' + ticket.palette;
 
-export function PrizeNotice({ close }: { close(): void }) {
-  const { member } = usePreviewIdentity();
-  return <Gallery items={archive.filter((item) => item.id === featured[member][0])} close={close} />;
-}
-
-function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void; close?(): void }) {
+function Gallery({ items, manage }: { items: Keepsake[]; manage?(): void }) {
   const [hovered, hover] = useState<number>();
   const [index, setIndex] = useState(0);
-  const [view, setView] = useState(!!close);
+  const [view, setView] = useState(false);
   const [detailShine, setDetailShine] = useState(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const current = items[index]!;
@@ -165,9 +55,8 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
       if (Math.abs(dx) > Math.max(40, Math.abs(origin.y - point.clientY))) flip(Math.sign(dx));
     }
   };
-  let gallery;
-  if (!close) {
-    gallery = (
+  return (
+    <>
       <div className={book.gallery} role="group" aria-label="中奖纪念券">
         {slots.map((label, position) => {
           const item = items[position];
@@ -220,18 +109,13 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
           );
         })}
       </div>
-    );
-  }
-  return (
-    <>
-      {gallery}
       <PaperModal
         open={view}
         destroyOnHidden
         title="纪念券详情"
         width={680}
         footer={null}
-        onCancel={close ?? (() => setView(false))}
+        onCancel={() => setView(false)}
         className={theme}
         wrapProps={{ onKeyDown }}
       >
@@ -257,83 +141,78 @@ function Gallery({ items, manage, close }: { items: Keepsake[]; manage?(): void;
   );
 }
 
-export default function TicketBook({
-  visitor,
-  empty,
-  memberId
-}: {
-  visitor: boolean;
-  empty?: string;
-  memberId: string;
-}) {
-  const { displays, setShown } = usePreviewAccount();
-  const sample = memberId === 'owner' || memberId === 'guest' || memberId === 'friend';
-  const [editing, edit] = useState(false);
-  const wins = useRevealedSampleWins(memberId);
-  const collection: Keepsake[] =
-    empty === 'none'
-      ? []
-      : [
-          ...wins.map((row) => ({
-            id: row.id,
-            title: row.title,
-            prize: row.mine.prize!,
-            creator: row.creator.displayName || '成员',
-            drawnAt: row.result!.drawnAt,
-            stamps: row.minDays ?? undefined,
-            imageUrl: row.prizes.find((prize) => prize.name === row.mine.prize)?.imageUrl
-          })),
-          ...(sample ? archive : [])
-        ];
-  const visible = (displays[memberId] ?? (empty === '1' || !sample ? [] : featured[memberId]))
-    .flatMap((id) => collection.filter((item) => item.id === id))
-    .slice(0, slots.length);
-  const close = () => edit(false);
+export default function TicketBook({ visitor, memberId }: { visitor: boolean; memberId: string }) {
+  const { access } = usePreviewAccount();
+  const viewer = access.accountId;
+  const path = access.signed ? displayPath(viewer, memberId) : null;
+  const offline = useOffline();
+  const { data, error, loading, refresh, code } = useAstra(path, viewer, 30000, readDisplay);
+  useLotteryRefresh(!!path, refresh);
+  const [editing, edit] = useState<string>();
+  const mine = !visitor && viewer === memberId;
+  const visible = data?.items ?? [];
+  const denied =
+    code &&
+    ['FORBIDDEN', 'UNAUTHENTICATED', 'ACCOUNT_DISABLED', 'SESSION_CHANGED', 'NOT_FOUND'].includes(code);
+  const manage = () => edit(viewer);
+  if (!path) return null;
   return (
     <section className={ticket.palette + ' ' + s.book}>
       <div className={s.heading}>
         <h2>纪念票册</h2>
-        {!visitor && visible.length > 0 && (
-          <button onClick={() => edit(true)}>
+        {mine && visible.length > 0 && (
+          <button type="button" aria-haspopup="dialog" onClick={manage}>
             <Icon name="manage" />
             管理展示
           </button>
         )}
       </div>
-      {visible.length ? (
+      {!data ? (
+        <div className={s.empty}>
+          {loading ? (
+            <p role="status">正在读取纪念券…</p>
+          ) : (
+            <p role="alert">
+              {error || '暂时无法查看纪念券。'}{' '}
+              <button type="button" disabled={offline} onClick={refresh}>
+                重试
+              </button>
+            </p>
+          )}
+        </div>
+      ) : visible.length ? (
         <Gallery
           items={visible}
-          manage={visitor ? undefined : () => edit(true)}
+          manage={mine ? manage : undefined}
           key={visible.map((row) => row.id).join(',')}
         />
       ) : (
         <div className={s.empty}>
           <Image unoptimized width={228} height={148} src={art + 'album.webp'} alt="" />
           <h3>
-            {visitor
+            {!mine
               ? '这里还没有展示的纪念券'
-              : !collection.length
-                ? '等待你的第一份幸运'
-                : '还没有展示中奖券'}
+              : data.available
+                ? '还没有展示中奖券'
+                : data.archived
+                  ? '收藏中有已下架的纪念券'
+                  : '等待你的第一份幸运'}
           </h3>
-          {!visitor &&
-            (!collection.length ? (
-              <Link href="/preview/lotteries">去看看抽奖</Link>
-            ) : (
+          {mine &&
+            (data.available || data.archived ? (
               <>
-                <p>只有你选中的券会出现在主页上</p>
-                <button onClick={() => edit(true)}>选择展示</button>
+                <p>{data.available ? '只有你选中的券会出现在主页上' : '仅保留开奖日期，存档仅自己可见'}</p>
+                <button type="button" aria-haspopup="dialog" onClick={manage}>
+                  {data.available ? '选择展示' : '查看存档'}
+                </button>
               </>
+            ) : (
+              <Link href="/lotteries">去看看抽奖</Link>
             ))}
         </div>
       )}
-      {!visitor && editing && (
-        <TicketDisplay
-          collection={collection}
-          selected={visible.map((row) => row.id)}
-          save={setShown}
-          close={close}
-        />
+      {mine && editing === viewer && !denied && (
+        <TicketDisplay key={viewer} viewer={viewer} close={() => edit(undefined)} />
       )}
     </section>
   );

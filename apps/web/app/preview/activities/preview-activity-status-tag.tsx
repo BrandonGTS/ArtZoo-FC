@@ -1,3 +1,4 @@
+import { usePreviewActivityPlanning } from './preview-activity-planning';
 import type { PreviewActivity } from './activities-preview-data';
 import styles from './activities-preview.module.css';
 import { previewActivityStatus } from './preview-activity-registrations';
@@ -11,6 +12,7 @@ export const activityStatusLabels: Record<ReturnType<typeof previewActivityStatu
   CANCELLED: '已取消',
   CONTINUED: '继续举行',
   SERIES_WAITING: '待首期成团',
+  SERIES_PENDING: '待系统处理',
   SERIES_READY: '待确认成团',
   SERIES_FORMED: '已成团',
   SERIES_CANCELED: '整组已取消'
@@ -23,9 +25,10 @@ export default function PreviewActivityStatusTag({
   activity: PreviewActivity;
   registeredCount: number;
 }) {
+  const { now } = usePreviewActivityPlanning();
   return (
     <span className={styles.statusTag}>
-      {activityStatusLabels[previewActivityStatus(activity, registeredCount)]}
+      {activityStatusLabels[previewActivityStatus(activity, registeredCount, now)]}
     </span>
   );
 }

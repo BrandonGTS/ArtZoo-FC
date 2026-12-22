@@ -12,7 +12,7 @@ import textwrap
 import string
 from importlib.metadata import version
 
-from .core import Rejected, sanitize_qq_text
+from .astra_bridge import Rejected, sanitize_qq_text
 
 # SHA256 of ast.dump(ast.parse(dedented_source), include_attributes=False).
 # Verified against official qq-botpy v1.2.1 source; no SDK code is vendored.

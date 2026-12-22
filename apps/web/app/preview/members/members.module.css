@@ -11,7 +11,6 @@
   align-items: center;
   gap: 1rem;
   border-bottom: 1px solid var(--line);
-  padding-bottom: 0.875rem;
   margin-bottom: var(--spacing);
 }
 .heading,
@@ -36,6 +35,9 @@
 }
 .toolbar .filters {
   display: contents;
+}
+.toolbar :global(.collection-tabs) {
+  align-self: end;
 }
 .filters::after {
   display: none;
@@ -294,7 +296,6 @@
   }
   .toolbar {
     gap: 0.5rem;
-    padding-bottom: 0;
   }
 }
 @media (width<44rem) {
