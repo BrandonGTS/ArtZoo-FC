@@ -21,7 +21,6 @@
 @media (width>=60rem) and (width<68rem) {
   .center .bar {
     grid-template-columns: 1fr auto 1fr;
-    padding-bottom: 0.6rem;
   }
   .center .bar :global(.collection-tabs) {
     grid-area: 1/2;

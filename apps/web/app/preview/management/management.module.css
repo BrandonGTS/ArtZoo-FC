@@ -1,7 +1,9 @@
 .page .toolbar {
   display: flex;
   justify-content: space-between;
-  padding-bottom: 0.4rem;
+}
+.tabs {
+  align-self: end;
 }
 .tabs::after,
 .select,

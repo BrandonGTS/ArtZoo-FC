@@ -1,0 +1,39 @@
+/* Themed and native dialogs can inherit different control heights. */
+.modal:global(.ant-modal) :global(button.ant-modal-close),
+button.close[type] {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--artzoo-dialog-close-size);
+  height: var(--artzoo-dialog-close-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--artzoo-dialog-close-radius);
+  background: var(--artzoo-fill);
+  color: var(--artzoo-heading);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background-color 0.2s;
+}
+.modal:global(.ant-modal) :global(button.ant-modal-close:enabled:is(:hover, :active, :focus-visible)),
+button.close[type]:enabled:is(:hover, :active, :focus-visible) {
+  background: color-mix(in srgb, var(--artzoo-heading) 7%, var(--artzoo-fill));
+}
+.modal:global(.ant-modal) :global(button.ant-modal-close:focus-visible),
+button.close[type]:focus-visible {
+  outline: 2px solid var(--artzoo-primary);
+  outline-offset: -2px;
+}
+.modal:global(.ant-modal) :global(button.ant-modal-close:disabled),
+button.close[type]:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.modal .icon,
+.close .icon {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  pointer-events: none;
+}

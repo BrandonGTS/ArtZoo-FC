@@ -156,14 +156,6 @@
   margin-block-start: calc(var(--detail-clip-top) + var(--detail-control-inset));
 }
 
-.close {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
-}
-
 .dialog :global(.operation-menu-popup[role='menu']) .moderationMenuItem:global(.ant-btn) {
   color: color-mix(in srgb, var(--ant-color-error) 78%, var(--artzoo-secondary));
 }

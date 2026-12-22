@@ -433,7 +433,7 @@ export default function LotteryDialog(props: Props) {
         wrapProps={{ inert: secondary }}
         closable={{ disabled: busy }}
         className={home.previewDialog + ' ' + daily.detailDialog + ' ' + ticket.palette + ' ' + styles.dialog}
-        classNames={{ close: icons.close, header: home.visuallyHidden }}
+        classNames={{ header: home.visuallyHidden }}
         styles={{
           container: {
             background: 'var(--activities-paper)',
@@ -442,7 +442,6 @@ export default function LotteryDialog(props: Props) {
           },
           close: { insetBlockStart: 'var(--detail-control-top)', insetInlineEnd: 'var(--detail-control-end)' }
         }}
-        closeIcon={<span className={icons.closeIcon} aria-hidden="true" />}
       >
         {items.length > 0 && (
           <div className={daily.detailMenu + ' ' + icons.menu + ' ' + styles.menu}>

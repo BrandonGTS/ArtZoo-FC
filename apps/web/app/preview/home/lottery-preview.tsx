@@ -4,7 +4,6 @@ import { ConfigProvider } from 'antd';
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { deckRow, turnDeck, type Deck } from '../lotteries/lottery-deck';
-import { useCheckin } from '../lotteries/checkin';
 import { useListState } from '../list-history';
 import { useHomeFocus } from './use-home-position';
 import { frontTicket, resumeDeck, homeTicketLocator, type TicketSpot } from './home-ticket';
@@ -158,8 +157,6 @@ function TicketDeck() {
 }
 
 function EmptyTicket({ loading, retry }: { loading?: boolean; retry?(): void }) {
-  const { access } = usePreviewAccount();
-  const checkin = useCheckin();
   const status = retry ? '抽奖加载失败' : loading ? '正在加载抽奖…' : null;
   return (
     <article className={`${ticket.palette} ${ticket.ticket} ${ticket.homeTicket}`}>
@@ -178,11 +175,6 @@ function EmptyTicket({ loading, retry }: { loading?: boolean; retry?(): void }) 
         {retry && (
           <button data-home-retry="ticket" type="button" onClick={retry}>
             重新加载
-          </button>
-        )}
-        {status && access.signed && (
-          <button type="button" onClick={checkin.show}>
-            签到记录
           </button>
         )}
         {!status && <span className={ticket.homeLink}>历史抽奖 ↗</span>}

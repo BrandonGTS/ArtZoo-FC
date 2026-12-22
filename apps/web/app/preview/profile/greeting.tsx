@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import { errorDetail } from '../client';
 import { greetings, type Greeting } from './greeting-client';
 export { greetings, type Greeting };
@@ -56,25 +57,13 @@ export function GreetingPicker({
           {name}
           {reply ? '' : '打招呼'}
         </strong>
-        <button
-          type="button"
+        <DialogCloseButton
           role={dialog ? undefined : 'menuitem'}
           tabIndex={dialog ? undefined : -1}
           ref={dismiss}
           aria-label={reply ? '返回消息' : '关闭打招呼'}
           onClick={close}
-        >
-          <svg
-            aria-hidden="true"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <path d="M5 5l14 14M19 5 5 19" />
-          </svg>
-        </button>
+        />
       </div>
       <div
         className={s.options}

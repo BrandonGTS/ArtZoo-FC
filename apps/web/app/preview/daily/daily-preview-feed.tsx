@@ -540,7 +540,6 @@ function DailyPreviewDetail({
     <PaperModal
       title="分享详情"
       afterOpenChange={setReady}
-      closeIcon={<span className={controlStyles.closeIcon} aria-hidden="true" />}
       width={840}
       open={open}
       onCancel={onClose}
@@ -554,7 +553,6 @@ function DailyPreviewDetail({
       destroyOnHidden
       className={homeStyles.previewDialog + ' ' + styles.detailDialog}
       classNames={{
-        close: controlStyles.close,
         container: styles.detailFrame,
         header: styles.visuallyHidden,
         body: styles.detailBody
@@ -562,7 +560,7 @@ function DailyPreviewDetail({
       styles={{
         container: {
           background: 'var(--cream)',
-          paddingBlockStart: '2.5rem',
+          paddingBlockStart: 'calc(var(--detail-control-top) + var(--artzoo-dialog-close-size))',
           paddingInlineStart: 'clamp(0.875rem, 1.5vw, 1.25rem)',
           paddingInlineEnd: '0.75rem'
         },

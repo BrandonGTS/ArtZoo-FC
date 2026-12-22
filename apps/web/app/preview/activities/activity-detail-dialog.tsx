@@ -4,6 +4,7 @@ import { DUTY_TYPE_LABELS, beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
+import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import OperationMenu from '../../../components/operation-menu';
 import { artzooTheme } from '../../../components/astra-theme';
 import homeStyles from '../home/home-preview.module.css';
@@ -253,13 +254,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                     />
                   </ConfigProvider>
                 )}
-                <button
-                  className={`${styles.close} ${controlStyles.close}`}
-                  type="submit"
-                  aria-label="关闭活动详情"
-                >
-                  <span className={controlStyles.closeIcon} aria-hidden="true" />
-                </button>
+                <DialogCloseButton type="submit" aria-label="关闭活动详情" />
               </div>
             </form>
             <header

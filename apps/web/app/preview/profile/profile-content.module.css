@@ -4,6 +4,7 @@
   --rule: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
 }
 .content .tabs {
+  flex-wrap: nowrap;
   height: 2.75rem;
   border-bottom: 1px solid var(--line);
 }

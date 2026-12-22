@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { DialogCloseButton } from '../../components/ui/paper-modal';
 import { artzooTheme } from '../../components/astra-theme';
 import controlStyles from './preview-icon-controls.module.css';
 import homeStyles from './home/home-preview.module.css';
@@ -35,15 +36,7 @@ export function CreationToolbar({
   return (
     <div className={styles.toolbar}>
       {children && <div className={controlStyles.menu}>{children}</div>}
-      <button
-        type="button"
-        className={controlStyles.close + ' ' + styles.close}
-        aria-label={label}
-        disabled={busy}
-        onClick={onClose}
-      >
-        <span className={controlStyles.closeIcon} aria-hidden="true" />
-      </button>
+      <DialogCloseButton aria-label={label} disabled={busy} onClick={onClose} />
     </div>
   );
 }
