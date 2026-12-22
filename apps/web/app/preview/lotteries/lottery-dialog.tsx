@@ -8,6 +8,7 @@ import { CollectionSearch } from '../../../components/collection-controls';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import OperationMenu from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import activity from '../activities/activity-detail-dialog.module.css';
 import tags from '../activities/activities-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
@@ -168,7 +169,7 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
   const { mine, minDays } = row;
   const checkin = useCheckin();
   const { access } = usePreviewAccount();
-  const { loginFor } = usePreviewIdentity();
+  const { hintLogin } = usePreviewIdentity();
   const existing = access.signed && mine.state === 'ACTIVE' && row.mode === 'MANUAL';
   if (!access.canEnterLottery(row.audience) && !existing) {
     const limited = row.audience === 'MEMBER';
@@ -176,8 +177,8 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
       <>
         {limited && <p className={activity.registrationStatus}>仅正式成员可参加</p>}
         {!access.signed && (
-          <button className={activity.register} onClick={() => loginFor('「' + row.title + '」')}>
-            {limited ? '登录' : minDays ? '登录后签到' : '登录后参加'}
+          <button className={activity.register} onClick={() => hintLogin(minDays ? '签到' : '参加抽奖')}>
+            {minDays && !limited ? '登录后签到' : '登录后参加'}
           </button>
         )}
       </>
@@ -420,7 +421,7 @@ export default function LotteryDialog(props: Props) {
   }
   return (
     <>
-      <PaperModal
+      <DetailModal
         open
         title={row.title}
         width={860}
@@ -432,7 +433,7 @@ export default function LotteryDialog(props: Props) {
         wrapProps={{ inert: secondary }}
         closable={{ disabled: busy }}
         className={home.previewDialog + ' ' + daily.detailDialog + ' ' + ticket.palette + ' ' + styles.dialog}
-        classNames={{ close: icons.close, header: home.visuallyHidden }}
+        classNames={{ header: home.visuallyHidden }}
         styles={{
           container: {
             background: 'var(--activities-paper)',
@@ -441,7 +442,6 @@ export default function LotteryDialog(props: Props) {
           },
           close: { insetBlockStart: 'var(--detail-control-top)', insetInlineEnd: 'var(--detail-control-end)' }
         }}
-        closeIcon={<span className={icons.closeIcon} aria-hidden="true" />}
       >
         {items.length > 0 && (
           <div className={daily.detailMenu + ' ' + icons.menu + ' ' + styles.menu}>
@@ -470,7 +470,7 @@ export default function LotteryDialog(props: Props) {
           act={() => void act('join')}
           confirmLeave={() => setConfirm('leave')}
         />
-      </PaperModal>
+      </DetailModal>
       {confirm && (
         <PaperModal
           open

@@ -20,16 +20,13 @@ import { lotteryDraft } from '../fixtures/astra-lotteries.mjs';
 import { clearBridge, mockBridge, synthetic } from '../fixtures/astra-qq.mjs';
 import { base, day, lateWithdraw, minute, records, writeAt } from '../fixtures/astra-scores.mjs';
 
-// 参与身份与职责分别取值。期望权限按附录二直接列出，独立于产品权限函数。
-// 列依次为发活动/心愿和参加正式抽奖、建抽奖、一般管理、超管专属管理。
+// 每种有效身份独立列出预期的正式成员、管理和超管权限。
 const grid = [
-  ['游客', null, null, false, false, false, false],
-  ['亲友', 'FRIEND', 'NONE', false, false, false, false],
-  ['正式成员', 'MEMBER', 'NONE', true, true, false, false],
-  ['亲友管理', 'FRIEND', 'ADMIN', false, true, true, false],
-  ['成员管理', 'MEMBER', 'ADMIN', true, true, true, false],
-  ['亲友超管', 'FRIEND', 'SUPER_ADMIN', false, true, true, true],
-  ['成员超管', 'MEMBER', 'SUPER_ADMIN', true, true, true, true]
+  ['游客', null, null, false, false, false],
+  ['亲友', 'FRIEND', 'NONE', false, false, false],
+  ['正式成员', 'MEMBER', 'NONE', true, false, false],
+  ['成员管理', 'MEMBER', 'ADMIN', true, true, false],
+  ['成员超管', 'MEMBER', 'SUPER_ADMIN', true, true, true]
 ];
 const root = fileURLToPath(new URL('../../.local/astra', import.meta.url));
 const due = Math.floor(Date.now() / minute) * minute + 3 * day;
@@ -97,13 +94,13 @@ before(async () => {
   activity = await activityDetail(host, (await publishActivity(host, { capacity: 8 })).id);
   draw = await save(host, 'lotteries/create', { draft: lotteryDraft(due, { audience: 'MEMBER' }) });
   const photos = [];
-  // 四名管理者各有一张可选照片和一封未处理留言。另留一个来源名额给游客测试。
-  for (let i = 0; i < 4; i++) {
+  // 两名管理者各有一张可选照片和一封未处理留言。
+  for (let i = 0; i < 2; i++) {
     photos.push(await sample(i));
     letters.push(await save(null, 'contacts', contactDraft(i)));
   }
   album = await withPhotos(albumDraft('公开摄影册'), photos);
-  privatePhoto = await sample(4);
+  privatePhoto = await sample(2);
   await withPhotos(albumDraft('仅登录可看的影集', 'MEMBERS'), [privatePhoto]);
 });
 after(async () => {
@@ -227,7 +224,7 @@ async function community(actor, index) {
   if (!signed) assert.ok(letter.message === draft.message && !letter.processedAt);
 }
 
-async function participation(actor, index, memberOnly, mayPublish) {
+async function participation(actor, index, memberOnly) {
   const title = '一起出发' + index;
   const event = await create(
     actor,
@@ -244,7 +241,7 @@ async function participation(actor, index, memberOnly, mayPublish) {
   }
   const lottery = await create(
     actor,
-    mayPublish,
+    memberOnly,
     'lotteries/create',
     {
       ...viewer(actor),
@@ -253,7 +250,7 @@ async function participation(actor, index, memberOnly, mayPublish) {
     db.lottery,
     'creatorId'
   );
-  if (mayPublish) assert.equal(lottery.title, title);
+  if (memberOnly) assert.equal(lottery.title, title);
   const where = { lotteryId: draw.id };
   const before = await db.lotteryEntry.count({ where });
   const result = await write(
@@ -463,13 +460,13 @@ async function configuration(actor, label, owner) {
   if (owner) assert.ok(group.name === name && !group.enabled && !group.notify);
 }
 
-for (const [index, [label, membership, role, memberOnly, mayPublish, staff, owner]] of grid.entries()) {
+for (const [index, [label, membership, role, memberOnly, staff, owner]] of grid.entries()) {
   test(label + ' · 会话、六处公开内容、名册、本人消息与资料、成员册图片', () =>
     overview(people[index], membership, role)
   );
   test(label + ' · 日常、回复、建相册、普通报名和游客留言', () => community(people[index], index));
   test(label + ' · 发活动与心愿、建抽奖与参加仅正式成员抽奖', () =>
-    participation(people[index], index, memberOnly, mayPublish)
+    participation(people[index], index, memberOnly)
   );
   test(label + ' · 发布公告、设置精选与处理留言', () => management(people[index], index, staff));
   test(label + ' · 裁决他人申诉与撤销原记点', () => appeals(people[index], staff));

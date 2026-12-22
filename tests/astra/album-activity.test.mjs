@@ -5,6 +5,7 @@ import {
   activityLabel,
   activityOptionsPath,
   readActivityOptions,
+  albumAccessLabel,
   albumActivity,
   automaticName,
   albumFields,
@@ -112,6 +113,17 @@ test('a linked album uses the matching category and registration policy without 
     assert.equal(albumFields({ ...draft, name: '  合影  ' }, row).name, '合影');
   }
   assert.deepEqual(albumFields(draft), draft);
+});
+
+test('the live album preview reflects effective access without granting uploads for a paused or linked album', () => {
+  const shared = { ...draft, visibility: 'PUBLIC', uploadMode: 'community' };
+  assert.equal(albumAccessLabel(albumFields(draft)), '仅成员可见 · 仅创建者上传');
+  assert.equal(albumAccessLabel(albumFields(shared)), '公开可见 · 成员与朋友共同上传');
+  assert.equal(albumAccessLabel(albumFields(shared, game)), '公开可见 · 仅本期有效报名者上传');
+  assert.equal(
+    albumAccessLabel(albumFields({ ...shared, uploadsClosed: true }, undefined, album)),
+    '公开可见 · 已暂停上传'
+  );
 });
 
 test('only the exact generated name may exceed 100 Unicode characters, including during edits', () => {

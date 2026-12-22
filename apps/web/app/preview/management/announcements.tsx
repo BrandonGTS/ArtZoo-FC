@@ -1,7 +1,8 @@
 import { Button } from 'antd';
 import { useRef, useState } from 'react';
 import { formatPreviewDateTime } from '../preview-format';
-import { usePreviewAccount } from '../profile/preview-account';
+import { usePanelReady } from './tab-panels';
+import type { usePreviewAccount } from '../profile/preview-account';
 import AnnouncementDialog from './announcement-dialog';
 import { Chevron, Dialog, Explanation, NewButton, Records, SectionIcon, Tag, usePanel } from './controls';
 import { announcementError, type Announcement } from './desk';
@@ -9,9 +10,10 @@ import s from './management.module.css';
 
 type Selection = 'create' | { item: Announcement; confirm?: boolean };
 
-export default function Announcements() {
-  const { management } = usePreviewAccount();
-  const { current, announcements } = management;
+type Props = Pick<ReturnType<typeof usePreviewAccount>, 'management'>;
+export default function Announcements({ management }: Props) {
+  const { current, announcements, announcementLoading, announcementVersion } = management;
+  usePanelReady(announcementLoading && announcementVersion === undefined && !management.announcementError);
   const { selected, open, success, failure, contextHolder } = usePanel<Selection>();
   const [text, change] = useState('');
   const error = announcementError(text);
@@ -101,7 +103,7 @@ export default function Announcements() {
             <button className={s.details} type="button" aria-haspopup="dialog" onClick={() => open({ item })}>
               <SectionIcon name="bell" />
               <span className={s.text}>
-                <strong className={s.clamp}>{item.text}</strong>
+                <strong className={s.clamp + ' ' + s.noticeText}>{item.text}</strong>
                 <small>
                   {item.author} · {formatPreviewDateTime(item.createdAt).label} 发布
                 </small>
@@ -156,12 +158,6 @@ export default function Announcements() {
               ? '发布后，顶部只展示这条新公告。原公告保留在发布历史里。'
               : '发布后，这条公告将显示在网站顶部。'}
           </p>
-          {text.trim() && (
-            <section className={s.note}>
-              <strong>公告</strong>
-              <p>{text.trim()}</p>
-            </section>
-          )}
         </Dialog>
       ) : (
         selected &&
@@ -187,7 +183,7 @@ export default function Announcements() {
               </>
             }
           >
-            <p className={s.note}>{selected.item.text}</p>
+            <p className={s.note + ' ' + s.noticeText}>{selected.item.text}</p>
             {changed && <p role="alert">公告已更新，请关闭后重新选择。</p>}
             <p>
               {stopping

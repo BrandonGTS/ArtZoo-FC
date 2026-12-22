@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from 'next/navigation';
 import { useState, type CSSProperties } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { artzooTheme } from '../../../components/astra-theme';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
 import { inboxPath } from '../profile/preview-account';
 import WishDetail from './wish-detail';
@@ -24,7 +24,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
   if (!hydrated) return <p role="status">正在加载心愿…</p>;
   return (
     <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
-      <PaperModal
+      <DetailModal
         open
         title={current?.title ?? '心愿详情'}
         footer={null}
@@ -54,7 +54,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
             />
           </div>
         </section>
-      </PaperModal>
+      </DetailModal>
     </ConfigProvider>
   );
 }

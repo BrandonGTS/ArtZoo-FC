@@ -25,7 +25,8 @@ export default function ServerPicker({
     <Cascader
       {...props}
       popupMatchSelectWidth
-      styles={{ popup: { root: { minWidth: 'min(21rem, 100vw - 3rem)' } } }}
+      popupAlign={{ overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
+      styles={{ popup: { root: { minWidth: 'min(25rem, 100vw - 4rem)' } } }}
       classNames={{ popup: { root: [home.previewDialog, s.serverMenu].join(' ') } }}
       options={regions}
       allowClear={false}

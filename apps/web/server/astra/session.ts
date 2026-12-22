@@ -43,10 +43,14 @@ export function publicPerson(
     coverY: account.coverY
   };
 }
+// A stale role on a non-member must never grant access, including after a fresh sign-in.
+function currentRole(account: Pick<Account, 'membership' | 'role'>) {
+  return account.membership === 'MEMBER' ? account.role : 'NONE';
+}
 export function sessionUser(account: Account) {
   return {
     ...publicPerson(account),
-    role: account.role,
+    role: currentRole(account),
     version: account.version,
     phoneTail: account.phoneTail
   };
@@ -86,8 +90,8 @@ export async function readIdentity(tx: Tx, ctx: Context, exclusive = false) {
       current.expiresAt.getTime() > Date.now() &&
       current.authVersion === current.account.authVersion
     ) {
-      const { id, role, name, membership, version } = current.account;
-      ctx.actor = { id, role, name, membership, version };
+      const { id, name, membership, version } = current.account;
+      ctx.actor = { id, role: currentRole(current.account), name, membership, version };
       return;
     }
   }

@@ -22,9 +22,9 @@ import { errorDetail } from '../client';
 import type { MediaProgress } from '../media-client';
 import { prizeFile, type LotteryDraft, type PrizePhoto } from './lottery-create';
 import { lotteryPublisher, openPublished } from './lottery-create-session';
-import PaperModal from '../../../components/ui/paper-modal';
+import PaperModal, { DialogCloseButton } from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
-import controls from '../preview-icon-controls.module.css';
 import activity from '../activities/create-activity-dialog.module.css';
 import detail from '../activities/activity-detail-dialog.module.css';
 import { Stamps, TicketFace } from './ticket';
@@ -632,7 +632,7 @@ export default function CreateLotteryDialog({ close }: { close(): void }) {
         wrapProps={{ inert: secondary }}
       >
         {access.signed ? (
-          <p role="alert">仅正式成员和管理员可以发起抽奖。</p>
+          <p role="alert">仅正式成员可以发起抽奖。</p>
         ) : (
           <>
             <p>请先登录后再发起抽奖。</p>
@@ -688,7 +688,7 @@ function DraftDialog({ close }: { close(): void }) {
   const secondary = removePrize !== null;
   return (
     <ConfigProvider locale={zhCN}>
-      <PaperModal
+      <DetailModal
         open
         width={1120}
         title="发起抽奖"
@@ -708,15 +708,7 @@ function DraftDialog({ close }: { close(): void }) {
       >
         <div className={activity.toolbar + ' ' + styles.toolbar}>
           <h2>发起抽奖</h2>
-          <button
-            type="button"
-            className={controls.close + ' ' + activity.close}
-            disabled={busy}
-            aria-label="关闭发起抽奖"
-            onClick={close}
-          >
-            <span aria-hidden="true" className={controls.closeIcon} />
-          </button>
+          <DialogCloseButton disabled={busy} aria-label="关闭发起抽奖" onClick={close} />
         </div>
         <Form
           layout="vertical"
@@ -751,7 +743,7 @@ function DraftDialog({ close }: { close(): void }) {
           </div>
           <Preview model={model} />
         </Form>
-      </PaperModal>
+      </DetailModal>
     </ConfigProvider>
   );
 }

@@ -18,7 +18,6 @@ import AccountDropdown from './account-dropdown';
 import { GreetingPicker } from './greeting';
 import { currentGreeting } from './greeting-client';
 import MenuIcon from './menu-icon';
-import { useCheckin } from '../lotteries/checkin';
 import type { Notice } from '../messages/inbox';
 import { useInboxState } from '../messages/use-inbox';
 import home from '../home/home-preview.module.css';
@@ -322,9 +321,8 @@ function MessageList({
 }
 
 export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
-  const checkin = useCheckin();
   const { logged, logout, viewer: person, settings, access } = usePreviewAccount();
-  const { home: myProfile, visiting, openLogin, openContact, dialog } = usePreviewIdentity();
+  const { home: myProfile, openLogin, openContact, dialog } = usePreviewIdentity();
   const inbox = useInbox(),
     { hasUnread } = inbox;
   const router = useRouter(),
@@ -391,11 +389,11 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               tabIndex={-1}
               onClick={() => {
                 close();
-                navigate(visiting ? '/profile' : myProfile);
+                navigate(myProfile);
               }}
             >
               <MenuIcon name="profile" />
-              {visiting ? '切回本人视角' : '个人主页'}
+              个人主页
             </button>
             <button
               type="button"
@@ -409,19 +407,6 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
             >
               <MenuIcon name="activities" />
               我的活动
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              aria-haspopup="dialog"
-              onClick={() => {
-                close();
-                checkin.show();
-              }}
-            >
-              <MenuIcon name="lotteries" />
-              签到记录
             </button>
             <button
               type="button"

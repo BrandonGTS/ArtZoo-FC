@@ -4,6 +4,7 @@
   --rule: 1px solid color-mix(in srgb, var(--line) 68%, transparent);
 }
 .content .tabs {
+  flex-wrap: nowrap;
   height: 2.75rem;
   border-bottom: 1px solid var(--line);
 }
@@ -17,9 +18,14 @@
 .content .tabs :global(.ant-tabs .ant-tabs-tab + .ant-tabs-tab) {
   margin-left: clamp(0.75rem, 6cqi, 3rem);
 }
-.daily {
-  --card-gap: 1rem;
-  padding-block: 1rem;
+.heading {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-height: 2.75rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font: 500 clamp(1rem, 1.6vw, 1.45rem)/1.2 var(--artzoo-body-font);
 }
 .content .photos {
   grid-template-columns: repeat(auto-fill, minmax(min(45%, 7.5rem), 1fr));
@@ -292,8 +298,15 @@
   width: 0.45rem;
   height: 0.45rem;
 }
-.empty {
-  margin: 2rem auto;
+.content :global([data-papers]):has(> :global(.wb-empty):only-child) {
+  padding: 0;
+}
+.content :global([data-papers] .wb-empty),
+.content .empty {
+  margin: 0 auto;
+  padding: 2rem 0;
+  background: transparent;
+  font: 1rem/1.5 var(--artzoo-body-font);
   color: var(--artzoo-secondary);
   text-align: center;
 }

@@ -24,7 +24,7 @@ before(async () => {
   db = isolated.db;
   owner = await member(db, { role: 'SUPER_ADMIN' });
   creator = await member(db);
-  admin = await member(db, { role: 'ADMIN', membership: 'FRIEND' });
+  admin = await member(db, { role: 'ADMIN' });
   friend = await member(db, { membership: 'FRIEND' });
 });
 after(async () => isolated?.close());
@@ -139,17 +139,16 @@ test('普通场主动参加、退出和再参加分别校验报名版本，个�
   assert.equal((await mine(friend, event, base + 6)).entryVersion, 3);
 });
 
-test('仅正式成员场不因亲友具有管理职务或是发起人而破例。降为亲友后可退出，不能重新参加', async () => {
-  const relativeOwner = await member(db, { membership: 'FRIEND', role: 'SUPER_ADMIN' });
-  const event = await publish({ audience: 'MEMBER' }, admin);
-  for (const actor of [friend, admin, relativeOwner]) {
-    assert.equal((await mine(actor, event, base)).mine.eligible, false);
-    await join(actor, event, base, 0, 403);
-    assert.equal(await booking(actor, event), null);
-  }
+test('仅正式成员场按当前身份决定。发起人降为亲友后可退出，不能重新参加', async () => {
   const actor = await member(db);
-  await join(owner, event, base);
-  await join(actor, event, base);
+  const event = await publish({ audience: 'MEMBER' }, actor);
+  assert.equal((await mine(friend, event, base)).mine.eligible, false);
+  await join(friend, event, base, 0, 403);
+  assert.equal(await booking(friend, event), null);
+  for (const eligible of [owner, admin, actor]) {
+    assert.equal((await mine(eligible, event, base)).mine.eligible, true);
+    await join(eligible, event, base);
+  }
   await demote(actor, base + 1);
   assert.equal((await mine(actor, event, base + 1)).mine.eligible, false);
   await leave(actor, event, base + 2);

@@ -1,5 +1,6 @@
 'use client';
 
+import { useListTransition } from '../use-list-transition';
 import { useListScroll, useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -45,28 +46,37 @@ function MyActivities() {
   const [history, setHistory] = useListState('history', false);
   const [requested, go] = useListState('requested', 1);
   const scroll = useRef<HTMLDivElement>(null);
-  const { list, loading, error, refresh, open, close, selectedId } = usePersonalActivities(
-    scroll,
-    'mine',
-    history,
-    category,
-    requested
+  const {
+    list: current,
+    loading,
+    error,
+    refresh,
+    open,
+    close,
+    selectedId
+  } = usePersonalActivities(scroll, 'mine', history, category, requested);
+  const { display, holding, beforeSwitch } = useListTransition(
+    { list: current, category, history },
+    !!current,
+    !current && loading && !error
   );
+  const { list } = display;
   const [paging, keepPages] = useState(0);
   const page = list?.page ?? requested;
   const totalPages = list?.totalPages ?? (loading ? paging : 0);
   useEffect(() => {
-    if (!selectedId && page !== requested) go(page);
-  }, [selectedId, page, requested, go]);
+    if (!holding && !selectedId && page !== requested) go(page);
+  }, [holding, selectedId, page, requested, go]);
   const [pages] = useListState('pages', () => new Map<string, number>());
   const view = category + history;
-  const period = history ? '历史' : '当前';
-  const all = category === '全部';
-  useListScroll(scroll, list ? view : 'pending');
+  const period = display.history ? '历史' : '当前';
+  const all = display.category === '全部';
+  useListScroll(scroll, list ? display.category + display.history : 'pending');
 
   function filter(next: string, past: boolean) {
     if (category === next && history === past) return;
-    pages.set(view, page);
+    if (!holding) pages.set(view, page);
+    beforeSwitch();
     keepPages(0);
     select(next);
     setHistory(past);
@@ -116,6 +126,8 @@ function MyActivities() {
         ref={scroll}
         role="region"
         aria-label="我的活动列表"
+        inert={holding}
+        aria-busy={holding}
       >
         {!list ? (
           <div className={[members.empty, messages.sheet, s.empty].join(' ')}>
@@ -131,11 +143,11 @@ function MyActivities() {
                   item={item}
                   open={open}
                   className={s.row}
-                  past={history}
+                  past={display.history}
                 >
                   <div className={s.status} data-canceled={activity.canceled || undefined}>
                     <strong>{activityStatusLabels[status]}</strong>
-                    {!history && registration?.scene === 'GAME' && (
+                    {!display.history && registration?.scene === 'GAME' && (
                       <span>
                         席位 {registration.seatNumber}
                         {registration.job && ' · ' + registration.job}
@@ -149,14 +161,14 @@ function MyActivities() {
         ) : (
           <div className={[members.empty, messages.sheet, s.empty].join(' ')} role="status">
             <MenuIcon name="activities" />
-            <p>暂无{all ? period : category}活动</p>
-            <button
-              type="button"
-              data-activity-fallback=""
-              onClick={() => filter('全部', all ? !history : history)}
-            >
-              查看{all ? (history ? '当前' : '历史') : '全部'}活动
-            </button>
+            <p tabIndex={-1} data-activity-fallback="">
+              暂无{all ? period : display.category}活动
+            </p>
+            {!all && (
+              <button type="button" onClick={() => filter('全部', history)}>
+                查看全部活动
+              </button>
+            )}
           </div>
         )}
         <ListPagination

@@ -15,12 +15,14 @@ const previewMenuItems = [
 
 export function PreviewManagementMenu({
   label,
+  edit,
   onRequestDelete,
   menuDisabled,
   canDelete,
   canModerate
 }: {
   label: string;
+  edit?: { label: string; open(): void };
   onRequestDelete(reason?: string): void;
   menuDisabled: boolean;
   canDelete: boolean;
@@ -39,10 +41,17 @@ export function PreviewManagementMenu({
     >
       <OperationMenu
         label={label}
-        items={previewMenuItems.filter((item) => (item.key === 'delete' ? canDelete : moderate))}
+        items={[
+          ...(canDelete && edit ? [{ key: 'edit', label: edit.label }] : []),
+          ...previewMenuItems.filter((item) => (item.key === 'delete' ? canDelete : moderate))
+        ]}
         icon={<PreviewOperationIcon />}
         compositeKeyboard
-        onAction={(key) => (key === 'moderate' ? setModerating(viewer) : onRequestDelete())}
+        onAction={(key) => {
+          if (key === 'edit') edit?.open();
+          else if (key === 'moderate') setModerating(viewer);
+          else onRequestDelete();
+        }}
         disabled={menuDisabled}
       />
       {moderate && moderating && (

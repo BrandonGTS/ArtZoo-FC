@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
 import { lotteryTheme } from '../lotteries/preview-tickets';
 import { profileDialog } from '../profile/profile-dialog';
+import home from '../home/home-preview.module.css';
 import account from '../account/account-settings.module.css';
 import s from './contact.module.css';
 
@@ -46,6 +47,7 @@ export default function ContactModal({
         classNames={{
           ...profileDialog.classNames,
           wrapper: s.viewport,
+          body: profileDialog.classNames.body + ' ' + home.previewScrollbar,
           container: profileDialog.classNames.container + ' ' + account.sheet + ' ' + s.panel,
           footer: s.footer
         }}

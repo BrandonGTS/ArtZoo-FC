@@ -60,7 +60,7 @@ function useContactQuery<T>(
   async function retry() {
     if (blocked) {
       const user = await verify();
-      if (user?.id !== viewer || !canAdminister(user.role)) return;
+      if (user?.id !== viewer || user.membership !== '正式成员' || !canAdminister(user.role)) return;
       deny(false);
     }
     refresh();

@@ -1,3 +1,5 @@
+import { usePanelReady } from './tab-panels';
+import { useListTransition } from '../use-list-transition';
 import type { QueuePage, QueuePosition } from './queue';
 import { Button, Input } from 'antd';
 import { useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
@@ -94,8 +96,10 @@ export function Records<T>({
   size = 4,
   remote,
   empty,
+  inert,
   children
 }: {
+  inert?: boolean;
   label: string;
   items: T[];
   size?: number;
@@ -108,7 +112,7 @@ export function Records<T>({
   const page = remote?.page ?? Math.max(1, Math.min(pages, requested));
   return (
     <>
-      <section className={sheet.sheet + ' ' + s.records} aria-label={label}>
+      <section inert={inert} aria-busy={inert} className={sheet.sheet + ' ' + s.records} aria-label={label}>
         {items.length ? (
           (remote ? items : items.slice((page - 1) * size, page * size)).map(children)
         ) : (
@@ -121,6 +125,7 @@ export function Records<T>({
       <ListPagination
         numbered
         label={label + '分页'}
+        loading={inert}
         page={page}
         totalPages={pages}
         onPageChange={remote?.go ?? go}
@@ -134,36 +139,53 @@ export function useQueuePosition() {
   const [position, set] = useState({ history: false, requested: 1 });
   return { ...position, move: (history: boolean, requested: number) => set({ history, requested }) };
 }
+export function useQueueTransition<T>(
+  query: { data?: QueuePage<T>; loading: boolean; error?: string },
+  position: QueuePosition
+) {
+  const pending = !query.data && query.loading && !query.error;
+  usePanelReady(pending);
+  const snapshot = { data: query.data, history: position.history };
+  const { display, beforeSwitch, holding } = useListTransition(snapshot, !!query.data, pending);
+  return { data: display.data, frame: { history: display.history, holding, beforeSwitch } };
+}
+
 export function Queue<T>({
   data,
   kind,
   position,
+  frame,
   children
 }: {
+  frame: ReturnType<typeof useQueueTransition>['frame'];
   data: QueuePage<T>;
   kind: string;
   position: QueuePosition;
   children(item: T): ReactNode;
 }) {
-  const { history, move } = position;
+  const { history, holding, beforeSwitch } = frame;
+  const { move } = position;
   const { items, waiting, handled, page } = data;
   function select(next: boolean) {
-    if (next !== history) move(next, 1);
+    if (next === position.history) return;
+    beforeSwitch();
+    move(next, 1);
   }
   return (
     <>
       <div className={s.tools}>
         <div className={shared.period} role="group" aria-label="处理状态">
-          <button type="button" aria-pressed={!history} onClick={() => select(false)}>
+          <button type="button" aria-pressed={!position.history} onClick={() => select(false)}>
             待处理 <b className={s.count}>{waiting}</b>
           </button>
-          <button type="button" aria-pressed={history} onClick={() => select(true)}>
+          <button type="button" aria-pressed={position.history} onClick={() => select(true)}>
             <MenuIcon name="history" />
             已处理
           </button>
         </div>
       </div>
       <Records
+        inert={holding}
         key={String(history)}
         label={kind + '列表'}
         items={items}

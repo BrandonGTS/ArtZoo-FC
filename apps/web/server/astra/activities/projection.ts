@@ -24,7 +24,8 @@ export function describe(
     ? {
         creatorId: row.creatorId,
         owned: actor.membership === 'MEMBER' && actor.id === row.creatorId,
-        ...(offline ? { location: row.address, meetingInstructions: row.meeting } : {})
+        ...(offline ? { location: row.address } : {}),
+        ...(offline || kind === 'duty' ? { meetingInstructions: row.meeting ?? '' } : {})
       }
     : {};
   return {

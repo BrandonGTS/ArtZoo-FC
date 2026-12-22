@@ -26,7 +26,7 @@ before(async () => {
   author = await member(db);
   friend = await member(db, { membership: 'FRIEND' });
   other = await member(db);
-  admin = await member(db, { membership: 'FRIEND', role: 'ADMIN' });
+  admin = await member(db, { role: 'ADMIN' });
   owner = await member(db, { role: 'SUPER_ADMIN' });
 });
 after(async () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { homeOverlay } from '../list-navigation';
 import { usePathname } from 'next/navigation';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { apiRead, apiWrite, errorDetail, useAstra } from '../client';
@@ -37,6 +38,7 @@ export function PreviewAlbums({ children }: { children: ReactNode }) {
   const path = usePathname();
   const enabled =
     path === '/' ||
+    homeOverlay(path) ||
     path === '/login' ||
     path.startsWith('/invite/') ||
     (access.admin && (path === '/album' || path.startsWith('/album/')));

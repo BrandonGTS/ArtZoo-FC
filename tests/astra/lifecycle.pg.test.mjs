@@ -20,7 +20,7 @@ before(async () => {
   isolated = await createAstraDatabase();
   db = isolated.db;
   owner = await member(db, { role: 'SUPER_ADMIN' });
-  otherOwner = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
+  otherOwner = await member(db, { role: 'SUPER_ADMIN' });
   admin = await member(db, { role: 'ADMIN' });
 });
 after(async () => isolated?.close());
@@ -178,7 +178,7 @@ test('有效会话数量相同但设备已更换也必须重读影响，账号�
 });
 
 test('停用立即撤销所有有效设备，登录和原会话写入均失败。恢复后必须重新登录，原权限与目录可见性恢复', async () => {
-  const who = await member(db, { role: 'ADMIN', membership: 'FRIEND' });
+  const who = await member(db, { role: 'ADMIN' });
   const accountId = who.account.id;
   const second = await login(who);
   const prior = await statusOf(who);
@@ -250,12 +250,10 @@ test('身份与启停按生效毫秒和序号记录，纯职责调整不干扰�
   const start = who.account.version;
   const roleOnly = await writeAt(owner, updatePath, settings(who, start, '正式成员', 'ADMIN'), base - 2);
   assert.deepEqual(await transitions(who), []);
-  const friend = await writeAt(
-    owner,
-    updatePath,
-    settings(who, roleOnly.version, '其他亲友', 'ADMIN'),
-    base - 1
-  );
+  await writeAt(owner, updatePath, settings(who, roleOnly.version, '其他亲友', 'ADMIN'), base - 1, 400);
+  const dismissed = await writeAt(owner, updatePath, settings(who, roleOnly.version, '正式成员'), base - 1);
+  assert.deepEqual(await transitions(who), []);
+  const friend = await writeAt(owner, updatePath, settings(who, dismissed.version, '其他亲友'), base - 1);
   const stop = await preview(owner, who, base);
   assert.equal(stop.version, friend.version);
   await apply(owner, stop);
@@ -273,17 +271,17 @@ test('身份与启停按生效毫秒和序号记录，纯职责调整不干扰�
       item.disabled
     ]),
     [
-      [base - 1, start + 2, 'MEMBER', 'FRIEND', false, false],
-      [base, start + 3, 'FRIEND', 'FRIEND', false, true],
-      [base, start + 4, 'FRIEND', 'FRIEND', true, false],
-      [base + 1, start + 5, 'FRIEND', 'MEMBER', false, false]
+      [base - 1, start + 3, 'MEMBER', 'FRIEND', false, false],
+      [base, start + 4, 'FRIEND', 'FRIEND', false, true],
+      [base, start + 5, 'FRIEND', 'FRIEND', true, false],
+      [base + 1, start + 6, 'FRIEND', 'MEMBER', false, false]
     ]
   );
   assert.ok(facts[1].seq < facts[2].seq);
   await history(admin, who, base, 403);
   await history(null, who, base, 401);
   const rows = await history(otherOwner, who);
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 6);
   for (const [action, plan, operator] of [
     ['MEMBER_DISABLED', stop, owner],
     ['MEMBER_RESTORED', resume, otherOwner]
@@ -300,7 +298,7 @@ test('身份与启停按生效毫秒和序号记录，纯职责调整不干扰�
   }
   const latest = await statusOf(who);
   assert.equal(latest.membership, 'MEMBER');
-  assert.equal(latest.version, start + 5);
+  assert.equal(latest.version, start + 6);
 });
 
 test('审计和资格时间线在数据库层拒绝修改与删除，现有记录保持原样', async () => {

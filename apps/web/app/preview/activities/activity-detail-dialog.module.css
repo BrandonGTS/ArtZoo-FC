@@ -42,6 +42,19 @@
   container-type: inline-size;
 }
 
+.hintLayer {
+  position: fixed;
+  inset: 0;
+  inline-size: auto;
+  block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+
 .scrollPane {
   position: relative;
   max-block-size: var(--preview-scroll-height);
@@ -123,7 +136,6 @@
   --preview-control-size: 2.25rem;
   --preview-control-color: var(--cream);
   --preview-control-active-color: var(--highlight);
-  --preview-control-shadow: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 1px 2px var(--ink));
 
   position: sticky;
   z-index: 1;
@@ -141,14 +153,6 @@
   align-items: center;
   gap: 0.25rem;
   margin-block-start: calc(var(--detail-clip-top) + var(--detail-control-inset));
-}
-
-.close {
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  cursor: pointer;
 }
 
 .dialog :global(.operation-menu-popup[role='menu']) .moderationMenuItem:global(.ant-btn) {
@@ -609,4 +613,8 @@
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.dialog:focus-visible {
+  outline-width: 0;
 }

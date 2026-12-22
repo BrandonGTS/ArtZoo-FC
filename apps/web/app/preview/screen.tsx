@@ -2,15 +2,17 @@
 
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { closeDetail } from './list-navigation';
+import { closeDetail, homeOverlay } from './list-navigation';
 import { getStandalonePage, getPreviewPage, isPreviewOtherPage } from './preview-pages';
 import { MissingState, LoadingState, PreviewPageBody } from './page-state';
 import PreviewContent from './home/preview-content';
 import DailyPreviewContent from './daily/daily-preview-content';
 import AlbumPreviewContent from './album/album-preview-content';
-import ActivitiesPreviewContent from './activities/activities-preview-content';
+import ActivitiesPreviewContent, { ActivityRoute } from './activities/activities-preview-content';
 import PreviewOtherLanding from './other/preview-other-landing';
 
+const HomePhoto = dynamic(() => import('./album/album-preview-detail').then((m) => m.HomePhoto));
+const HomeTicket = dynamic(() => import('./lotteries/lottery-board').then((m) => m.HomeTicket));
 const Profile = dynamic(() => import('./profile/profile'), { loading: LoadingState });
 const Members = dynamic(() => import('./members/screen'), { loading: LoadingState });
 const Messages = dynamic(() => import('./messages/screen'), { loading: LoadingState });
@@ -27,6 +29,20 @@ export default function Screen() {
 }
 function Content() {
   const path = usePathname();
+  if (homeOverlay(path)) {
+    const id = path.split('/')[2]!;
+    return (
+      <PreviewContent>
+        {path.startsWith('/activities/') ? (
+          <ActivityRoute key={id} path={path} />
+        ) : path.startsWith('/album/') ? (
+          <HomePhoto key={id} id={id} />
+        ) : (
+          <HomeTicket key={id} id={id} />
+        )}
+      </PreviewContent>
+    );
+  }
   const standalone = getStandalonePage(path);
   switch (standalone?.id) {
     case 'profile': {

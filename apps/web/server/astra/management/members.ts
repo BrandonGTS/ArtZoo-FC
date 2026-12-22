@@ -115,6 +115,10 @@ async function change(tx: Tx, ctx: Context) {
     choice(ctx.body.membership, ['正式成员', '其他亲友'] as const, 'membership') === '正式成员'
       ? 'MEMBER'
       : 'FRIEND';
+  if (current.role === 'ADMIN' && membership !== current.membership)
+    reject('VALIDATION_ERROR', '请先解除管理职责并保存，再调整参与身份。', 400, 'membership');
+  if (role === 'ADMIN' && (membership !== 'MEMBER' || current.membership !== 'MEMBER'))
+    reject('VALIDATION_ERROR', '只能任命正式成员。请先将参与身份改为正式成员并保存。', 400, 'role');
   const reason = managementReason(ctx.body.reason);
   if (membership === current.membership && role === current.role)
     reject('VALIDATION_ERROR', '请选择需要变更的身份或职责。');

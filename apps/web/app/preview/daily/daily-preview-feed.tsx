@@ -169,7 +169,7 @@ function LikeButton({
   label?: string;
   onLike(): Promise<void>;
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const countId = useId();
   const [busy, setBusy] = useState(false);
 
@@ -183,7 +183,7 @@ function LikeButton({
       aria-busy={busy}
       aria-disabled={busy}
       onClick={async () => {
-        if (!logged) return loginFor('这条日常');
+        if (!logged) return hintLogin('点赞');
         if (busy) return;
         setBusy(true);
         try {
@@ -243,7 +243,7 @@ function ReplyItem({
   onRequestDelete(reason?: string): void;
   menuDisabled: boolean;
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const [editor, setEditor] = useState<'open' | 'collapsed' | null>(null);
   const editorId = useId();
@@ -290,9 +290,7 @@ function ReplyItem({
             aria-label={'回复 ' + author + '，' + replyCount + ' 条回复'}
             aria-expanded={open}
             aria-controls={editorId}
-            onClick={() =>
-              logged ? setEditor(open ? 'collapsed' : 'open') : loginFor('这条日常', () => setEditor('open'))
-            }
+            onClick={() => (logged ? setEditor(open ? 'collapsed' : 'open') : hintLogin('回复日常'))}
           >
             <DailyActionIcon kind="reply" active={open} />
             {replyCount}
@@ -542,7 +540,6 @@ function DailyPreviewDetail({
     <PaperModal
       title="分享详情"
       afterOpenChange={setReady}
-      closeIcon={<span className={controlStyles.closeIcon} aria-hidden="true" />}
       width={840}
       open={open}
       onCancel={onClose}
@@ -556,7 +553,6 @@ function DailyPreviewDetail({
       destroyOnHidden
       className={homeStyles.previewDialog + ' ' + styles.detailDialog}
       classNames={{
-        close: controlStyles.close,
         container: styles.detailFrame,
         header: styles.visuallyHidden,
         body: styles.detailBody
@@ -564,7 +560,7 @@ function DailyPreviewDetail({
       styles={{
         container: {
           background: 'var(--cream)',
-          paddingBlockStart: '2.5rem',
+          paddingBlockStart: 'calc(var(--detail-control-top) + var(--artzoo-dialog-close-size))',
           paddingInlineStart: 'clamp(0.875rem, 1.5vw, 1.25rem)',
           paddingInlineEnd: '0.75rem'
         },

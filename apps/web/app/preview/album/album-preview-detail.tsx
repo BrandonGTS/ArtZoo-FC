@@ -1,15 +1,17 @@
 'use client';
 
-import { Button } from 'antd';
+import { artzooTheme } from '../../../components/astra-theme';
+import { Button, ConfigProvider } from 'antd';
 import dynamic from 'next/dynamic';
-import { useId, useRef, useState, type Ref } from 'react';
+import { useId, useRef, useState } from 'react';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import home from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
-import AlbumPhotos from './album-photos';
+import AlbumPhotos, { usePhotoViewer } from './album-photos';
 import { PreviewModerationReason } from '../../../components/content-moderation-dialog';
 import { useSearchParams } from 'next/navigation';
 import { isMemberId } from '@artzoo/domain';
@@ -19,7 +21,7 @@ import { usePreviewAccount } from '../profile/preview-account';
 import RelatedLink from '../wishes/related-link';
 import { activityLabel, albumActivity, checkActivityUpload } from './album-activity';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import { detailSection } from '../list-navigation';
+import { closeDetail, detailSection } from '../list-navigation';
 import { useListState } from '../list-history';
 import { useAlbumRead } from './use-album-read';
 import { albumChanged, previewPhotoName, type Album, type PhotoPage } from './album-preview-data';
@@ -35,19 +37,7 @@ const AlbumUploadDashboard = dynamic(() => import('./album-upload-dashboard'), {
   loading: () => <p role="status">正在加载选图工具…</p>
 });
 
-export default function AlbumPreviewDetail({
-  album: record,
-  back,
-  onBack,
-  onEdit
-}: {
-  album: Album;
-  back: Ref<HTMLButtonElement>;
-  onBack(): void;
-  onEdit(): void;
-}) {
-  const parent = useHydrated() ? detailSection() : undefined;
-  const returnTo = parent === '/' ? '首页' : parent === '/activities' ? '活动' : '相册';
+function usePhotoPage(record: Album) {
   const [requested, turn] = useListState('photos:' + record.id, 1);
   const photoId = useSearchParams().get('photoId');
   const photoQuery = new URLSearchParams({ id: record.id });
@@ -61,6 +51,57 @@ export default function AlbumPreviewDetail({
     if (photoId && page !== requested) turn(page);
   }
   const album = { ...record, photos: photos.data?.items ?? [] };
+  return {
+    album,
+    page,
+    totalPages: photos.data?.totalPages ?? 0,
+    missing: !!photos.data?.missing || (!!photoId && !isMemberId(photoId)),
+    onPageChange: turn,
+    loading: photos.loading,
+    error: photos.error,
+    onRetry: photos.refresh
+  };
+}
+
+export function HomePhoto({ id }: { id: string }) {
+  const selected = useAlbumRead<Album>('albums/detail?id=' + encodeURIComponent(id));
+  return (
+    <ConfigProvider theme={artzooTheme}>
+      {selected.data ? (
+        <FeaturedPhoto album={selected.data} />
+      ) : (
+        <DetailModal open title="查看照片" onCancel={() => closeDetail('/')} footer={null}>
+          {selected.error ? (
+            <p role="alert">
+              {selected.error} <Button onClick={selected.refresh}>重试</Button>
+            </p>
+          ) : (
+            <p role="status">正在加载照片…</p>
+          )}
+        </DetailModal>
+      )}
+    </ConfigProvider>
+  );
+}
+
+function FeaturedPhoto({ album }: { album: Album }) {
+  const props = usePhotoPage(album);
+  return usePhotoViewer({ ...props, returnTo: '首页' }).viewer;
+}
+
+export default function AlbumPreviewDetail({
+  album: record,
+  onBack,
+  onEdit
+}: {
+  album: Album;
+  onBack(): void;
+  onEdit(): void;
+}) {
+  const parent = useHydrated() ? detailSection() : undefined;
+  const returnTo = parent === '/' ? '首页' : parent === '/activities' ? '活动' : '相册';
+  const photoPage = usePhotoPage(record);
+  const { album, page, onPageChange: turn } = photoPage;
   const linked = albumActivity(album);
   const { access } = usePreviewAccount();
   const expectedViewer = access.accountId;
@@ -230,7 +271,7 @@ export default function AlbumPreviewDetail({
   return (
     <section aria-labelledby={titleId}>
       {contextHolder}
-      <button ref={back} className={styles.back} type="button" onClick={onBack}>
+      <button className={styles.back} type="button" onClick={onBack}>
         ← 返回{returnTo}
       </button>
       <header className={styles.detailHeader}>
@@ -297,19 +338,13 @@ export default function AlbumPreviewDetail({
       ) : null}
       <AlbumPhotos
         returnTo={returnTo}
-        album={album}
+        {...photoPage}
         grid={grid}
         selection={bulk ? { ids: selection, onToggle: togglePhoto } : undefined}
-        page={page}
-        totalPages={photos.data?.totalPages ?? 0}
-        missing={!!photos.data?.missing || (!!photoId && !isMemberId(photoId))}
         onPageChange={(next) => {
           setSelection(new Set());
           turn(next);
         }}
-        loading={photos.loading}
-        error={photos.error}
-        onRetry={photos.refresh}
         onSetCover={(id) => void setCover(id)}
         onRemovePhoto={(id, moderate) => requestRemoval({ target: 'photo', id, moderate })}
         onUpload={() => toggleUpload(true)}

@@ -4,7 +4,14 @@ import { GAME_SERVER_REGIONS } from '@artzoo/domain';
 import { AccountApiError } from '../../apps/web/components/account/api.ts';
 import { JOBS } from '../../apps/web/components/members/job-catalog.ts';
 import { decodeAvatar } from '../../apps/web/components/members/avatar-source.ts';
-import { initialCrop, panCrop, zoomCrop, cropPixels } from '../../apps/web/components/members/avatar-crop.ts';
+import {
+  initialCrop,
+  panCrop,
+  zoomCrop,
+  cropPixels,
+  cropFrame
+} from '../../apps/web/components/members/avatar-crop.ts';
+import { coverView, moveCover } from '../../apps/web/app/preview/profile/cover-crop.ts';
 import {
   avatarUpload,
   coverPosition,
@@ -107,6 +114,34 @@ test('the center is the default and a reposition sends only the cover and its tw
   assert.notEqual(move.attempt.requestId, attempt.requestId);
   for (const invalid of [-1, 101, NaN, 3.5])
     await assert.rejects(prepare({ coverX: invalid, coverY: 35 }), badField('cover'));
+});
+
+test('cover positioning follows the visible banner on resize and cannot pan into blank space', () => {
+  const wide = { width: 3000, height: 1800, ratio: 3 };
+  const narrow = { ...wide, ratio: 1.25 };
+  const draft = { coverX: 20, coverY: 25, zoom: 1 };
+  assert.deepEqual(cropFrame(wide, 1), { width: 3000, height: 1000 });
+  assert.deepEqual(coverView(wide, draft), { x: 0, y: 200, zoom: 1 });
+  assert.deepEqual(coverView(narrow, draft), { x: 150, y: 0, zoom: 1 });
+  const drag = moveCover(wide, draft, (v) => panCrop(wide, v, -100, -60, 600, 200));
+  assert.deepEqual(coverView(wide, drag), { x: 0, y: 500, zoom: 1 });
+  assert.deepEqual(coverView(narrow, drag), { x: 150, y: 0, zoom: 1 });
+  const edge = moveCover(narrow, drag, (v) => panCrop(narrow, v, 3000, -6000, 300, 240));
+  assert.deepEqual(coverView(narrow, edge), { x: 0, y: 0, zoom: 1 });
+});
+
+test('cover zoom keeps both axes anchored and constrains a wide crop to the original image', () => {
+  const bounds = { width: 3000, height: 1800, ratio: 3 };
+  const draft = { coverX: 50, coverY: 25, zoom: 1 };
+  const view = moveCover(bounds, draft, (v) => zoomCrop(bounds, v, 2, 0.25, 0.75));
+  assert.deepEqual(cropFrame(bounds, view.zoom), { width: 1500, height: 500 });
+  assert.deepEqual(coverView(bounds, view), { x: 375, y: 575, zoom: 2 });
+  const scroll = moveCover(bounds, view, (v) => zoomCrop(bounds, v, 99));
+  assert.equal(scroll.zoom, 4);
+  const end = moveCover(bounds, scroll, (v) => panCrop(bounds, v, -6000, -6000, 600, 200));
+  assert.deepEqual(coverView(bounds, end), { x: 2250, y: 1550, zoom: 4 });
+  const reset = moveCover(bounds, end, (v) => zoomCrop(bounds, v, -2));
+  assert.deepEqual(coverView(bounds, reset), { x: 0, y: 800, zoom: 1 });
 });
 
 test('a new cover uses only its preview url, never the local preview, thumbnail or original', async () => {

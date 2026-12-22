@@ -1,12 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-import {
-  AccountError,
-  GAME_SERVER_REGIONS,
-  membershipInput,
-  validateGameNickname,
-  validatePassword
-} from '@artzoo/domain';
+import { AccountError, GAME_SERVER_REGIONS, validateGameNickname, validatePassword } from '@artzoo/domain';
 import { forbidden, reject } from '../contract';
 import type { OwnerInput } from './service';
 
@@ -65,7 +59,7 @@ export async function readOwner(input: NodeJS.ReadStream, output: NodeJS.WriteSt
     }
   }
   try {
-    output.write('此操作将为本人创建首位超级管理员，并写入审计记录。按 Ctrl+C 取消。\n');
+    output.write('此操作将为本人创建首位超级管理员，参与身份为正式成员，并写入审计记录。按 Ctrl+C 取消。\n');
     const phone = await ask('本人手机号（输入不显示）：', true);
     const name = validateGameNickname(await ask('游戏昵称：'));
     const region = await ask('大区（' + GAME_SERVER_REGIONS.map((item) => item.region).join('、') + '）：');
@@ -73,13 +67,12 @@ export async function readOwner(input: NodeJS.ReadStream, output: NodeJS.WriteSt
     if (!worlds) reject('VALIDATION_ERROR', '大区无效。');
     const world = await ask('服务器（' + worlds.join('、') + '）：');
     if (!worlds.includes(world)) reject('VALIDATION_ERROR', '服务器无效。');
-    const membership = membershipInput(await ask('参与身份（正式成员 MEMBER 或亲友 FRIEND）：'));
     const confirmation = await ask('确认由本人初始化首位超管，请输入 INITIALIZE_CONFIRMED_OWNER：');
     if (confirmation !== 'INITIALIZE_CONFIRMED_OWNER') forbidden();
     const password = await ask('设置密码（8–30 位可打印 ASCII 字符，输入不显示）：', true);
     const confirmPassword = await ask('再次输入密码（输入不显示）：', true);
     validatePassword(password, confirmPassword);
-    return { phone, password, confirmPassword, name, location: [region, world], membership };
+    return { phone, password, confirmPassword, name, location: [region, world], membership: 'MEMBER' };
   } finally {
     reader.close();
     display.end();
@@ -95,7 +88,7 @@ export function ownerFailure(error: unknown) {
       case 'CONFLICT':
         return '已有账号或审计记录，初始化已拒绝。未覆盖账号或更改权限。';
       case 'VALIDATION_ERROR':
-        return '请核对手机号、游戏昵称、区服、参与身份和两次输入的密码。';
+        return '请核对手机号、游戏昵称、区服和两次输入的密码。';
       case 'FORBIDDEN':
         return '未确认本人操作，初始化已取消。';
     }

@@ -31,6 +31,15 @@ test('候选按页检索并限定当前账号，跨页同名者与同名本人�
   const pool = page.items.concat(tail.items);
   assert.equal(new Set(pool.map((i) => i.id)).size, 13);
   assert.ok(!pool.some((p) => p.id === user.account.id || p.name === '停用船员'));
+  await read({ picker: 'author' }, 401, null);
+  await read({ picker: 'author', expectedViewer: target.account.id }, 409);
+  const authors = await read({ picker: 'author', q: '同名船员' });
+  const authorTail = await read({ picker: 'author', q: '同名船员', page: 2 });
+  const all = authors.items.concat(authorTail.items);
+  assert.equal(all.length, 14);
+  assert.ok(all.some((p) => p.id === user.account.id && p.duplicate));
+  assert.ok(all.some((p) => p.id === target.account.id && p.duplicate));
+  assert.equal((await read({ picker: 'author', q: '停用船员' })).items.length, 0);
   const { items } = await read({ q: '同名 莫古力·潮风亭' });
   assert.equal(items.length, 1);
   assert.deepEqual(Object.keys(items[0]).sort(), ['avatar', 'duplicate', 'id', 'location', 'name']);

@@ -1,6 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { useTabWait } from '../use-list-transition';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
 import { CollectionTabs } from '../../../components/collection-controls';
 import { PublisherFactIcon } from '../../../components/activities/publisher-fact-icon';
 import { WishPapers } from '../wishes/wish-board';
@@ -10,11 +10,9 @@ import PersonalDetail, { PersonalState } from '../my-activities/personal-detail'
 import { myActivitiesPath } from '../preview-pages';
 import activityStyles from '../activities/activities-preview.module.css';
 import album from '../album/album-preview.module.css';
-import DailyPreviewFeed from '../daily/daily-preview-feed';
-import ProfilePhotos from './profile-photos';
 import s from './profile-content.module.css';
 
-const tabs = ['心愿', '活动', '日常', '照片'].map((label) => ({ key: label, label }));
+const tabs = ['心愿', '活动'].map((label) => ({ key: label, label }));
 
 export default function ProfileContent({
   visitor,
@@ -25,10 +23,10 @@ export default function ProfileContent({
   memberId: string;
   embedded: boolean;
 }) {
-  const params = useSearchParams();
   const content = useRef<HTMLElement>(null);
+  const [waiting, wait] = useTabWait();
   const [tab, select] = useState(() => {
-    if (embedded) return '日常';
+    if (embedded) return '心愿';
     // A return from My Activities applies only to the signed-in member's own page.
     if (
       !visitor &&
@@ -36,37 +34,31 @@ export default function ProfileContent({
       typeof window.history.state?.astraProfileScroll === 'number'
     )
       return '活动';
-    return params.get('tab') === 'photos' ? '照片' : '心愿';
+    return '心愿';
   });
-  function choose(next: string) {
-    select(next);
-    if (embedded) return;
-    const photos = next === '照片';
-    if (photos === (params.get('tab') === 'photos')) return;
-    const url = new URL(location.href);
-    if (photos) url.searchParams.set('tab', 'photos');
-    else url.searchParams.delete('tab');
-    const { astraList, astraDetail } = history.state ?? {};
-    history.replaceState({ astraList, astraDetail }, '', url);
-  }
   return (
     <section className={s.content} ref={content}>
-      <CollectionTabs
-        className={album.categories + ' ' + s.tabs}
-        tabs={visitor ? tabs.filter(({ key }) => key !== '活动') : tabs}
-        activeKey={tab}
-        onTabChange={choose}
-      />
-      <div hidden={tab !== '心愿'}>
+      {visitor ? (
+        <h2 className={s.heading}>心愿</h2>
+      ) : (
+        <CollectionTabs
+          className={album.categories + ' ' + s.tabs}
+          tabs={tabs}
+          activeKey={tab}
+          onTabChange={(next) => {
+            wait(next === '活动');
+            select(next);
+          }}
+        />
+      )}
+      <div hidden={tab !== '心愿' && !waiting} inert={waiting} aria-busy={waiting}>
         <WishPapers memberId={memberId} cardTemplate={<WishCard />} />
       </div>
-      {!visitor && tab === '活动' && <Activities container={content} embedded={embedded} />}
-      {tab === '日常' && (
-        <div className={s.daily}>
-          <DailyPreviewFeed memberId={memberId} />
+      {!visitor && tab === '活动' && (
+        <div hidden={waiting}>
+          <Activities container={content} embedded={embedded} wait={wait} />
         </div>
       )}
-      {tab === '照片' && <ProfilePhotos memberId={memberId} />}
     </section>
   );
 }
@@ -103,9 +95,11 @@ function WishCard() {
 }
 
 function Activities({
+  wait,
   container,
   embedded
 }: {
+  wait(value: boolean): void;
   container: RefObject<HTMLElement | null>;
   embedded: boolean;
 }) {
@@ -115,6 +109,9 @@ function Activities({
   );
   const more = useRef<HTMLAnchorElement>(null);
   const ready = !!list || !!error;
+  useLayoutEffect(() => {
+    if (ready || !loading) wait(false);
+  }, [ready, loading, wait]);
   useLayoutEffect(() => {
     if (embedded || !ready) return;
     const top = window.history.state?.astraProfileScroll;
@@ -147,7 +144,7 @@ function Activities({
         </div>
       ) : !list.rows.length ? (
         <p className={s.empty} role="status" tabIndex={-1} data-activity-fallback="">
-          还没有发起或报名活动
+          暂无活动
         </p>
       ) : (
         <>

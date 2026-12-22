@@ -37,9 +37,6 @@
 .sheet .close {
   top: 0.875rem;
   right: 0.95rem;
-  border-radius: 50%;
-  width: 2.5rem;
-  height: 2.5rem;
 }
 /* Only the entry point sets the dimensions. A change of step never moves the sheet. */
 .sheet .body {
@@ -195,8 +192,9 @@
   grid-template-columns: minmax(0, 1fr) 7.5rem;
 }
 .pair {
+  --control: 3rem;
   gap: 1rem;
-  grid-template-columns: 1fr 1.12fr;
+  grid-template-columns: minmax(0, 1fr) minmax(min(12rem, 56%), 1.15fr);
 }
 .control,
 .pair :global(.ant-select) {
@@ -252,8 +250,7 @@
   border-radius: 50%;
   flex: none;
 }
-.eye:hover,
-.sheet .close:hover {
+.eye:hover {
   background: var(--artzoo-fill);
 }
 .code button,
@@ -378,11 +375,8 @@
     border-radius: 1.25rem;
   }
   .sheet .close {
-    width: 2.1rem;
-    height: 2.1rem;
     right: 0.75rem;
     top: 0.75rem;
-    background: var(--artzoo-surface);
   }
   .sheet .body {
     grid-template-columns: 1fr;
@@ -450,10 +444,12 @@
     font-size: 1.065rem;
   }
 }
-@media (width<23.125rem) {
+@media (width < 30rem) {
   .pair {
     display: block;
   }
+}
+@media (width<23.125rem) {
   .code .control > svg {
     display: none;
   }

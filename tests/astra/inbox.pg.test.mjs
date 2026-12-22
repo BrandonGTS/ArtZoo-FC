@@ -14,7 +14,7 @@ before(async () => {
   isolated = await createAstraDatabase();
   db = isolated.db;
   sender = (await makeAccount(db, { name: '消息来源测试' })).account;
-  admin = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
+  admin = await member(db, { role: 'SUPER_ADMIN' });
 });
 after(async () => isolated?.close());
 

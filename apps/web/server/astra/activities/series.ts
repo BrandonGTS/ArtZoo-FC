@@ -7,7 +7,7 @@ import {
   type ActivitySeries,
   type Tx
 } from '@artzoo/db/astra';
-import { assertVersion, choice, conflict, reject, type Context } from '../contract';
+import { assertVersion, choice, conflict, reject, text, type Context } from '../contract';
 import { civil, explanation, minute, object } from './draft';
 
 type WithSeries = Activity & { series: ActivitySeries | null };
@@ -92,13 +92,21 @@ export async function revisePeriod(tx: Tx, ctx: Context, row: WithSeries) {
   managing(row);
   const raw = object(ctx.body.draft, 'draft');
   choice(raw.mode, ['SERIES'] as const, 'mode');
-  if (Object.keys(raw).some((key) => !['mode', 'startsAt', 'agenda', 'requirements'].includes(key)))
+  const allowed = ['mode', 'startsAt', 'agenda', 'requirements'];
+  if (row.kind === 'duty') allowed.push('meeting');
+  if (Object.keys(raw).some((key) => !allowed.includes(key)))
     reject('VALIDATION_ERROR', '成团后只能修改本期开始时间和活动说明。');
   const startsAt = civil(raw.startsAt);
   const duration = row.endsAt.getTime() - row.startsAt.getTime();
   const endsAt = new Date(startsAt.getTime() + duration);
-  const changes = explanation(raw, duration / minute);
-  const textChanged = !sameAgenda(row.agenda, changes.agenda) || changes.requirements !== row.requirements;
+  const changes = {
+    ...explanation(raw, duration / minute),
+    ...('meeting' in raw ? { meeting: text(raw.meeting, 'meeting', 2000, 0) } : {})
+  };
+  const textChanged =
+    !sameAgenda(row.agenda, changes.agenda) ||
+    changes.requirements !== row.requirements ||
+    (changes.meeting !== undefined && changes.meeting !== (row.meeting ?? ''));
   const moved = startsAt.getTime() !== row.startsAt.getTime();
   if (moved) {
     if (ctx.body.rescheduleAgreed !== true) reject('VALIDATION_ERROR', '改期前须征得全员同意。');

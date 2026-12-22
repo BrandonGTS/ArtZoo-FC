@@ -7,7 +7,7 @@ import { formatPreviewDateTime } from '../preview-format';
 import MenuIcon from '../profile/menu-icon';
 import { usePreviewAccount } from '../profile/preview-account';
 import { queuePath } from './queue';
-import { Chevron, Queue, SectionIcon, Tag, usePanel, useQueuePosition } from './controls';
+import { Chevron, Queue, SectionIcon, Tag, usePanel, useQueuePosition, useQueueTransition } from './controls';
 import ReviewDialog from './review-dialog';
 import s from './management.module.css';
 
@@ -16,12 +16,13 @@ export default function Appeals() {
   const position = useQueuePosition();
   const path = queuePath('scores/reviews?scope=admin', position.history, position.requested);
   const query = useScoreData(access.admin ? path : null, readAdminReviews);
+  const { data, frame } = useQueueTransition(query, position);
   const { selected, open, success, contextHolder } = usePanel<Review>();
   if (!access.admin) return null;
   return (
     <>
       {contextHolder}
-      {!query.data ? (
+      {!data ? (
         <div role={query.error ? 'alert' : 'status'}>
           {query.error || '正在读取申诉…'}
           {query.error && (
@@ -31,7 +32,7 @@ export default function Appeals() {
           )}
         </div>
       ) : (
-        <Queue data={query.data} kind="申诉" position={position}>
+        <Queue data={data} frame={frame} kind="申诉" position={position}>
           {(r) => {
             const { record, appeal } = r;
             const { activity } = record;

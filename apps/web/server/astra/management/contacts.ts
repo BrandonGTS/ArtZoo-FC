@@ -27,7 +27,11 @@ import { chargeIn } from '../service';
 const envelope = 'ASTRA_PHONE_KEY';
 const eventKey = (key: string) => 'contact:' + key;
 const purpose = (key: string) => 'contact.qq.' + key;
-const staff = { role: { in: ['ADMIN', 'SUPER_ADMIN'] as ('ADMIN' | 'SUPER_ADMIN')[] }, disabledAt: null };
+const staff = {
+  membership: 'MEMBER' as const,
+  role: { in: ['ADMIN', 'SUPER_ADMIN'] as ('ADMIN' | 'SUPER_ADMIN')[] },
+  disabledAt: null
+};
 
 async function submit(tx: Tx, ctx: Context) {
   if (ctx.actor) forbidden();

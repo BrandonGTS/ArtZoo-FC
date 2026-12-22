@@ -8,7 +8,6 @@ import {
   type ReactNode
 } from 'react';
 import { mergeReplies } from '../app/preview/daily/daily-feed-client';
-import DailyActionIcon from './daily/daily-action-icon';
 import StickerText from './stickers/sticker-text';
 import { errorDetail } from '../app/preview/client';
 import type { DailyPreviewSubmission } from '../app/preview/daily/daily-publish';
@@ -20,7 +19,6 @@ import { usePreviewIdentity } from '../app/preview/profile/preview-identity';
 import { readDiscussion, replyToWish, type Cursor } from '../app/preview/wishes/wish-discussion-client';
 import type { WishReply } from '../app/preview/wishes/wish-session';
 import control from '../app/preview/preview-icon-controls.module.css';
-import daily from '../app/preview/daily/daily-preview.module.css';
 
 type Thread = Awaited<ReturnType<typeof readDiscussion>>;
 type Result = { request?: Cursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
@@ -153,7 +151,6 @@ export function Discussion({
             className="wb-reply-item"
             style={{ '--wb-reply-depth': reply.parentId ? 1 : 0 } as CSSProperties}
           >
-            <span className="wb-reply-avatar" aria-hidden="true" />
             <div className="wb-reply-copy">
               <div className={'wb-reply-header ' + control.menu}>
                 <div className="wb-reply-byline">
@@ -183,12 +180,25 @@ export function Discussion({
                 <button
                   ref={target === reply.id ? replyButton : undefined}
                   type="button"
-                  className={daily.cardAction}
+                  className="wb-reply-action"
                   aria-label={'回复 ' + reply.author}
                   aria-expanded={target === reply.id}
                   onClick={() => replyTo(target === reply.id ? undefined : reply.id)}
                 >
-                  <DailyActionIcon kind="reply" active={target === reply.id} />
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M9 5 3.5 10.5 9 16M4 10.5h8c5.2 0 8.5 3.2 8.5 8.5" />
+                  </svg>
+                  回复
                 </button>
               )}
               {logged && target === reply.id && (

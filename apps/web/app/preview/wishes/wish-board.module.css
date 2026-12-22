@@ -747,8 +747,7 @@
   rotate: 180deg;
 }
 .root button:global(.wb-count):hover,
-.interests button:hover,
-.root [data-located] {
+.interests button:hover {
   background: var(--wb-detail-reply-fill);
 }
 .interests {
@@ -777,21 +776,18 @@
 .root .notice :global(.wb-detail-scroll) {
   scrollbar-width: thin;
 }
-.root [data-detail] :is(:global(.wb-interest), :global(.wb-cancel), :global(.wb-primary)) {
+.root [data-detail] :is(:global(.wb-interest), :global(.wb-cancel)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.38rem;
   min-block-size: 2.25rem;
   padding: 0.35rem 0.85rem;
-  border: 1px solid transparent;
+  border: 1px solid var(--wb-astra-cover);
   border-radius: 99rem;
   font: inherit;
   font-size: 0.875rem;
   font-weight: 700;
-}
-.root [data-detail] :is(:global(.wb-interest), :global(.wb-cancel)) {
-  border-color: var(--wb-astra-cover);
 }
 .root [data-detail] :global(.wb-interest) {
   background: var(--wb-astra-cover);
@@ -807,14 +803,7 @@
 .root [data-detail] :is(:global(.wb-interest)[aria-pressed='true'], :global(.wb-cancel)):enabled:hover {
   background: var(--wb-astra-cream);
 }
-.root [data-detail] :global(.wb-primary) {
-  background: var(--wb-ink);
-  color: var(--wb-astra-cream);
-}
-.root [data-detail] :global(.wb-primary):enabled:hover {
-  background: var(--wb-astra-cover);
-}
-.root [data-detail] :is(:global(.wb-interest), :global(.wb-primary)):disabled {
+.root [data-detail] :global(.wb-interest):disabled {
   opacity: 0.65;
 }
 .root :global(.wb-sheet) {
@@ -915,7 +904,6 @@
   --wb-detail-muted: #615442;
   --wb-detail-reply-line: color-mix(in srgb, var(--wb-detail-muted) 29%, transparent);
   --wb-detail-reply-fill: color-mix(in srgb, var(--wb-astra-cream) 78%, #d7bd91);
-  --wb-detail-reply-avatar: color-mix(in srgb, var(--wb-astra-cream) 45%, #bca17b);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -1159,26 +1147,57 @@
   padding: 0;
   list-style: none;
 }
-.root [data-comments] {
-  display: grid;
-  gap: 0.45rem;
+.root :global(.wb-discussion) [data-guide='reply'],
+.root :global(.wb-discussion) [data-input-placeholder],
+.root :global(.wb-discussion) :global(.inline-sticker-editable) {
+  border: 0;
+  border-block-end: 1px solid var(--wb-detail-muted);
+  border-radius: 0;
+  padding-inline: 0.25rem;
+  background: transparent;
+  color: var(--wb-ink);
+  caret-color: currentColor;
+}
+.root :global(.wb-discussion) [data-guide='reply'] {
+  color: var(--wb-detail-muted);
+}
+.root :global(.wb-discussion) [data-guide='reply']:hover,
+.root :global(.wb-discussion) :global(.inline-sticker-editable:focus) {
+  color: var(--wb-ink);
+  border-block-end-color: currentColor;
+}
+.root :global(.wb-discussion) [data-located] {
+  border-inline-start: 2px solid var(--wb-wood);
+  padding-inline-start: 0.6rem;
 }
 .root :global(.wb-reply-item) {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0.5rem;
   margin-inline-start: calc(var(--wb-reply-depth) * 0.65rem);
 }
 .root :global(.wb-reply-item) + :global(.wb-reply-item) {
   padding-block-start: 0.45rem;
   border-block-start: 1px solid var(--wb-detail-reply-line);
 }
-.root :global(.wb-reply-avatar) {
-  inline-size: 2rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--wb-detail-reply-avatar);
+.root :global(.wb-reply-action) {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-block-size: 2rem;
+  padding: 0;
+  border: 0;
+  color: var(--wb-detail-muted);
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+}
+.root :global(.wb-reply-action):is(:hover, [aria-expanded='true']) {
+  color: var(--wb-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.root :global(.wb-reply-action):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
 }
 .root :global(.wb-reply-copy) {
   display: grid;
@@ -1194,8 +1213,7 @@
 .root :global(.wb-reply-byline) b {
   font-weight: 700;
 }
-.root :global(.wb-reply-byline) time,
-.root :global(.wb-reply-target) {
+.root :global(.wb-reply-byline) time {
   color: var(--wb-detail-muted);
   font-size: 0.875rem;
 }
@@ -1226,7 +1244,7 @@
   }
 }
 @media (pointer: coarse) {
-  .root :is(:global(.wb-primary), :global(.wb-interest), :global(.wb-back)) {
+  .root :is(:global(.wb-interest), :global(.wb-back)) {
     min-block-size: 44px;
   }
 }
@@ -1708,4 +1726,8 @@
 }
 .profileOverlay:has([data-detail-layer][hidden]) {
   display: none;
+}
+
+.root [data-detail][role='dialog']:focus-visible {
+  outline-width: 0;
 }

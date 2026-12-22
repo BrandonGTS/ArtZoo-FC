@@ -93,11 +93,11 @@ const defaultDuty =
     ({ enabled, type, name }) => enabled && type === 'SAVAGE' && name.includes('天狱')
   ) ?? DUTY_CATALOG_DATA.find(({ enabled, type }) => enabled && type === 'SAVAGE');
 
-export function createActivityDraft(title = ''): PreviewActivityDraft {
+export function createActivityDraft(): PreviewActivityDraft {
   return {
     kind: 'duty',
     mode: 'SINGLE',
-    title,
+    title: '',
     dutyType: 'SAVAGE',
     dutyId: defaultDuty?.id,
     customDuty: '',
@@ -149,7 +149,7 @@ export function draftFromActivity(activity: PreviewActivity): PreviewActivityDra
         ? (activity.registrationLeadMinutes ??
           (Date.parse(activity.startsAt) - Date.parse(activity.registrationClosesAt)) / 60_000)
         : undefined,
-    meeting: activity.scene === 'OFFLINE' ? (activity.meetingInstructions ?? '') : '',
+    meeting: activity.scene === 'OFFLINE' || dutyType ? (activity.meetingInstructions ?? '') : '',
     startsAt: toBeijingPicker(activity.startsAt),
     duration: activity.durationMinutes,
     agenda: activity.agenda.map((entry, index) => ({ ...entry, id: 'existing-' + index })),
@@ -288,6 +288,8 @@ export function validatePreviewDraft(
   options: { template?: boolean; now?: number; editing?: PreviewActivity; rescheduleAgreed?: boolean } = {}
 ): PreviewActivityIssue | undefined {
   const { editing, now, rescheduleAgreed } = options;
+  if (draft.kind !== 'social' && sizeOf(draft.meeting) > 2000)
+    return { field: 'meeting', message: '集合说明最多 2000 字' };
   if (editing?.mode === 'SERIES') {
     if (
       !editing.confirmed ||
@@ -328,7 +330,6 @@ export function validatePreviewDraft(
   }
   if (draft.kind === 'offline') {
     if (sizeOf(draft.location) > 500) return { field: 'location', message: '活动地点最多 500 字' };
-    if (sizeOf(draft.meeting) > 2000) return { field: 'meeting', message: '集合说明最多 2000 字' };
     const lead = draft.registrationLeadMinutes ?? 0;
     if (!Number.isSafeInteger(lead) || lead < 0 || lead > 2147483647)
       return { field: 'registrationLeadMinutes', message: '请填写不小于 0 的整数分钟' };
@@ -427,6 +428,7 @@ export function activityFromDraft(
     scene: 'GAME' as const,
     registrationClosesAt,
     dutyType: draft.kind === 'duty' ? draft.dutyType : undefined,
+    ...(draft.kind === 'duty' ? { meetingInstructions: draft.meeting.trim() } : {}),
     location:
       draft.kind === 'social'
         ? '游戏内'
@@ -490,6 +492,7 @@ export function editedActivities(
   if (editing.mode !== 'SERIES') return [updated];
   const changed =
     updated.requirements !== editing.requirements ||
+    (updated.meetingInstructions ?? '') !== (editing.meetingInstructions ?? '') ||
     updated.agenda.length !== editing.agenda.length ||
     updated.agenda.some(
       (entry, index) =>
@@ -505,7 +508,17 @@ export function editedActivities(
       activity.period.seriesId === editing.period.seriesId &&
       !activity.canceled &&
       Date.parse(activity.startsAt) > now
-        ? [{ ...activity, agenda: updated.agenda, requirements: updated.requirements }]
+        ? [
+            {
+              ...activity,
+              agenda: updated.agenda,
+              requirements: updated.requirements,
+              ...(activity.dutyType &&
+                updated.meetingInstructions !== undefined && {
+                  meetingInstructions: updated.meetingInstructions
+                })
+            }
+          ]
         : []
     )
   ];

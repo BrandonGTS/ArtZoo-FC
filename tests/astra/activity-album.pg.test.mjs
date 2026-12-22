@@ -516,7 +516,7 @@ test('报名者用旧页上传已在排队，活动取消先提交时被拒绝�
   await access(imagePart, author, 404, 404);
 });
 
-test('从心愿发布系列并建册是一笔事务，失败后无残留，同号重试只有首期相册和一次通知', async () => {
+test('旧心愿参数不能建册。普通系列与相册仍同事务，失败回滚，同号重试只建首期相册', async () => {
   const actor = await member(db);
   const source = await write(actor, 'wishes/publish', {
     title: '新年约定',
@@ -530,13 +530,14 @@ test('从心愿发布系列并建册是一笔事务，失败后无残留，同�
     draft: seriesDraft({ title: '新年聚会', periodCount: 3 }),
     createAlbum: true,
     expectedViewer: actor.account.id,
-    wishId: source.id,
-    wishVersion: source.version,
     requestId
   };
   const path = 'activities/create',
     api = endpoints[path];
   const notification = { source: 'wish-activity', subjectId: source.id, recipientId: friend.account.id };
+  await write(actor, path, { ...input, wishId: source.id, wishVersion: source.version }, 400);
+  assert.equal(await db.album.count({ where: { creatorId: actor.account.id } }), 0);
+  assert.equal(await db.activity.count({ where: { creatorId: actor.account.id } }), 0);
   let staged = false;
   const registry = {
     [path]: {
@@ -544,14 +545,9 @@ test('从心愿发布系列并建册是一笔事务，失败后无残留，同�
       async run(tx, ctx) {
         const output = await api.run(tx, ctx);
         const album = await tx.album.findUniqueOrThrow({ where: { id: output.albumId } });
-        const wish = await tx.wishActivity.findUniqueOrThrow({ where: { wishId: source.id } });
         const activities = await tx.activity.count({ where: { seriesId: output.seriesId } });
         const notices = await tx.notification.count({ where: notification });
-        staged =
-          album.activityId === output.id &&
-          wish.activityId === output.id &&
-          activities === 3 &&
-          notices === 1;
+        staged = album.activityId === output.id && activities === 3 && notices === 0;
         conflict();
       }
     }
@@ -566,17 +562,17 @@ test('从心愿发布系列并建册是一笔事务，失败后无残留，同�
   assert.equal(await db.requestReceipt.count({ where: { requestId } }), 0);
   const [event, again] = await Promise.all([write(actor, path, input), write(actor, path, input)]);
   assert.deepEqual(again, event);
-  assert.equal(event.wishVersion, source.version + 1);
-  assert.equal(event.wishId, source.id);
+  assert.equal(event.wishVersion, undefined);
+  assert.equal(event.wishId, undefined);
   assert.equal(await db.album.count({ where: { creatorId: actor.account.id } }), 1);
   assert.equal((await linked(event.id)).id, event.albumId);
   assert.equal((await detail(actor, event.albumId)).name, '活动关联 - 新年聚会');
-  assert.equal(await db.notification.count({ where: notification }), 1);
+  assert.equal(await db.notification.count({ where: notification }), 0);
   assert.equal(await db.registration.count({ where: { activityId: { in: event.ids } } }), 0);
   assert.ok(!(await detail(friend, event.albumId)).canUpload);
   for (const [i, id] of event.ids.entries()) {
     const view = await activityDetail(friend, id);
-    assert.equal(view.wish.id, source.id);
+    assert.equal(view.wish, undefined);
     if (i === 0) assert.equal(view.album.id, event.albumId);
     else assert.ok(!Object.hasOwn(view, 'album'));
   }

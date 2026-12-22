@@ -80,7 +80,11 @@ test('deep links and administrator shortcuts preserve approved context only', ()
     '/wishes/' + id + '?commentId=' + id
   );
   assert.equal(resolveRoute('/wishes/new').path, '/wishes/new');
-  assert.equal(resolveRoute('/wishes/' + id + '/activity').path, '/wishes/' + id + '/activity');
+  assert.equal(resolveRoute('/wishes/' + id + '/edit').path, '/wishes/' + id + '/edit');
+  for (const path of ['/wishes/' + id + '/activity', '/preview/wishes/' + id + '/activity']) {
+    assert.equal(resolveRoute(path), null);
+    assert.equal(safeDestination(path), '/');
+  }
   assert.equal(resolveRoute('/activities/' + id + '/activity'), null);
 });
 test('相册旧路径与编号组合直达、登录回跳保留照片，丢弃身份和多余字段', () => {

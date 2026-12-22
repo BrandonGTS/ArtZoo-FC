@@ -132,8 +132,8 @@ test('次月开奖只统计目标月，包含月末最后一毫秒。跨月签�
   assert.equal((await calendar(actor, until + day, beijingMonthKey(begin))).joined, 0);
 });
 
-test('正式成员场的亲友管理员可签到但不能自动入场，身份恢复重新纳入。自愿退出后永久放弃且不影响其他场', async () => {
-  const actor = await member(db, { role: 'ADMIN', membership: 'FRIEND' });
+test('正式成员场的亲友可签到但不能自动入场，身份恢复重新纳入。自愿退出后永久放弃且不影响其他场', async () => {
+  const actor = await member(db, { membership: 'FRIEND' });
   const begin = start(5),
     due = begin + 7 * day;
   const strict = await monthly(begin, 1, due, base, { audience: 'MEMBER' });

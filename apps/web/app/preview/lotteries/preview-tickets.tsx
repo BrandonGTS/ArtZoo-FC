@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { homeOverlay } from '../list-navigation';
 import { usePathname } from 'next/navigation';
 import { ConfigProvider } from 'antd';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -76,7 +77,8 @@ export function TicketProvider({ children }: { children: ReactNode }) {
   const [calendar, show] = useState<string>();
   const open = access.signed && calendar === scope;
   const active =
-    access.signed && (open || path === '/' || path === '/lotteries' || path.startsWith('/lotteries/'));
+    access.signed &&
+    (open || path === '/' || homeOverlay(path) || path === '/lotteries' || path.startsWith('/lotteries/'));
   const { busy, offline, submit, contextHolder } = useSubmission(scope);
   const sign = useMemo(() => checkinWriter(scope), [scope]);
   const current = useAstra(active ? checkinPath(scope) : null, scope, 60000, readCheckins);

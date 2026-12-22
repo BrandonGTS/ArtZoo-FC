@@ -1,7 +1,8 @@
 'use client';
 import { useRef, useState } from 'react';
 import type { InlineStickerInputRef } from './inline-sticker-input';
-import { Button, Modal } from 'antd';
+import { Button } from 'antd';
+import PaperModal from '../ui/paper-modal';
 import Image from 'next/image';
 import { stickers } from './sticker-codec';
 import DailyToolbarIcon from '../daily/daily-toolbar-icon';
@@ -66,20 +67,19 @@ export default function StickerPicker({
       >
         {compact ? null : '表情'}
       </Button>
-      <Modal
+      <PaperModal
         title="插入表情"
         zIndex={zIndex}
         open={open && !disabled}
-        centered
         footer={null}
         width={560}
-        className="sticker-picker-modal"
         destroyOnHidden
         focusable={{ focusTriggerAfterClose: false }}
         afterClose={onClosed}
         onCancel={close}
         styles={{
           container: { background: '#fff' },
+          header: { paddingInlineEnd: 'var(--artzoo-dialog-close-size)' },
           body: { maxHeight: 'min(70vh, 36rem)', overflowY: 'auto' }
         }}
       >
@@ -120,7 +120,7 @@ export default function StickerPicker({
             剩余字数不足，请先删减内容再插入表情。
           </p>
         ) : null}
-      </Modal>
+      </PaperModal>
     </>
   );
 }

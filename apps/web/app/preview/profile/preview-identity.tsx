@@ -14,6 +14,8 @@ import {
 import type { AdminRole } from '@artzoo/domain';
 import type { DirectoryMember } from '../members/directory';
 import { apiRead, apiWrite, bindPageViewer, sessionInvalid } from '../client';
+import { artzooTheme } from '../../../components/astra-theme';
+import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { safeDestination } from '../routes';
 
 export type Viewer = string;
@@ -30,7 +32,6 @@ type OpenDialog = {
   scopeKey: number;
   dialog: Dialog;
   origin?: string;
-  resume?: () => void;
 };
 
 // Only a local guest sign-in may keep the public screen and its pending action.
@@ -164,9 +165,10 @@ function useIdentity() {
     else if (entry) stripAccountParam();
   }, [path, user, entry, invitationToken, destination, router]);
 
-  function loginFor(origin: string, resume?: () => void) {
+  const { hintLogin, contextHolder } = useLoginHint();
+  function loginFor(origin: string) {
     trigger.current = document.activeElement;
-    setOpened({ page, scopeKey, dialog: 'login', origin, resume });
+    setOpened({ page, scopeKey, dialog: 'login', origin });
   }
   function openContact() {
     trigger.current = document.activeElement;
@@ -213,11 +215,6 @@ function useIdentity() {
       if (credentials && here()) {
         setOpened({ page, scopeKey, dialog: null });
         if (invitationToken) router.replace(destination);
-        const resume = active?.resume;
-        if (resume)
-          requestAnimationFrame(() => {
-            if (here() && !writing.current) resume();
-          });
       }
     } catch (error) {
       // A lost response does not tell us whether the server has changed the cookie.
@@ -242,12 +239,13 @@ function useIdentity() {
     member: viewer,
     viewer,
     home: '/profile',
-    visiting: path.startsWith('/profile/') && path.slice(9) !== viewer,
     dialog,
     invitationToken,
     origin: active?.origin ?? '',
     openLogin: () => loginFor(''),
     loginFor,
+    hintLogin,
+    contextHolder,
     changed,
     setChanged,
     login: (phone: string, password: string, requestId: string) =>
@@ -262,10 +260,29 @@ function useIdentity() {
   };
 }
 
-const Identity = createContext<ReturnType<typeof useIdentity> | null>(null);
+export function useLoginHint(getContainer?: () => HTMLElement) {
+  const { notify, contextHolder } = useFeedbackMessage({
+    compact: true,
+    infoColor: artzooTheme.token?.colorInfo,
+    getContainer
+  });
+  return {
+    contextHolder,
+    hintLogin(action: string) {
+      notify('info', '请先登录再' + action);
+    }
+  };
+}
+
+const Identity = createContext<Omit<ReturnType<typeof useIdentity>, 'contextHolder'> | null>(null);
 export function PreviewIdentityProvider({ children }: { children: ReactNode }) {
-  const identity = useIdentity();
-  return <Identity.Provider value={identity}>{children}</Identity.Provider>;
+  const { contextHolder, ...identity } = useIdentity();
+  return (
+    <Identity.Provider value={identity}>
+      {contextHolder}
+      {children}
+    </Identity.Provider>
+  );
 }
 export function usePreviewIdentity() {
   return useContext(Identity)!;

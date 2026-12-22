@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { featuredPath } from '../../apps/web/app/preview/album/featured.ts';
-import { closeDetail, openDetail } from '../../apps/web/app/preview/list-navigation.ts';
+import { closeDetail, homeOverlay, openDetail } from '../../apps/web/app/preview/list-navigation.ts';
 import {
   homeIndex,
   homeReturn,
@@ -73,6 +73,32 @@ test('featured photo, caption, event and ticket return to the actual homepage hi
     assert.equal(tab.location.pathname, '/');
     assert.equal(tab.location.hash, '#featured');
     assert.equal(tab.history.state.astraList, initial);
+  }
+});
+
+test('only a home dialog keeps home mounted, including photo page turns and back', () => {
+  for (const path of [featuredPath(featured, true), '/activities/' + uid(), '/lotteries/' + uid()]) {
+    const tab = navigation('/');
+    openDetail(path, tab);
+    const { pathname } = tab.location;
+    assert.equal(homeOverlay(pathname, tab), true);
+    assert.equal(homeOverlay(pathname + '/edit', tab), false);
+    assert.equal(homeOverlay(pathname, navigation(path)), false);
+    tab.history.replaceState(tab.history.state, '', new URL(pathname, tab.location));
+    assert.equal(homeOverlay(pathname, tab), true);
+    closeDetail('/', tab);
+    assert.equal(homeOverlay(pathname, tab), false);
+  }
+  for (const [source, target] of [
+    ['/', featuredPath(featured)],
+    ['/', '/activities/new'],
+    ['/', '/lotteries/new'],
+    ['/activities', '/activities/' + uid()],
+    ['/album', featuredPath(featured, true)]
+  ]) {
+    const tab = navigation(source);
+    openDetail(target, tab);
+    assert.equal(homeOverlay(tab.location.pathname, tab), false);
   }
 });
 

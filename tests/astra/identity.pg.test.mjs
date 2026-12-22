@@ -133,35 +133,47 @@ test('anonymous callers cannot become any signed identity through query or body 
   await result(await request('auth/login', { body: {}, origin: 'https://other.invalid' }), 403, 'FORBIDDEN');
 });
 
-for (const role of ['NONE', 'ADMIN', 'SUPER_ADMIN']) {
-  test('server checks ' + role + ' independently of both participation memberships', async () => {
-    const fixture = await person({ role });
+for (const [membership, role] of [
+  ['FRIEND', 'NONE'],
+  ['MEMBER', 'NONE'],
+  ['MEMBER', 'ADMIN'],
+  ['MEMBER', 'SUPER_ADMIN']
+]) {
+  test('server checks the permissions of ' + membership + ' / ' + role, async () => {
+    const fixture = await person({ membership, role });
     const cookie = await signIn(fixture);
-    for (const membership of ['MEMBER', 'FRIEND']) {
-      const account =
-        membership === 'MEMBER'
-          ? fixture.account
-          : await db.account.update({
-              where: { id: fixture.account.id },
-              data: { membership, version: { increment: 1 } }
-            });
-      checkUser((await current(cookie, forged)).user, account);
-      const rights = {
-        public: true,
-        user: true,
-        member: membership === 'MEMBER',
-        admin: role !== 'NONE',
-        owner: role === 'SUPER_ADMIN'
-      };
-      for (const [access, allowed] of Object.entries(rights)) {
-        const response = await probe(access, cookie);
-        if (allowed)
-          assert.ok((await result(response)).id === account.id, 'actor cannot be supplied by the caller');
-        else await result(response, 403, 'FORBIDDEN');
-      }
+    checkUser((await current(cookie, forged)).user, fixture.account);
+    const rights = {
+      public: true,
+      user: true,
+      member: membership === 'MEMBER',
+      admin: role !== 'NONE',
+      owner: role === 'SUPER_ADMIN'
+    };
+    for (const [access, allowed] of Object.entries(rights)) {
+      const response = await probe(access, cookie);
+      if (allowed)
+        assert.ok(
+          (await result(response)).id === fixture.account.id,
+          'actor cannot be supplied by the caller'
+        );
+      else await result(response, 403, 'FORBIDDEN');
     }
   });
 }
+
+test('the database rejects either management role on a friend, including a disabled account', async () => {
+  for (const disabledAt of [null, new Date()]) {
+    const { account } = await person({ membership: 'FRIEND', disabledAt });
+    for (const role of ['ADMIN', 'SUPER_ADMIN'])
+      await assert.rejects(
+        isolated.pool.query('UPDATE "Account" SET "role"=$2 WHERE "id"=$1', [account.id, role]),
+        (error) => error.code === '23514' && error.constraint === 'Account_admin_member'
+      );
+    const saved = await db.account.findUniqueOrThrow({ where: { id: account.id } });
+    assert.ok(saved.membership === 'FRIEND' && saved.role === 'NONE' && saved.version === account.version);
+  }
+});
 
 test('two devices have separate fixed 30-day sessions and only the current cookie is revoked', async () => {
   const fixture = await person();

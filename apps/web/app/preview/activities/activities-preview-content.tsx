@@ -5,7 +5,7 @@ import { Button } from 'antd';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import { openDetail, closeDetail } from '../list-navigation';
 import { usePreviewAccount } from '../profile/preview-account';
 import { profileDialog } from '../profile/profile-dialog';
@@ -27,10 +27,10 @@ function ReadingActivity({ close }: { close(): void }) {
     return () => window.clearTimeout(delay);
   }, []);
   return slow ? (
-    <PaperModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
+    <DetailModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
       <p role="status">正在读取活动…</p>
       <Button onClick={close}>返回</Button>
-    </PaperModal>
+    </DetailModal>
   ) : (
     <span role="status" className={homeStyles.cardAssistiveText}>
       正在读取活动…
@@ -38,7 +38,7 @@ function ReadingActivity({ close }: { close(): void }) {
   );
 }
 
-function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
+export function ActivityRoute({ path, form }: { path: string; form?: CalendarForm }) {
   const { now } = usePreviewActivityPlanning();
   const { access } = usePreviewAccount();
   const request = activityReadPath(path, access.canHost);
@@ -54,7 +54,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
     ['FORBIDDEN', 'ACCOUNT_DISABLED', 'UNAUTHENTICATED', 'SESSION_CHANGED', 'NOT_FOUND'].includes(code);
   const editing =
     target.kind === 'edit' ? (initial ?? target.activity) : error && !denied ? initial : undefined;
-  if (access.canHost && (target.kind === 'new' || editing)) {
+  if (form && access.canHost && (target.kind === 'new' || editing)) {
     return (
       <CreateActivityDialog
         open
@@ -82,7 +82,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
   }
   if (loading && !error) return <ReadingActivity close={close} />;
   return (
-    <PaperModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
+    <DetailModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
       <p role={error && !denied ? 'alert' : 'status'}>
         {error && !denied ? error : '活动暂时无法查看，内容可能已移除，或当前账号没有查看权限。'}
       </p>
@@ -94,7 +94,7 @@ function ActivityRoute({ path, form }: { path: string; form: CalendarForm }) {
       <Button type="link" onClick={close}>
         返回
       </Button>
-    </PaperModal>
+    </DetailModal>
   );
 }
 

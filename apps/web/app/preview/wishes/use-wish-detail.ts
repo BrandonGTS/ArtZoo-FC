@@ -62,8 +62,7 @@ export function useWishDetail(
     const controller = new AbortController();
     const options = { signal: controller.signal };
     window.addEventListener(wishChanged, invalidate, options);
-    // Cancelling an activity draft can reveal a paper that stayed mounted.
-    // Recheck it even when no successful write emitted a change event.
+    // Back can reveal a paper that stayed mounted behind its editor.
     window.addEventListener(
       'popstate',
       () => {

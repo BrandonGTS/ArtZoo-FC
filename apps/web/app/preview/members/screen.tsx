@@ -1,5 +1,6 @@
 'use client';
 
+import { useListTransition } from '../use-list-transition';
 import { useAstra } from '../client';
 import { mediaVariant } from '../media-client';
 import { useOffline } from '../use-offline';
@@ -108,8 +109,15 @@ export default function MembersPage() {
   const [applied, apply] = useState(query.trim());
   const [paging, keepPages] = useState<number>();
   const path = pageRequest(filter, applied);
-  const { data, error, loading, refresh } = useAstra<MemberPage>(logged && !offline ? path : null, accountId);
-  const filtered = Boolean(query.trim()) || membership !== allMembers.membership;
+  const request = useAstra<MemberPage>(logged && !offline ? path : null, accountId);
+  const { error, loading, refresh } = request;
+  const { display, beforeSwitch, holding } = useListTransition(
+    { data: request.data, filtered: Boolean(query.trim()) || membership !== allMembers.membership },
+    !!request.data,
+    !request.data && loading && !error,
+    accountId
+  );
+  const { data, filtered } = display;
 
   useEffect(() => {
     if (path) return;
@@ -152,6 +160,7 @@ export default function MembersPage() {
                   tabs={categories}
                   activeKey={membership}
                   onTabChange={(key) => {
+                    beforeSwitch();
                     keepPages(0);
                     setFilter(changeFilter(filter, { membership: key }));
                     apply(query.trim());
@@ -169,7 +178,13 @@ export default function MembersPage() {
               {!data ? (
                 <EmptyList>正在加载成员名册…</EmptyList>
               ) : data.people.length ? (
-                <div className={s.grid} role="region" aria-label="成员列表">
+                <div
+                  className={s.grid}
+                  inert={holding}
+                  aria-busy={holding}
+                  role="region"
+                  aria-label="成员列表"
+                >
                   {data.people.map((person) => (
                     <MemberCard
                       person={person}
@@ -186,6 +201,7 @@ export default function MembersPage() {
                 </div>
               ) : (
                 <EmptyList
+                  inert={holding}
                   clear={
                     filtered
                       ? () => {

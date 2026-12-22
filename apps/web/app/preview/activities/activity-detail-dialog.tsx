@@ -4,6 +4,7 @@ import { DUTY_TYPE_LABELS, beijingDateKey } from '@artzoo/domain';
 import { ConfigProvider } from 'antd';
 import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
+import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import OperationMenu from '../../../components/operation-menu';
 import { artzooTheme } from '../../../components/astra-theme';
 import homeStyles from '../home/home-preview.module.css';
@@ -33,6 +34,8 @@ const activityMenuItems = [
 
 function isBackdropPointer({ currentTarget, target, clientX, clientY }: PointerEvent<HTMLDialogElement>) {
   if (!(target instanceof Element) || target.closest('dialog') !== currentTarget) return false;
+  // A message can be above the dialog and still belong to it.
+  if (target.closest('[popover]')) return false;
   const { top, right, bottom, left } = currentTarget.getBoundingClientRect();
   return clientX < left || clientX >= right || clientY < top || clientY >= bottom;
 }
@@ -105,7 +108,9 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
   useLayoutEffect(() => {
-    dialogRef.current?.showModal();
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    dialog?.focus({ preventScroll: true });
     const pane = scrollPaneRef.current;
     const cover = coverRef.current;
     const header = headerRef.current;
@@ -249,14 +254,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                     />
                   </ConfigProvider>
                 )}
-                <button
-                  className={`${styles.close} ${controlStyles.close}`}
-                  type="submit"
-                  aria-label="关闭活动详情"
-                  autoFocus
-                >
-                  <span className={controlStyles.closeIcon} aria-hidden="true" />
-                </button>
+                <DialogCloseButton type="submit" aria-label="关闭活动详情" />
               </div>
             </form>
             <header
@@ -331,12 +329,14 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                         </dd>
                       </div>
                     )}
-                    {access.signed && activity.scene === 'OFFLINE' && activity.meetingInstructions && (
-                      <div className={styles.meetingInstructions}>
-                        <dt>集合说明</dt>
-                        <dd>{activity.meetingInstructions}</dd>
-                      </div>
-                    )}
+                    {access.signed &&
+                      (activity.scene === 'OFFLINE' || activity.dutyType) &&
+                      activity.meetingInstructions && (
+                        <div className={styles.meetingInstructions}>
+                          <dt>集合说明</dt>
+                          <dd>{activity.meetingInstructions}</dd>
+                        </div>
+                      )}
                   </dl>
                 </section>
                 <section className={styles.section}>

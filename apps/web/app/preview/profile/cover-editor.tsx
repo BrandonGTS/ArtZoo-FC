@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
-import Image from 'next/image';
+import { useEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import PaperModal from '../../../components/ui/paper-modal';
 import { PreviewCoverInput } from '../preview-cover-input';
-import { createImageBatch } from '../media-client';
-import { coverPosition, objectPosition, readProfileImage, type ProfileUpload } from './profile-draft';
+import { createImageBatch, mediaVariant } from '../media-client';
+import { coverPosition, readProfileImage, type ProfileUpload } from './profile-draft';
+import { coverView, croppedCover, moveCover } from './cover-crop';
+import ImageCrop from './image-crop';
+import { profileDialog } from './profile-dialog';
 import { useProfileEdit } from './use-profile-edit';
 import s from './profile.module.css';
 
@@ -15,17 +17,34 @@ export default function CoverEditor({
   close(): void;
 }) {
   const edit = useProfileEdit(close);
-  const [draft, change] = useState(() => coverPosition(edit.initial));
-  const [image, setImage] = useState<{ upload: ProfileUpload; url: string }>();
-  useEffect(
-    () => () => {
-      if (image) URL.revokeObjectURL(image.url);
-    },
-    [image]
-  );
+  const [draft, change] = useState(() => ({ ...coverPosition(edit.initial), zoom: 1 }));
+  const [image, setImage] = useState<{ bitmap: ImageBitmap; upload?: ProfileUpload }>();
   const [error, fail] = useState(''),
-    [busy, setBusy] = useState(false);
-  const [ratio, setRatio] = useState<number>();
+    [busy, setBusy] = useState(true);
+  const [ratio, setRatio] = useState(3);
+
+  useEffect(() => {
+    let cancelled = false;
+    const source = new window.Image();
+    source.src = mediaVariant(edit.initial.cover, 'original');
+    source
+      .decode()
+      .then(() => createImageBitmap(source))
+      .then((bitmap) => {
+        if (cancelled) bitmap.close();
+        else setImage({ bitmap });
+      })
+      .catch(() => {
+        if (!cancelled) fail('未能读取原封面，请重新打开或选择新图片。');
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [edit.initial.cover]);
+  useEffect(() => () => image?.bitmap.close(), [image]);
 
   // The height cap makes the crop depend on the actual width of the profile.
   useLayoutEffect(() => {
@@ -40,41 +59,59 @@ export default function CoverEditor({
     observer.observe(banner);
     return () => observer.disconnect();
   }, [cover]);
+
+  const zoomed = draft.zoom > 1;
+  const upload = useMemo(
+    () => (image && zoomed ? croppedCover(edit.initial.id, image.bitmap, ratio, draft) : image?.upload),
+    [draft, edit.initial.id, image, ratio, zoomed]
+  );
+  const position = zoomed
+    ? coverPosition()
+    : { coverX: Math.round(draft.coverX), coverY: Math.round(draft.coverY) };
+  const initial = coverPosition(edit.initial);
+  const unchanged = !upload && initial.coverX === position.coverX && initial.coverY === position.coverY;
+  const disabled = edit.blocked || busy || !image || unchanged || !!error;
+  const bounds = image && { width: image.bitmap.width, height: image.bitmap.height, ratio };
   return (
     <PaperModal
+      {...profileDialog}
       {...edit.dialog}
+      width={800}
       title="更换封面"
-      onOk={() => !busy && edit.save(draft, image?.upload)}
-      okButtonProps={{ disabled: edit.blocked || busy }}
+      onOk={() => !disabled && edit.save(position, upload)}
+      okButtonProps={{ disabled }}
     >
       {edit.notice}
       <div className={s.form} data-pause-page-wheel inert={edit.busy || busy}>
-        <Image
-          unoptimized
-          width={460}
-          height={155}
-          src={image?.url ?? edit.initial.cover}
-          alt="图片预览"
-          className={s.banner}
-          style={{ aspectRatio: ratio, objectPosition: objectPosition(draft) }}
-        />
+        {image && bounds && (
+          <ImageCrop
+            bitmap={image.bitmap}
+            bounds={bounds}
+            view={coverView(bounds, zoomed ? draft : { ...position, zoom: 1 })}
+            change={(move) => {
+              fail('');
+              edit.clearError();
+              change((current) => moveCover(bounds, current, move));
+            }}
+          />
+        )}
         <div className={s.upload}>
           <PreviewCoverInput
             label="选择封面"
+            disabled={busy || edit.busy}
             onChange={async (e) => {
               const input = e.currentTarget;
               const file = input.files?.[0];
               if (!file || busy) return;
-              e.target.value = '';
+              input.value = '';
               fail('');
               setBusy(true);
               try {
                 const bitmap = await readProfileImage(file);
-                bitmap.close();
-                if (!input.isConnected) return;
-                const upload = createImageBatch(edit.initial.id, [file], 'cover');
-                setImage({ upload, url: URL.createObjectURL(file) });
-                change(coverPosition());
+                if (!input.isConnected) return bitmap.close();
+                const next = createImageBatch(edit.initial.id, [file], 'cover');
+                setImage({ bitmap, upload: next });
+                change({ ...coverPosition(), zoom: 1 });
                 edit.clearError();
               } catch {
                 fail('请选择不超过 10 MiB 的有效静态 JPG、PNG 或 WebP 图片。');
@@ -84,24 +121,10 @@ export default function CoverEditor({
             }}
           />
         </div>
-        {(['coverX', 'coverY'] as const).map((axis) => (
-          <label className={s.position} key={axis}>
-            {axis === 'coverX' ? '水平位置' : '垂直位置'}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              step={1}
-              value={draft[axis]}
-              aria-valuetext={draft[axis] + '%'}
-              onChange={(event) => {
-                edit.clearError();
-                change({ ...draft, [axis]: event.currentTarget.valueAsNumber });
-              }}
-            />
-            <span aria-hidden="true">{draft[axis]}%</span>
-          </label>
-        ))}
+        <small>
+          <span>放大后保存会裁剪封面。</span>
+          <span>要恢复完整画面，需重新选择原图。</span>
+        </small>
       </div>
       {busy && <span role="status">正在读取图片…</span>}
       {error && <span role="alert">{error}</span>}

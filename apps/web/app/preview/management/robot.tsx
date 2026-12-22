@@ -1,5 +1,6 @@
 import { Button, Switch } from 'antd';
 import { useEffect, useState } from 'react';
+import { usePanelReady } from './tab-panels';
 import { sessionInvalid, useAstra } from '../client';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Chevron, Dialog, Records, SectionIcon, usePanel } from './controls';
@@ -29,6 +30,7 @@ export default function Robot() {
 function Board({ path }: { path: string }) {
   const query = useAstra(path, path, 30000, readAdmin);
   const { data, error, refresh, loading } = query;
+  usePanelReady(!data && loading && !error);
   const panel = usePanel<Edit | { action: 'preview'; id: string }>();
   const selected = panel.selected;
   const { save, offline, problem, disabled, busy, clear } = useAdminPost(query, panel.success);

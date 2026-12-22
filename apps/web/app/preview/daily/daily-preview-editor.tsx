@@ -19,7 +19,9 @@ import PaperModal from '../../../components/ui/paper-modal';
 import styles from './daily-preview.module.css';
 
 const InlineStickerInput = dynamic(() => import('../../../components/stickers/inline-sticker-input'), {
-  loading: () => <div className={styles.publisherInputPlaceholder} aria-hidden="true" />
+  loading: () => (
+    <div className={styles.publisherInputPlaceholder} data-input-placeholder aria-hidden="true" />
+  )
 });
 
 type Attachment = LocalPhoto & { file: File; ready: boolean };
@@ -60,6 +62,7 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
         className={styles.searchField}
         searchLabel="搜索要提及的成员"
         placeholder="搜索昵称或服务器"
+        maxLength={80}
         query={query}
         onQueryChange={type}
         onSearch={(value) => {

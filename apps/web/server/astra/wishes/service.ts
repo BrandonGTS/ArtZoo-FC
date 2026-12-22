@@ -14,8 +14,7 @@ import {
 } from '../contract';
 import { contribution, mentioned, removal, replyBranch } from '../content';
 import { imageUrl, imageId, setImages, detachImages } from '../media/references';
-import { linkedNotice } from './activity';
-import { notifyAll, type EventNotice } from '../messages/deliver';
+import { notifyAll } from '../messages/deliver';
 
 const categories = ['坐骑收集', '高难挑战', '生产采集', '探索冒险', '成就收集', '其他心愿'] as const;
 const ownership = { authorId: true, version: true } as const;
@@ -71,7 +70,7 @@ async function interest(tx: Tx, ctx: Context) {
   const key = { wishId, accountId };
   if (interested) {
     await tx.wishInterest.createMany({ data: [{ ...key, createdAt: ctx.now }], skipDuplicates: true });
-    const events: EventNotice[] = [
+    await notifyAll(tx, [
       {
         recipientId: wish.authorId,
         actorId: accountId,
@@ -81,10 +80,7 @@ async function interest(tx: Tx, ctx: Context) {
         subjectId: wishId,
         createdAt: ctx.now
       }
-    ];
-    const link = await tx.wishActivity.findUnique({ where: { wishId }, select: { detachedAt: true } });
-    if (link && !link.detachedAt) events.push(linkedNotice(wishId, wish.authorId, accountId, ctx.now));
-    await notifyAll(tx, events);
+    ]);
   } else await tx.wishInterest.deleteMany({ where: key });
   const count = await tx.wishInterest.count({ where: { wishId, account: { disabledAt: null } } });
   return { id: wishId, interested, count };

@@ -4,7 +4,6 @@ import { earliestMonthlyDrawAt, monthlyLotteryWindow, toBeijingPicker } from '@a
 import {
   choice,
   conflict,
-  forbidden,
   id,
   integer,
   missing,
@@ -94,12 +93,11 @@ export const lotteryPublication: Registry = {
     }
   },
   'lotteries/create': {
-    access: 'user',
+    access: 'member',
     write: true,
     async run(tx, ctx) {
       const createdAt = await gate(tx, ctx, 'write');
-      const { id: creatorId, membership, role } = signed(ctx);
-      if (membership !== 'MEMBER' && role === 'NONE') forbidden();
+      const { id: creatorId } = signed(ctx);
       const publicationId = ctx.requestId;
       const input = draft(ctx.body.draft);
       const signature = fingerprint('lottery:' + JSON.stringify(input));

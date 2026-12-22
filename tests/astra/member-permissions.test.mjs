@@ -15,12 +15,13 @@ const target = {
   name: 'Go',
   location: ['陆行鸟', '红玉海'],
   avatar: '/icon.svg',
-  membership: '其他亲友',
+  membership: '正式成员',
   role: 'NONE',
   version: 7,
   disabled: false
 };
 const promotion = { ...target, role: 'ADMIN' };
+const friend = { ...target, membership: '其他亲友' };
 const reason = '成员申请并已核对';
 
 test('only a super administrator can adjust another active non-owner account', () => {
@@ -50,7 +51,7 @@ test('write body contains the original id and version with no profile or status 
     id: target.id,
     version: target.version,
     role: 'ADMIN',
-    membership: '其他亲友',
+    membership: '正式成员',
     disabled: false,
     reason
   });
@@ -64,16 +65,26 @@ test('write body contains the original id and version with no profile or status 
     assert.equal(memberUpdate(owner, target, { ...promotion, ...patch }, reason), undefined);
 });
 
-test('management duty and participation are independent in the confirmation and audit summaries', () => {
-  const member = { ...target, membership: '正式成员' };
+test('saving membership and assigning duties require separate decisions in both directions', () => {
+  const invalid = { ...friend, role: 'ADMIN' };
   assert.deepEqual(memberChanges(target, promotion), [['管理职责', '无', '管理员']]);
-  assert.deepEqual(memberChanges(target, member), [['参与身份', '其他亲友', '正式成员']]);
-  assert.deepEqual(memberChanges(promotion, member), [
+  assert.deepEqual(memberChanges(friend, target), [['参与身份', '其他亲友', '正式成员']]);
+  assert.deepEqual(memberChanges(invalid, target), [
     ['参与身份', '其他亲友', '正式成员'],
     ['管理职责', '管理员', '无']
   ]);
-  assert.equal(memberUpdate(owner, promotion, member, reason).role, 'NONE');
-  assert.equal(memberUpdate(owner, target, member, reason).membership, '正式成员');
+  assert.equal(memberUpdate(owner, friend, target, reason).membership, '正式成员');
+  assert.equal(memberUpdate(owner, promotion, target, reason).role, 'NONE');
+  assert.equal(memberUpdate(owner, target, friend, reason).membership, '其他亲友');
+  for (const [before, after] of [
+    [friend, invalid],
+    [target, invalid],
+    [promotion, invalid],
+    [friend, promotion],
+    [promotion, friend],
+    [invalid, promotion]
+  ])
+    assert.equal(memberUpdate(owner, before, after, reason), undefined);
 });
 
 test('adjustment reasons count Unicode code points and reject hidden controls or invitation links', () => {
@@ -96,7 +107,7 @@ test('adjustment reasons count Unicode code points and reject hidden controls or
 
 test('same-name members can be filtered by region, server, membership, duty and status', () => {
   const records = [
-    target,
+    friend,
     { ...promotion, id: 'second', location: ['莫古力', '神拳痕'], membership: '正式成员' },
     { ...target, id: 'third', disabled: true }
   ];

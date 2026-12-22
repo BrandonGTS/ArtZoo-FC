@@ -12,17 +12,17 @@ export function previewAccess(
   const signed = viewer !== 'anonymous';
   const participation: Membership | null = !signed ? null : membership === '正式成员' ? 'MEMBER' : 'FRIEND';
   const member = participation === 'MEMBER';
-  const admin = signed && canAdminister(role);
+  const admin = member && canAdminister(role);
   return {
     viewer,
     accountId: signed ? accountId : 'anonymous',
     signed,
     membership: participation,
     admin,
-    superAdmin: signed && role === 'SUPER_ADMIN',
+    superAdmin: member && role === 'SUPER_ADMIN',
     canHost: member,
     canPublishWish: member,
-    canCreateLottery: member || admin,
+    canCreateLottery: member,
     canEnterLottery: (audience: 'MEMBER' | 'MEMBER_FRIEND') =>
       member || (signed && audience === 'MEMBER_FRIEND')
   };
@@ -39,11 +39,12 @@ export function previewRestriction(
   path = path.replace(/^\/preview\//, '/');
   const eventForm = /^\/activities\/(new|[^/]+\/edit)$/.test(path);
   const drawForm = path === '/lotteries/new';
-  const wishForm = /^\/wishes\/(new|[^/]+\/(edit|activity))$/.test(path);
+  const wishForm = /^\/wishes\/(new|[^/]+\/edit)$/.test(path);
   if (!access.signed && (getStandalonePage(path) || wishForm || eventForm || drawForm)) return 'login';
   if (path === managementPath && !access.admin) return 'management';
   const editable = /^\/wishes\/([^/]+)\/edit$/.exec(path);
   if (access.signed && editable?.[1] && isMemberId(editable[1])) return;
   if (drawForm && !access.canCreateLottery) return 'lottery';
-  if ((eventForm || wishForm) && !access.canPublishWish) return 'wish';
+  if (eventForm && !access.canHost) return 'activity';
+  if (wishForm && !access.canPublishWish) return 'wish';
 }

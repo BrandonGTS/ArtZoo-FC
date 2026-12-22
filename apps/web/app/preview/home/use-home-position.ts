@@ -1,3 +1,4 @@
+import { usePathname } from 'next/navigation';
 import { useCallback, useContext, useLayoutEffect, useState } from 'react';
 import { ListVisit, useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -31,7 +32,9 @@ export function useHomeItem(area: 'event' | 'photo', ids: readonly string[]) {
 export function useHomeFocus(area: HomeArea, ready: boolean) {
   const visit = useContext(ListVisit);
   const { viewerId } = usePreviewAccount();
-  const [origin, request] = useState(() => homeReturn(visit, viewerId, area));
+  const path = usePathname();
+  const [, request] = useState<ReturnType<typeof homeReturn>>();
+  const origin = path === '/' ? homeReturn(visit, viewerId, area) : undefined;
   useLayoutEffect(() => {
     if (!origin || !ready) return;
     const frame = requestAnimationFrame(() => restoreHome(visit, viewerId, area, origin, document));

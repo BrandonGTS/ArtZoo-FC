@@ -6,6 +6,7 @@ import { JobPicker } from '../../../components/members/job-picker';
 import PaperModal from '../../../components/ui/paper-modal';
 import { profileDialog } from './profile-dialog';
 import AvatarPicker, { type AvatarChoice } from './avatar-picker';
+import home from '../home/home-preview.module.css';
 import s from './profile-editor.module.css';
 
 export default function ProfileEditor({ close }: { close(): void }) {
@@ -42,18 +43,6 @@ export default function ProfileEditor({ close }: { close(): void }) {
       okButtonProps={{ disabled: edit.blocked || busy || !draft.name.trim() }}
     >
       {edit.notice}
-      {avatar && (
-        <button
-          disabled={edit.busy || busy}
-          type="button"
-          onClick={() => {
-            clearError();
-            setAvatar(undefined);
-          }}
-        >
-          恢复原头像
-        </button>
-      )}
       <div ref={form} className={s.form} data-pause-page-wheel inert={edit.busy}>
         <div className={s.identity}>
           <AvatarPicker
@@ -104,10 +93,14 @@ export default function ProfileEditor({ close }: { close(): void }) {
           </div>
         </div>
         <div className={s.field} data-field>
-          <label htmlFor="profile-bio">个人简介</label>
+          <div className={s.bioHeading}>
+            <label htmlFor="profile-bio">个人简介</label>
+            <span>{Array.from(draft.bio.trim()).length} / 1000 字</span>
+          </div>
           <div className={s.bio}>
             <Input.TextArea
               id="profile-bio"
+              classNames={{ textarea: home.previewScrollbar }}
               {...invalid('bio')}
               value={draft.bio}
               autoComplete="off"
@@ -118,7 +111,6 @@ export default function ProfileEditor({ close }: { close(): void }) {
                 change({ ...draft, bio: e.target.value });
               }}
             />
-            <span>{Array.from(draft.bio.trim()).length} / 1000 字</span>
           </div>
           {feedback('bio')}
         </div>

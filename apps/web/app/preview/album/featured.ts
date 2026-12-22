@@ -83,6 +83,23 @@ export function canFeature(items: FeaturedSlide[], ref: PhotoRef, action: Featur
   );
 }
 
+// Derive the announcement and next keyboard target from the board the admin acted on.
+export function featureResult(items: FeaturedSlide[], ref: PhotoRef, action: FeatureAction) {
+  if (!canFeature(items, ref, action)) return;
+  const index = items.findIndex((item) => samePhoto(item, ref));
+  if (action === 'remove') {
+    return {
+      focus: (items[index + 1] ?? items[index - 1])?.photoId,
+      message: '已移出精选，原照片仍在相册中'
+    };
+  }
+  const position = action === 'add' ? items.length + 1 : index + (action === 'up' ? 0 : 2);
+  return {
+    focus: ref.photoId,
+    message: (action === 'add' ? '已加入首页精选，排在第 ' : '已移到第 ') + position + ' 张'
+  };
+}
+
 type FeatureRequest = PhotoRef & { action: FeatureAction; version: number };
 export function createFeatureWriter(
   write: (body: FeatureRequest, requestId: string) => Promise<{ version: number }>

@@ -17,7 +17,7 @@ export default function DailyPreviewComposer({
   imageKind?: 'wish-reply' | 'album-reply';
   variant?: 'share' | 'reply';
 }) {
-  const { logged, loginFor } = usePreviewIdentity();
+  const { logged, hintLogin } = usePreviewIdentity();
   const { access } = usePreviewAccount();
   const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<number | null>(null);
@@ -126,7 +126,7 @@ export default function DailyPreviewComposer({
             type="button"
             aria-controls={editorId}
             aria-expanded={expanded}
-            onClick={logged ? open : () => loginFor('这条日常', open)}
+            onClick={logged ? open : () => hintLogin('回复日常')}
             ref={promptRef}
           >
             {!logged ? '登录后回复' : isReply ? '写下回复…' : '说点什么…'}

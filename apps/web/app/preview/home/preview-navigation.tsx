@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { homeOverlay } from '../list-navigation';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
@@ -56,7 +57,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const notice = useSearchParams().get('notice');
   const router = useRouter();
   const { notify, contextHolder } = useFeedbackMessage();
-  const page = getPreviewPage(pathname) ?? previewPages[0];
+  const page = getPreviewPage(homeOverlay(pathname) ? '/' : pathname) ?? previewPages[0];
   const pageIndex = previewPages.indexOf(page);
   const standalone = getStandalonePage(pathname);
   const { viewer, admin, accountId } = usePreviewAccount().access;

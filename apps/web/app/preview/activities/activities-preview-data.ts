@@ -19,6 +19,7 @@ type PreviewActivityDetails = {
   withdrawn?: boolean;
   freeWithdrawal?: boolean;
   registrationLeadMinutes?: number;
+  meetingInstructions?: string;
   dutyId?: string;
   composition?: PartyComposition;
   registeredCount: number;
@@ -93,7 +94,6 @@ export type PreviewActivity = PreviewActivityDetails &
         capacity: number | null;
         registrationClosesAt: string;
         initialRegistration?: PreviewOfflineRegistration;
-        meetingInstructions?: string;
       }
   );
 

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from 'antd';
+import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
 import MenuIcon from '../profile/menu-icon';
 import type { Lesson } from './lessons';
@@ -84,9 +85,7 @@ export default function Walkthrough({ lesson, back, exit }: Props) {
           <span>
             演示 · {lesson.title}　{index + 1} / {lesson.steps.length}
           </span>
-          <button aria-label="退出引导" type="button" onClick={exit}>
-            ×
-          </button>
+          <DialogCloseButton aria-label="退出引导" onClick={exit} />
         </header>
         <div aria-live="polite" aria-atomic="true">
           <h2 id={title}>{heading}</h2>

@@ -1,6 +1,7 @@
 'use client';
 
 import { closeDetail, openDetail } from '../list-navigation';
+import { useListTransition } from '../use-list-transition';
 import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import PreviewImage from '../preview-image';
@@ -40,11 +41,16 @@ export default function AlbumPreviewContent() {
   const search = new URLSearchParams({ category, page: String(page), q: appliedQuery });
   const catalog = useAlbumRead<AlbumPage>(albumId ? null : 'albums?' + search);
   const album = selected.data;
-  const matches = catalog.data?.items ?? [];
-  const filtered = category !== '全部' || !!appliedQuery;
-  const showFeaturedAlbum = !filtered && page === 1;
+  const { display, holding, beforeSwitch } = useListTransition(
+    { data: catalog.data, filtered: category !== '全部' || !!appliedQuery },
+    !!catalog.data,
+    !catalog.data && catalog.loading && !catalog.error && !albumId,
+    access.accountId
+  );
+  const { data: visible, filtered } = display;
+  const matches = visible?.items ?? [];
+  const showFeaturedAlbum = !filtered && visible?.page === 1;
   const root = useRef<HTMLDivElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
   const [origin, remember] = useListState<{ id?: string; top: number } | null>('origin', null);
   const previous = useRef(albumId);
@@ -68,10 +74,11 @@ export default function AlbumPreviewContent() {
     previous.current = albumId;
     const screen = root.current?.closest('[data-preview-page]');
     screen?.scrollTo({ top: albumId ? 0 : (origin?.top ?? 0) });
+    if (albumId) return;
     const trigger = origin?.id
       ? root.current?.querySelector<HTMLButtonElement>('[data-album-card="' + CSS.escape(origin.id) + '"]')
       : root.current?.querySelector<HTMLButtonElement>('search button[aria-haspopup="dialog"]');
-    (albumId ? back.current : (trigger ?? catalogTitle.current))?.focus({ preventScroll: true });
+    (trigger ?? catalogTitle.current)?.focus({ preventScroll: true });
   }, [albumId, origin, album, catalog.data]);
 
   if (albumId && !album) {
@@ -120,6 +127,7 @@ export default function AlbumPreviewContent() {
                   tabs={categories}
                   activeKey={category}
                   onTabChange={(next) => {
+                    beforeSwitch();
                     setCategory(next);
                     turn(1);
                   }}
@@ -163,10 +171,10 @@ export default function AlbumPreviewContent() {
             </button>
           </p>
         )}
-        {!catalog.data ? (
+        {!visible ? (
           catalog.loading && !albumId && <p role="status">正在读取相册…</p>
         ) : matches.length ? (
-          <ul className={styles.catalog} aria-label="相册目录">
+          <ul inert={holding} aria-busy={holding} className={styles.catalog} aria-label="相册目录">
             {matches.map((item, index) => {
               const cover = item.coverUrl;
               return (
@@ -210,7 +218,7 @@ export default function AlbumPreviewContent() {
             })}
           </ul>
         ) : (
-          <EmptyList clear={filtered ? reset : undefined}>
+          <EmptyList inert={holding} clear={filtered ? reset : undefined}>
             {filtered
               ? '没有找到相册，试试其他分类或关键词。'
               : access.signed
@@ -218,12 +226,13 @@ export default function AlbumPreviewContent() {
                 : '暂时没有公开的相册。'}
           </EmptyList>
         )}
-        {catalog.data && (
+        {visible && (
           <ListPagination
             label="相册目录分页"
+            loading={holding}
             numbered
-            page={catalog.data.page}
-            totalPages={catalog.data.totalPages}
+            page={visible.page}
+            totalPages={visible.totalPages}
             onPageChange={turn}
             getScrollContainer={(nav) => nav.closest<HTMLElement>('[data-preview-page]')}
           />
@@ -243,7 +252,6 @@ export default function AlbumPreviewContent() {
             key={album.id + access.accountId + String(access.admin)}
             album={album}
             onEdit={() => edit({ account: access.accountId, id: album.id })}
-            back={back}
             onBack={() => closeDetail('/album')}
           />
         </ConfigProvider>

@@ -76,7 +76,7 @@ export function useDailyFeed(
   const visible = !notice && (memberId ? access.signed : path === '/daily' || !!directId);
   // AccountScope is remounted on every identity/permission change except a
   // guest logging in here. In that case keep the open editor mounted and
-  // revalidate its public data in place so loginFor can resume the action.
+  // revalidate its public data in place.
   const [initialViewer] = useState(viewer);
   const [visit, track] = useState({ id, revision: 0 });
   if (visit.id !== id) track({ id, revision: visit.revision + 1 });

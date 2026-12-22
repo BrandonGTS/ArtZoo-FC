@@ -9,7 +9,7 @@ export type OwnerInput = {
   confirmPassword: string;
   name: string;
   location: string[];
-  membership: 'MEMBER' | 'FRIEND';
+  membership: 'MEMBER';
 };
 
 function requireLocal() {
@@ -35,6 +35,8 @@ export async function checkOwnerSetup() {
 // Local console only. Always recheck under the lock, even after a successful preflight.
 export async function initializeOwner(input: OwnerInput) {
   requireLocal();
+  if (input.membership !== 'MEMBER')
+    reject('VALIDATION_ERROR', '超级管理员必须是正式成员。', 400, 'membership');
   const data = await accountData(input);
   return transaction(async (tx) => {
     await lock(tx, 'owner:init');

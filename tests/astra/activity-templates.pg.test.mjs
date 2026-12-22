@@ -14,7 +14,8 @@ import { createAstraDatabase } from '../_shared/astra-database.mjs';
 import {
   activityDetail as detail,
   activityDraft as draft,
-  publishActivity as create
+  publishActivity as create,
+  registerActivity as register
 } from '../fixtures/astra-activities.mjs';
 import { imageSample } from '../fixtures/astra-images.mjs';
 
@@ -107,6 +108,56 @@ async function access(file, user, preview, original) {
     if (response.ok) assert.ok((await response.arrayBuffer()).byteLength > 0);
   }
 }
+
+test('副本集合说明在私人模板、发布和编辑间独立，登录后可读，访客和公开月历不可见', async () => {
+  const host = await member(db);
+  const fields = {
+    kind: 'duty',
+    meeting: '  城西传送点二层  ',
+    location: '不应保留的线下地址',
+    startsAt: day + 'T19:30'
+  };
+  const saved = await save(host, fields);
+  const { template } = await find(host, saved.id);
+  assert.equal(template.meeting, fields.meeting.trim());
+  assert.equal(template.location, '');
+  assert.equal(await find(other, saved.id), undefined);
+  const restored = applyActivityTemplate(template, day);
+  const event = await create(host, restored);
+  const full = await detail(friend, event.id);
+  assert.equal(full.meetingInstructions, template.meeting);
+  assert.equal(full.location, restored.customDuty);
+  assert.equal((await db.activity.findUniqueOrThrow({ where: { id: event.id } })).address, null);
+  const calendar = await dataOf(await request('activities', { query: { from: day, to: day } }));
+  const entry = calendar.items.find((item) => item.id === event.id);
+  assert.ok(entry);
+  for (const item of [entry, await detail(null, event.id)]) {
+    assert.ok(!Object.hasOwn(item, 'meetingInstructions'));
+    assert.ok(!JSON.stringify(item).includes(template.meeting));
+  }
+  await edit(other, event, { ...restored, meeting: '不能代改' }, 403);
+  const excess = '🌙'.repeat(2001);
+  await save(host, { ...fields, meeting: excess }, {}, 400);
+  await edit(host, event, { ...restored, meeting: excess }, 400);
+  const changed = await edit(host, event, { ...restored, meeting: '🌙'.repeat(2000) });
+  assert.equal((await detail(friend, event.id)).meetingInstructions, '🌙'.repeat(2000));
+  assert.equal((await find(host, saved.id)).template.meeting, template.meeting);
+  const cleared = await edit(host, changed, { ...restored, meeting: '' });
+  assert.equal((await detail(host, event.id)).meetingInstructions, '');
+  // Older duty rows have a NULL note. Their editors must start with an empty string.
+  await db.activity.update({ where: { id: event.id }, data: { meeting: null } });
+  assert.equal((await detail(host, event.id)).meetingInstructions, '');
+  assert.ok(!Object.hasOwn(await detail(null, event.id), 'meetingInstructions'));
+  await register(friend, await detail(friend, event.id), 1, '骑士');
+  const noNote = await edit(host, cleared, { ...restored, title: '副本改名', meeting: '' });
+  const alerts = () => db.notification.count({ where: { subjectId: event.id, source: 'activity-updated' } });
+  assert.equal(await alerts(), 0);
+  await edit(host, noNote, { ...restored, title: '副本改名', meeting: '新集合点' });
+  assert.equal(await alerts(), 1);
+  const social = await create(host, { kind: 'social', meeting: template.meeting });
+  assert.ok(!Object.hasOwn(await detail(friend, social.id), 'meetingInstructions'));
+  assert.equal((await db.activity.findUniqueOrThrow({ where: { id: social.id } })).meeting, null);
+});
 
 test('私人模板与活动隔离，过期时间按北京时分套用新日期，改稿和活动编辑互不覆盖', async () => {
   const source = {

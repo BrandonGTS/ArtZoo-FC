@@ -40,7 +40,7 @@ before(async () => {
   for (let i = 0; i < 11; i++) {
     const user = await (i < 6 ? member : makeAccount)(db, {
       createdAt,
-      role: i < 6 ? ['NONE', 'ADMIN', 'SUPER_ADMIN'][i >> 1] : 'NONE',
+      role: i === 2 ? 'ADMIN' : i === 4 ? 'SUPER_ADMIN' : 'NONE',
       membership: i % 2 ? 'FRIEND' : 'MEMBER',
       name: i < 2 ? '名册同名' : '名册测试' + i,
       location: worlds[i % 3],
@@ -52,7 +52,7 @@ before(async () => {
   }
   reader = actors[0];
   friend = actors[1];
-  admin = actors[5];
+  admin = actors[4];
   disabled = (await makeAccount(db, { name: '名册同名', location: worlds[2], disabledAt: new Date() }))
     .account;
 });
@@ -149,7 +149,7 @@ test('游客和已停用会话不能读取名册、主页、@ 候选或提交资
   assert.equal(unchanged.bio, former.account.bio);
 });
 
-test('六种角色和参与身份组合均可只读查看公开资料，停用者与不存在账号相同', async () => {
+test('普通亲友、正式成员和两种管理角色均可只读查看公开资料，停用者与不存在账号相同', async () => {
   for (const user of actors) {
     const target = user === admin ? reader.account : admin.account;
     exact(await lookup(user, target.id), directory(target));

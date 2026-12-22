@@ -14,7 +14,7 @@ before(async () => {
   isolated = await createAstraDatabase();
   db = isolated.db;
   owner = await member(db, { role: 'SUPER_ADMIN' });
-  otherOwner = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
+  otherOwner = await member(db, { role: 'SUPER_ADMIN' });
   admin = await member(db, { role: 'ADMIN' });
   ordinary = await member(db);
 });
@@ -114,7 +114,10 @@ test('member pages reveal only management fields and keep same-name members from
     assert.ok(row?.location[0] === account.region && row.location[1] === account.world);
     assert.ok(row.version === account.version && row.membership === snapshot(account).membership);
   }
-  await dataOf(await send(owner.cookie, draft(b)));
+  await dataOf(await send(owner.cookie, draft(b, { role: 'NONE', membership: '正式成员' })));
+  const promoted = await get(b.id);
+  assert.equal(promoted.membership, 'MEMBER');
+  await dataOf(await send(owner.cookie, draft(promoted)));
   sameSettings(snapshot(await get(a.id)), snapshot(a));
   assert.ok((await get(b.id)).role === 'ADMIN');
 });
@@ -195,6 +198,7 @@ test('two super admins using one version cannot overwrite one another or leave a
   fields(saved, 'id version');
   assert.ok(saved.id === account.id && saved.version === account.version + 1);
   const current = await get(account.id);
+  assert.ok(current.role === 'NONE' || current.membership === 'MEMBER');
   sameSettings(snapshot(current), {
     role: body.role,
     membership: body.membership,
@@ -231,14 +235,14 @@ test('retries are bound to actor and content and cannot change the attribution o
   sameSettings(snapshot(await get(admin.account.id)), snapshot(admin.account));
 });
 
-test('the original session gains and loses admin access immediately without changing member rights', async () => {
+test('the original session follows separate membership and duty saves, rejecting combined changes', async () => {
   const who = await member(db, { membership: 'FRIEND' });
-  async function check(role) {
+  async function check(membership, role) {
     const session = await dataOf(await request('session', { cookie: who.cookie }));
     assert.ok(
       session.user.id === who.account.id &&
         session.user.role === role &&
-        session.user.membership === '其他亲友'
+        session.user.membership === membership
     );
     for (const access of ['admin', 'member', 'owner']) {
       const response = await request('policy/check', {
@@ -252,17 +256,38 @@ test('the original session gains and loses admin access immediately without chan
           }
         }
       });
-      const allowed = access === 'admin' && role === 'ADMIN';
+      const allowed =
+        (access === 'admin' && role === 'ADMIN') || (access === 'member' && membership === '正式成员');
       const data = await dataOf(response, allowed ? 200 : 403);
       if (allowed) assert.ok(data.id === who.account.id);
     }
     await dataOf(await request(list, { cookie: who.cookie }), 403);
   }
-  await check('NONE');
-  await dataOf(await send(owner.cookie, draft(who.account)));
-  await check('ADMIN');
-  await dataOf(await send(otherOwner.cookie, draft(await get(who.account.id))));
-  await check('NONE');
+  async function rejectChange(current, changes) {
+    const body = draft(current, changes);
+    const count = (await events(current.id)).length;
+    await dataOf(await send(owner.cookie, body), 400);
+    assert.equal(await receiptCount(body.requestId), 0);
+    assert.equal((await events(current.id)).length, count);
+    sameSettings(snapshot(await get(current.id)), snapshot(current));
+  }
+  await check('其他亲友', 'NONE');
+  await rejectChange(who.account, { role: 'ADMIN' });
+  await rejectChange(who.account, { role: 'ADMIN', membership: '正式成员' });
+  await dataOf(await send(owner.cookie, draft(who.account, { role: 'NONE', membership: '正式成员' })));
+  await check('正式成员', 'NONE');
+  const promoted = await get(who.account.id);
+  await rejectChange(promoted, { role: 'ADMIN', membership: '其他亲友' });
+  await dataOf(await send(owner.cookie, draft(promoted)));
+  await check('正式成员', 'ADMIN');
+  const manager = await get(who.account.id);
+  for (const role of ['NONE', 'ADMIN']) await rejectChange(manager, { role, membership: '其他亲友' });
+  await dataOf(await send(otherOwner.cookie, draft(manager)));
+  await check('正式成员', 'NONE');
+  const relieved = await get(who.account.id);
+  await dataOf(await send(otherOwner.cookie, draft(relieved, { role: 'NONE', membership: '其他亲友' })));
+  await check('其他亲友', 'NONE');
+  assert.equal((await events(who.account.id)).length, 4);
 });
 
 test('history pages include only the selected member, public actor details and safe ordered snapshots', async () => {

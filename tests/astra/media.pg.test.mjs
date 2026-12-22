@@ -35,7 +35,7 @@ before(async () => {
   author = await member(db);
   other = await member(db, { role: 'ADMIN' });
   friend = await member(db, { membership: 'FRIEND' });
-  admin = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
+  admin = await member(db, { role: 'SUPER_ADMIN' });
 });
 
 after(async () => {
@@ -211,6 +211,7 @@ test('不可借用他人图片、混用业务类型、重复添加或填入站�
   assert.equal((await state(image.id)).refs[0].audience, 'OWNER');
   await get(image, null, 404);
   await get(image, other, 404);
+  await get(image, admin, 404);
   await get(image, author, 200);
 });
 
@@ -242,9 +243,12 @@ test('同图两处引用分别授权，撤一处保留另一处，全部撤下�
   assert.equal(remaining.releasedAt, null);
   await get(image, other, 200);
   await get(image, friend, 404);
-  await get(image, admin, 404);
+  await get(image, admin, 200);
+  await get(image, admin, 200, 'original');
   await attach(members);
   await get(image, other, 404);
+  await get(image, admin, 404);
+  await get(image, admin, 404, 'original');
   await get(image, author, 404, 'original');
   await assert.rejects(attach(open, image.preview), status(404));
   const released = await state(image.id);

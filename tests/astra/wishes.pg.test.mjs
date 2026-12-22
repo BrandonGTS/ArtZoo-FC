@@ -13,7 +13,7 @@ import { imageSample } from '../fixtures/astra-images.mjs';
 
 const base = fileURLToPath(new URL('../../.local/astra', import.meta.url));
 const categories = ['坐骑收集', '高难挑战', '生产采集', '探索冒险', '成就收集', '其他心愿'];
-let isolated, db, workspace, author, friend, reader, admin, owner, friendAdmin, friendOwner;
+let isolated, db, workspace, author, friend, reader, admin, owner;
 before(async () => {
   await mkdir(base, { recursive: true, mode: 0o700 });
   workspace = await mkdtemp(join(base, 'wish-pg-'));
@@ -27,8 +27,6 @@ before(async () => {
   reader = await member(db, { name: '小云', location: ['莫古力', '潮风亭'] });
   admin = await member(db, { name: '晚霞', role: 'ADMIN' });
   owner = await member(db, { name: '山岚', role: 'SUPER_ADMIN' });
-  friendAdmin = await member(db, { role: 'ADMIN', membership: 'FRIEND' });
-  friendOwner = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
 });
 after(async () => {
   try {
@@ -97,9 +95,10 @@ async function photo(user, item, variant, expected) {
   if (expected === 200) assert.ok((await response.arrayBuffer()).byteLength > 0);
 }
 
-test('游客只看心愿和回复，名单及作者筛选需登录，亲友即使有管理职责也不可发布', async () => {
+test('游客只看心愿和回复，名单及作者筛选需登录，亲友无法通过冒用管理职责发布', async () => {
   assert.deepEqual(await list(null), { items: [], next: null, total: 0 });
-  for (const actor of [friend, friendAdmin, friendOwner]) await publish(actor, {}, 403);
+  await publish(friend, {}, 403);
+  for (const role of ['ADMIN', 'SUPER_ADMIN']) await publish(friend, { role, membership: 'MEMBER' }, 403);
   await publish(null, {}, 401);
   const item = await publish(author);
   const { id } = item;
@@ -254,7 +253,14 @@ test('同一账号并发点兴趣只计一次，撤销再点复用原提醒，�
 
 test('多人同时表达兴趣，跨服同名名单分别保留，十人分页不重复', async () => {
   const { id } = await publish(owner);
-  const people = [friend, reader, admin, author, friendAdmin, friendOwner];
+  const people = [
+    friend,
+    reader,
+    admin,
+    author,
+    await member(db, { membership: 'FRIEND' }),
+    await member(db)
+  ];
   const extras = [];
   for (let i = 0; i < 6; i++) extras.push((await makeAccount(db)).account);
   await db.wishInterest.createMany({
@@ -300,7 +306,7 @@ test('编辑更换和清空封面撤销旧图，拒绝其他人的图和错类�
     next = await image(author);
   const foreign = await image(friend),
     attachment = await image(author, 'wish-reply');
-  await publish(friendAdmin, { coverUrl: initial.preview }, 403);
+  await publish(friend, { coverUrl: initial.preview }, 403);
   const first = await publish(author, { coverUrl: initial.preview });
   const { id } = first;
   const snapshot = (await cards(null, [id])).items[0];
