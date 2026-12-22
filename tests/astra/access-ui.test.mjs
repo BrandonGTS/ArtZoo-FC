@@ -31,7 +31,7 @@ test('退出后旧资料的成员和超管标记不会恢复权限，中断提�
   assert.equal(previewRestriction('/profile/' + other, guest), 'login');
 });
 
-test('管理中心独立于普通栏目，参与身份和管理职责分别控制发起、报名和抽奖', () => {
+test('管理中心独立于普通栏目，亲友即使带有旧管理标记也不能管理或发起抽奖', () => {
   assert.equal(getStandalonePage(managementPath).label, '管理中心');
   assert.equal(getStandalonePage(managementPath + '-extra'), undefined);
   assert.equal(getPreviewPage(managementPath), undefined);
@@ -39,24 +39,21 @@ test('管理中心独立于普通栏目，参与身份和管理职责分别控�
     for (const membership of ['其他亲友', '正式成员']) {
       const access = previewAccess(owner, membership, role);
       const member = membership === '正式成员';
-      const admin = role !== 'NONE';
+      const admin = member && role !== 'NONE';
       assert.equal(access.admin, admin);
-      assert.equal(access.superAdmin, role === 'SUPER_ADMIN');
+      assert.equal(access.superAdmin, member && role === 'SUPER_ADMIN');
       assert.equal(access.canHost, member);
       assert.equal(access.canPublishWish, member);
-      assert.equal(access.canCreateLottery, member || admin);
+      assert.equal(access.canCreateLottery, member);
       assert.equal(access.canEnterLottery('MEMBER'), member);
       assert.equal(access.canEnterLottery('MEMBER_FRIEND'), true);
       assert.equal(previewRestriction(managementPath, access), admin ? undefined : 'management');
-      assert.equal(previewRestriction('/lotteries/new', access), member || admin ? undefined : 'lottery');
-      for (const path of [
-        '/wishes/new',
-        '/wishes/' + other + '/activity',
-        '/activities/new',
-        '/activities/' + other + '/edit'
-      ]) {
+      assert.equal(previewRestriction('/lotteries/new', access), member ? undefined : 'lottery');
+      assert.equal(previewRestriction('/wishes/new', guest), 'login');
+      assert.equal(previewRestriction('/wishes/new', access), member ? undefined : 'wish');
+      for (const path of ['/activities/new', '/activities/' + other + '/edit']) {
         assert.equal(previewRestriction(path, guest), 'login');
-        assert.equal(previewRestriction(path, access), member ? undefined : 'wish');
+        assert.equal(previewRestriction(path, access), member ? undefined : 'activity');
       }
     }
   }

@@ -16,7 +16,7 @@ const uid = () => crypto.randomUUID();
 const me = uid(),
   id = uid();
 const member = previewAccess('member', '正式成员', 'NONE', me);
-const friend = previewAccess('friend', '其他亲友', 'ADMIN', me);
+const friend = previewAccess('friend', '其他亲友', 'NONE', me);
 const owner = previewAccess('member', '正式成员', 'SUPER_ADMIN', me);
 const guest = previewAccess('anonymous', '其他亲友', 'NONE');
 const serverNow = '2028-02-28T15:59:59.999Z',

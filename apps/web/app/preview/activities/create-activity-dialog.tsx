@@ -20,6 +20,7 @@ import { Button, ConfigProvider, DatePicker, Input, InputNumber, Select, TimePic
 import zhCN from 'antd/locale/zh_CN';
 import dayjs, { type Dayjs } from 'dayjs';
 import utc from 'dayjs/plugin/utc';
+import 'dayjs/locale/zh-cn';
 import {
   type CSSProperties,
   type FormEvent,
@@ -452,7 +453,6 @@ export default function CreateActivityDialog({
   calendarCard,
   referenceHasActivities,
   editing: initial,
-  wish: source,
   onClose,
   onPublished
 }: {
@@ -461,20 +461,13 @@ export default function CreateActivityDialog({
   calendarCard: HTMLDivElement | null;
   referenceHasActivities: boolean;
   editing?: PreviewActivity;
-  wish?: { id: string; title: string; version: number };
   onClose(): void;
   onPublished(result: { id: string; startsAt: string }): void;
 }) {
   const { viewerId, access, reviews } = usePreviewAccount();
   const [editing, setEditing] = useState(initial);
-  // Changing or replacing the draft never updates the source version.
-  const [wish] = useState(() =>
-    !initial && source ? { id: source.id, title: source.title, version: source.version } : undefined
-  );
   const [chosenDay, rememberDay] = useState<string>();
-  const [draft, setDraft] = useState(() =>
-    editing ? draftFromActivity(editing) : createActivityDraft(wish?.title)
-  );
+  const [draft, setDraft] = useState(() => (editing ? draftFromActivity(editing) : createActivityDraft()));
   const [feedback, setFeedback] = useState('');
   const disconnected = useOffline();
   const [issue, setIssue] = useState<PreviewActivityIssue>();
@@ -488,8 +481,8 @@ export default function CreateActivityDialog({
   const [error, fail] = useState('');
   const [templateMenu, menu] = useState<TemplateAction>();
   const [conflict, setConflict] = useState(false);
-  const staleWish = !!wish && conflict;
-  const returnToWish = useRef<HTMLButtonElement>(null);
+  // A private offline meeting point must not be copied into a game activity.
+  const meetings = useRef<Partial<Record<PreviewActivityDraft['kind'], string>>>({});
   const [confirmReload, askReload] = useState(false);
   const active = useRef<AbortController>(undefined);
   const busy = !!status;
@@ -505,11 +498,7 @@ export default function CreateActivityDialog({
   );
   const formId = useId();
   const coverErrorId = formId + '-cover-error';
-  const wishErrorId = formId + '-wish-error';
   const albumHintId = formId + '-album-hint';
-  useLayoutEffect(() => {
-    if (open && staleWish) returnToWish.current?.focus();
-  }, [open, staleWish]);
   useLayoutEffect(() => {
     if (!open || !issue) return;
     const field = document.getElementById(formId)?.querySelector(`[data-activity-field="${issue.field}"]`);
@@ -607,6 +596,7 @@ export default function CreateActivityDialog({
   }
 
   function loadDraft(next: PreviewActivityDraft) {
+    meetings.current = {};
     cover.clear();
     setDraft(next);
     setIssue(undefined);
@@ -648,7 +638,6 @@ export default function CreateActivityDialog({
 
   async function submit(command: ActivityCommand) {
     if (disconnected || readingCover || active.current || published.current || !access.canHost) return;
-    if (staleWish && command.action === 'create') return;
     const template = command.action === 'template-save';
     const remove = command.action === 'template-remove';
     if (!remove) {
@@ -700,7 +689,7 @@ export default function CreateActivityDialog({
       fail(message);
       if (code === 'FORBIDDEN') reviews.refresh();
       if (code === 'CONFLICT' || code === 'NOT_FOUND') {
-        if (editing || (wish && command.action === 'create')) setConflict(true);
+        if (editing) setConflict(true);
         window.dispatchEvent(new Event(activityChanged));
       }
     } finally {
@@ -768,7 +757,7 @@ export default function CreateActivityDialog({
 
   function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editing) return void submit({ action: 'create', wish, createAlbum });
+    if (!editing) return void submit({ action: 'create', createAlbum });
     if (!editing.scheduleVersion) return fail('无法确认活动版本，请重新打开。');
     void submit({
       action: 'edit',
@@ -778,6 +767,19 @@ export default function CreateActivityDialog({
     });
   }
 
+  const meetingField = (
+    <Field label="集合说明（选填）" {...fieldFeedback('meeting')}>
+      {(control) => (
+        <Input
+          {...control}
+          value={draft.meeting}
+          placeholder="仅登录后可见"
+          count={{ max: 2000, strategy: (value) => Array.from(value).length }}
+          onChange={(event) => update('meeting', event.target.value)}
+        />
+      )}
+    </Field>
+  );
   const startField = (
     <Field
       label={editingSeries ? '本期开始时间' : series ? '首期开始时间' : '开始时间'}
@@ -835,7 +837,7 @@ export default function CreateActivityDialog({
     <PaperModal
       open={open}
       width={1200}
-      title={editing ? '编辑活动' : wish ? '心愿转为活动' : '创建活动'}
+      title={editing ? '编辑活动' : '创建活动'}
       footer={null}
       closable={false}
       keyboard={!busy && !templateMenu && !confirmReload}
@@ -891,20 +893,18 @@ export default function CreateActivityDialog({
           <div className={styles.formContent} inert={busy}>
             {!editing && (
               <section className={styles.section} ref={templateSection}>
-                {wish && (
-                  <p className={styles.caption} style={{ overflowWrap: 'anywhere' }}>
-                    发布后将关联心愿「{wish.title}」。感兴趣的人会收到通知，仍需自行报名。
-                  </p>
-                )}
                 <div className={styles.kindField}>
                   <Choices
                     label="活动类型"
                     value={draft.kind}
                     options={kinds}
                     onChange={(kind) => {
+                      meetings.current[draft.kind] = draft.meeting;
+                      const meeting = meetings.current[kind] ?? '';
                       setDraft((current) => ({
                         ...current,
                         kind,
+                        meeting,
                         mode: kind === 'offline' ? 'SINGLE' : current.mode,
                         seatRequirements: [],
                         unlimited: kind === 'offline' && current.unlimited,
@@ -1013,16 +1013,7 @@ export default function CreateActivityDialog({
                           />
                         )}
                       </Field>
-                      <Field label="集合说明（选填）" {...fieldFeedback('meeting')}>
-                        {(control) => (
-                          <Input
-                            {...control}
-                            value={draft.meeting}
-                            count={{ max: 2000, strategy: (value) => Array.from(value).length }}
-                            onChange={(event) => update('meeting', event.target.value)}
-                          />
-                        )}
-                      </Field>
+                      {meetingField}
                     </div>
                   )}
                 </section>
@@ -1250,7 +1241,7 @@ export default function CreateActivityDialog({
                 </div>
                 {startField}
                 <p className={styles.caption}>
-                  改期只影响本期。活动安排和参与要求会同步到所有未开始、未取消的期次。
+                  改期只影响本期。{duty && '集合说明、'}活动安排和参与要求会同步到所有未开始、未取消的期次。
                 </p>
                 {changesStart && (
                   <div className={styles.field} data-activity-field="rescheduleAgreement">
@@ -1283,6 +1274,7 @@ export default function CreateActivityDialog({
                 <h2>活动说明</h2>
                 <span>安排和参与要求合计最多 2000 字</span>
               </div>
+              {duty && meetingField}
               <AgendaFields
                 entries={draftAgendaEntries(draft.agenda)}
                 startsAt={draft.startsAt}
@@ -1386,16 +1378,6 @@ export default function CreateActivityDialog({
                 {error}
               </p>
             )}
-            {staleWish && (
-              <>
-                <p id={wishErrorId} className={styles.notice}>
-                  请返回心愿查看最新状态。离开前可先将草稿保存为活动模板。
-                </p>
-                <Button ref={returnToWish} aria-describedby={wishErrorId} onClick={onClose} disabled={busy}>
-                  返回心愿
-                </Button>
-              </>
-            )}
             {conflict && editing && (
               <Button onClick={() => askReload(true)} disabled={disconnected || busy}>
                 重新读取活动
@@ -1409,7 +1391,6 @@ export default function CreateActivityDialog({
                 disconnected ||
                 readingCover ||
                 blocked ||
-                staleWish ||
                 (editingSeries && !canChangeStart) ||
                 !access.canHost
               }

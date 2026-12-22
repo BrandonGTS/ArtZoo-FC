@@ -333,12 +333,14 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                         </dd>
                       </div>
                     )}
-                    {access.signed && activity.scene === 'OFFLINE' && activity.meetingInstructions && (
-                      <div className={styles.meetingInstructions}>
-                        <dt>集合说明</dt>
-                        <dd>{activity.meetingInstructions}</dd>
-                      </div>
-                    )}
+                    {access.signed &&
+                      (activity.scene === 'OFFLINE' || activity.dutyType) &&
+                      activity.meetingInstructions && (
+                        <div className={styles.meetingInstructions}>
+                          <dt>集合说明</dt>
+                          <dd>{activity.meetingInstructions}</dd>
+                        </div>
+                      )}
                   </dl>
                 </section>
                 <section className={styles.section}>

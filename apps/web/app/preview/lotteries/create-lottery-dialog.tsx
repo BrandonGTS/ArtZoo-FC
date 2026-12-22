@@ -632,7 +632,7 @@ export default function CreateLotteryDialog({ close }: { close(): void }) {
         wrapProps={{ inert: secondary }}
       >
         {access.signed ? (
-          <p role="alert">仅正式成员和管理员可以发起抽奖。</p>
+          <p role="alert">仅正式成员可以发起抽奖。</p>
         ) : (
           <>
             <p>请先登录后再发起抽奖。</p>

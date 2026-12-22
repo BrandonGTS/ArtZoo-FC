@@ -72,14 +72,14 @@ function EditMember({
   const reasonField = useRef<HTMLDivElement>(null);
   const changes = memberChanges(member, next);
   const payload = memberUpdate(access, member, next, reason);
+  const canEditMembership = editable && member.role === 'NONE' && next.role === 'NONE';
+  const canEditRole = editable && member.membership === '正式成员' && next.membership === '正式成员';
   const title =
-    changes.length > 1
-      ? '确认调整成员信息？'
-      : next.role !== member.role
-        ? next.role === 'ADMIN'
-          ? '设为管理员？'
-          : '解除管理职责？'
-        : '确认调整参与身份？';
+    next.role !== member.role
+      ? next.role === 'ADMIN'
+        ? '设为管理员？'
+        : '解除管理职责？'
+      : '确认调整参与身份？';
   const duty = next.role === 'ADMIN' ? '可处理申诉和留言、管理公告。' : '不能进入管理中心。';
   const self = member.id === access.accountId;
   const blocked = self
@@ -209,7 +209,7 @@ function EditMember({
           <section className={s.setting}>
             <div className={s.field}>
               <strong>参与身份</strong>
-              {editable ? (
+              {canEditMembership ? (
                 <Choices
                   label="参与身份"
                   options={['正式成员', '其他亲友'] as const}
@@ -217,15 +217,21 @@ function EditMember({
                   choose={(membership) => set({ ...next, membership })}
                 />
               ) : (
-                <strong>{member.membership}</strong>
+                <strong>{next.membership}</strong>
               )}
             </div>
-            {editable && <p>{membershipHint(next.membership)}</p>}
+            {editable && (
+              <p>
+                {member.role === 'ADMIN'
+                  ? '如需改为其他亲友，请先解除管理职责并保存。'
+                  : membershipHint(next.membership)}
+              </p>
+            )}
           </section>
           <section className={s.setting}>
             <div className={s.field}>
               <strong>管理职责</strong>
-              {editable ? (
+              {canEditRole ? (
                 <Choices
                   label="管理职责"
                   options={['无', '管理员']}
@@ -233,10 +239,12 @@ function EditMember({
                   choose={(label) => set({ ...next, role: label === '管理员' ? 'ADMIN' : 'NONE' })}
                 />
               ) : (
-                <strong>{duties[member.role]}</strong>
+                <strong>{duties[next.role]}</strong>
               )}
             </div>
-            {editable && <p>{duty}</p>}
+            {editable && (
+              <p>{canEditRole ? duty : '只有正式成员能担任管理员。任命前请先保存正式成员身份。'}</p>
+            )}
           </section>
           <section className={s.setting}>
             <div className={s.field}>
@@ -280,7 +288,7 @@ export default function Members() {
         <Button
           onClick={async () => {
             const user = await refresh();
-            if (user?.role === 'SUPER_ADMIN') deny(false);
+            if (user?.membership === '正式成员' && user.role === 'SUPER_ADMIN') deny(false);
           }}
         >
           重新确认

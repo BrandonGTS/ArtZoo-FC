@@ -13,8 +13,6 @@ import MenuIcon from '../profile/menu-icon';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { usePreviewAccount } from '../profile/preview-account';
 import { WishEdit } from './wish-composer';
-import { activitySource } from './wish-activity';
-import WishActivityDialog from './wish-activity-dialog';
 import RelatedLink from './related-link';
 import { mayRemove, readInterested, type Removal } from './wish-discussion-client';
 import { Discussion, useDiscussion } from '../../../components/discussion-comments';
@@ -103,7 +101,6 @@ function Sheet(props: DetailProps) {
   const thread = useDiscussion(id, replyId, !!wish, detail.revision);
   const [expanded, toggle] = useState(false);
   const [editing, edit] = useState(false);
-  const [converting, convert] = useState(false);
   const [deleting, ask] = useState<Removal>();
   const returnFocus = useRef<HTMLElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -114,6 +111,7 @@ function Sheet(props: DetailProps) {
       <PreviewManagementMenu
         label={reply ? reply.author + '的回复管理操作' : '心愿管理操作'}
         menuDisabled={busy || !!deleting}
+        edit={!reply && target.mine ? { label: '编辑心愿', open: editWish } : undefined}
         canDelete={target.mine}
         canModerate={access.superAdmin && !target.mine}
         onRequestDelete={(reason) => {
@@ -134,15 +132,6 @@ function Sheet(props: DetailProps) {
   return (
     <>
       {contextHolder}
-      {converting && (
-        <WishActivityDialog
-          id={id}
-          close={() => {
-            convert(false);
-            detail.refresh();
-          }}
-        />
-      )}
       <div className="wb-detail-toolbar">
         <button type="button" ref={back} className="wb-back" data-back onClick={onClose}>
           ← {backLabel}
@@ -239,18 +228,7 @@ function Sheet(props: DetailProps) {
                 {wish.count} 人感兴趣
               </span>
             )}
-            {logged && wish.mine && (
-              <button
-                className="wb-cancel"
-                type="button"
-                disabled={busy}
-                aria-haspopup="dialog"
-                onClick={editWish}
-              >
-                编辑心愿
-              </button>
-            )}
-            {wish.activity ? (
+            {wish.activity && (
               <RelatedLink
                 source={'wish:' + id}
                 href={'/activities/' + wish.activity.id}
@@ -259,21 +237,7 @@ function Sheet(props: DetailProps) {
               >
                 查看活动{wish.activity.canceled && '（已取消）'}
               </RelatedLink>
-            ) : activitySource(wish, access) ? (
-              <RelatedLink
-                source={'wish:' + id}
-                href={'/wishes/' + id + '/activity'}
-                ready={ready}
-                action="wb-primary"
-                openLocally={() => {
-                  if (onBoard()) return false;
-                  convert(true);
-                  return true;
-                }}
-              >
-                转为活动
-              </RelatedLink>
-            ) : null}
+            )}
           </div>
           {logged && wish.count > 0 && expanded && <InterestList key={wish.count} wishId={id} />}
           <Discussion id={id} thread={thread} ready={ready} menu={menu} changed={detail.changed} />

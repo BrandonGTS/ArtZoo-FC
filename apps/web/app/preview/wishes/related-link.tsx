@@ -19,16 +19,14 @@ export default function RelatedLink({
   children,
   ready = true,
   dialog = true,
-  action,
-  openLocally
+  action
 }: {
   href: string;
   source: string;
   children: ReactNode;
   ready?: boolean;
   dialog?: boolean;
-  action?: 'wb-primary' | 'wb-cancel';
-  openLocally?(): boolean;
+  action?: 'wb-cancel';
 }) {
   const ref = useRef<HTMLAnchorElement>(null);
   const path = usePathname();
@@ -58,7 +56,6 @@ export default function RelatedLink({
       aria-haspopup={dialog ? 'dialog' : undefined}
       onNavigate={(event) => {
         event.preventDefault();
-        if (openLocally?.()) return;
         const link = ref.current;
         if (link) {
           const token = crypto.randomUUID();

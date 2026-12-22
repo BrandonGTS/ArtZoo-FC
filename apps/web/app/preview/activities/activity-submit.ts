@@ -12,9 +12,8 @@ import {
 } from './preview-activity-draft';
 
 export type ActivityTemplateRecord = { id: string; version: number; template: PreviewActivityTemplate };
-type WishReference = { id: string; version: number };
 export type ActivityCommand =
-  | { action: 'create'; wish?: WishReference; createAlbum?: boolean }
+  | { action: 'create'; createAlbum?: boolean }
   | { action: 'edit'; id: string; scheduleVersion: number; rescheduleAgreed?: true }
   | { action: 'template-save'; id?: string; version?: number }
   | { action: 'template-remove'; id: string; version: number };
@@ -27,6 +26,10 @@ type Write = (path: string, body: object, requestId: string) => Promise<unknown>
 
 function invalid(message: string): never {
   throw new AccountApiError({ code: 'VALIDATION_ERROR', message });
+}
+
+function wishFields(value: object) {
+  return 'wishId' in value || 'wishVersion' in value || 'wish' in value;
 }
 
 function descriptionFields(draft: PreviewActivityDraft) {
@@ -71,36 +74,19 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
       ? seats.map(({ requirement }, index) => draft.seatRequirements[index] ?? requirement)
       : [],
     location: offline ? draft.location.trim() : '',
-    meeting: offline ? draft.meeting.trim() : '',
+    meeting: offline || duty ? draft.meeting.trim() : '',
     registrationLeadMinutes: offline ? (draft.registrationLeadMinutes ?? 0) : undefined,
     artwork: artwork || undefined
   };
 }
 
-// Only publishing can link a wish. Keep its original version out of reusable templates.
-function createFields(viewer: string, { wish, createAlbum }: Extract<ActivityCommand, { action: 'create' }>) {
+function createFields(viewer: string, { createAlbum }: Extract<ActivityCommand, { action: 'create' }>) {
   if (createAlbum !== undefined && typeof createAlbum !== 'boolean') invalid('请重新选择是否创建活动相册。');
-  const fields = { expectedViewer: viewer, ...(createAlbum ? { createAlbum: true } : {}) };
-  if (wish === undefined) return fields;
-  if (
-    !wish ||
-    typeof wish.id !== 'string' ||
-    !isMemberId(wish.id) ||
-    !Number.isSafeInteger(wish.version) ||
-    wish.version < 1
-  )
-    invalid('请返回心愿，重新读取最新内容。');
-  return { ...fields, wishId: wish.id, wishVersion: wish.version };
+  return { expectedViewer: viewer, ...(createAlbum ? { createAlbum: true } : {}) };
 }
 
 function receiptMatches(row: Partial<Published>, draft: PreviewActivityDraft, command: ActivityCommand) {
-  const wish = command.action === 'create' ? command.wish : undefined;
-  if (
-    wish
-      ? row.wishId !== wish.id || row.wishVersion !== wish.version + 1
-      : row.wishId !== undefined || row.wishVersion !== undefined
-  )
-    return false;
+  if (wishFields(row)) return false;
   if (command.action === 'create' && command.createAlbum) {
     if (typeof row.albumId !== 'string' || !isMemberId(row.albumId)) return false;
   } else if (row.albumId !== undefined) return false;
@@ -163,11 +149,18 @@ export function activityWriter(owner: string, send: Write = apiWrite) {
   return async (viewer: string, command: ActivityCommand, draft: PreviewActivityDraft, options: Options) => {
     options.signal.throwIfAborted();
     if (owner !== viewer || !isMemberId(viewer)) invalid('账号已变更，请重新打开活动。');
+    if (wishFields(command) || wishFields(draft)) invalid('心愿不再支持转为活动，请从活动日历重新发起。');
     const { action, ...fields } = command;
     let body: object = fields;
     if (action === 'edit' && draft.mode === 'SERIES') {
       if (!isDraftSeries(draft) || !draft.startsAt) invalid('请选择有效的本期开始时间。');
-      body = { ...fields, draft: descriptionFields(draft) };
+      body = {
+        ...fields,
+        draft: {
+          ...descriptionFields(draft),
+          ...(draft.kind === 'duty' ? { meeting: draft.meeting.trim() } : {})
+        }
+      };
     } else if (action !== 'template-remove') {
       const params = command.action === 'create' ? createFields(viewer, command) : fields;
       const state = activityPayload(draft, options.cover ? '' : draft.artwork);

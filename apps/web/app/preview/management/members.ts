@@ -69,6 +69,8 @@ export function memberUpdate(
   const { membership, role } = next;
   if (role !== 'NONE' && role !== 'ADMIN') return;
   if (membership !== '正式成员' && membership !== '其他亲友') return;
+  if (member.role === 'ADMIN' && membership !== member.membership) return;
+  if (role === 'ADMIN' && (membership !== '正式成员' || member.membership !== '正式成员')) return;
   if (member.membership === membership && member.role === role) return;
   return { id: member.id, version: member.version, role, membership, disabled: false, reason: reason.trim() };
 }

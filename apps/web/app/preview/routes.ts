@@ -25,7 +25,7 @@ const tabs = new Map([
 const main = [...previewPages, ...standalonePages];
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const publicIds = ['notice', 'commentId', 'photoId', 'periodActivityId'];
-const child = /^\/(daily|activities|album|wishes|lotteries|profile)\/([^/]+)(?:\/(edit|activity))?$/;
+const child = /^\/(daily|activities|album|wishes|lotteries|profile)\/([^/]+)(?:\/(edit))?$/;
 const token = /^\/invite\/[A-Za-z0-9_-]{43}$/;
 const create = new Set(['wishes', 'activities', 'lotteries']);
 
@@ -35,9 +35,7 @@ function validPage(path: string) {
   if (!parts) return false;
   const [, section, id, action] = parts;
   if (id === 'new') return !action && create.has(section!);
-  return (
-    uuid.test(id!) && (!action || section === 'wishes' || (section === 'activities' && action === 'edit'))
-  );
+  return uuid.test(id!) && (!action || section === 'wishes' || section === 'activities');
 }
 
 // Only identifiers and public display filters can cross an alias or a sign-in boundary.

@@ -91,14 +91,14 @@ test('身份变化恰在计划毫秒时按序号处理，纯角色变动带来�
   const event = await ready([included, excluded]);
   const first = included.account.version;
   await membership(owner, included, 'MEMBER', due - 3, 'ADMIN');
-  await membership(owner, included, 'FRIEND', due, 'ADMIN');
+  await membership(owner, included, 'MEMBER', due, 'NONE');
   await membership(owner, included, 'FRIEND', due, 'NONE');
   await membership(owner, included, 'MEMBER', due, 'NONE');
   const rows = await facts(included);
   assert.deepEqual(
     rows.map((x) => [x.at.getTime(), x.version, x.beforeMembership, x.membership]),
     [
-      [due, first + 2, 'MEMBER', 'FRIEND'],
+      [due, first + 3, 'MEMBER', 'FRIEND'],
       [due, first + 4, 'FRIEND', 'MEMBER']
     ]
   );

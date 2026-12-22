@@ -81,7 +81,7 @@ test('北京月末最后一毫秒和下月零时属于两天，跨日旧日期�
 });
 
 test('同一天多请求并发含同号重复，只记第一笔。后续签到间断按真实时刻升序返回', async () => {
-  const actor = await member(db, { role: 'ADMIN', membership: 'FRIEND' });
+  const actor = await member(db, { membership: 'FRIEND' });
   const key = randomUUID();
   const commands = [key, key, ...Array.from({ length: 5 }, () => randomUUID())];
   const results = await Promise.all(

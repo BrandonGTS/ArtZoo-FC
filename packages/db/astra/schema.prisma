@@ -50,6 +50,7 @@ enum AdminRole {
   SUPER_ADMIN
 }
 
+/// Account_admin_member permits management roles only for formal members.
 /// Account_versions keeps password and profile versions positive.
 /// Account_cover_position bounds both cover coordinates to percentages.
 /// Account_origin captures creation. Account_eligibility counts every actual eligibility change.
@@ -559,7 +560,7 @@ model FeaturedBoard {
   version Int    @default(0)
 }
 
-/// Activity_fields enforces time order, supported scenes, required text, capacity and revision bounds.
+/// Activity_fields enforces time, text, capacity and version bounds. Only offline and duty activities may have meeting notes.
 /// Activity_period pairs each series id with a 1-based, stable period number.
 model Activity {
   qqListings           QqListing[]

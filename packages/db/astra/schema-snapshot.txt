@@ -250,6 +250,7 @@ $function$
   列 "coverX" integer NOT NULL DEFAULT 50
   列 "coverY" integer NOT NULL DEFAULT 50
   列 "eligibilityUpdates" integer NOT NULL DEFAULT 0
+  约束 "Account_admin_member" CHECK (role = 'NONE'::"AdminRole" OR membership = 'MEMBER'::"Membership")
   约束 "Account_cover_position" CHECK ("coverX" >= 0 AND "coverX" <= 100 AND "coverY" >= 0 AND "coverY" <= 100)
   约束 "Account_pkey" PRIMARY KEY (id)
   约束 "Account_versions" CHECK (version > 0 AND "authVersion" > 0)
@@ -318,7 +319,7 @@ $function$
   列 "seriesId" uuid
   列 "settledAt" timestamp(3) with time zone
   约束 "Activity_creatorId_fkey" FOREIGN KEY ("creatorId") REFERENCES "Account"(id) ON UPDATE CASCADE ON DELETE RESTRICT
-  约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR (kind::text = ANY (ARRAY['duty'::character varying, 'social'::character varying]::text[])) AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
+  约束 "Activity_fields" CHECK ("endsAt" > "startsAt" AND "registrationClosesAt" <= "startsAt" AND "scheduleVersion" > 0 AND "rosterVersion" >= 0 AND char_length(title::text) > 0 AND char_length(requirements::text) > 0 AND jsonb_typeof(agenda) = 'array'::text AND jsonb_array_length(agenda) > 0 AND (capacity IS NULL OR capacity >= 1 AND capacity <= 200) AND (kind::text = 'offline'::text OR capacity IS NOT NULL) AND (kind::text = 'offline'::text AND address IS NOT NULL AND char_length(address::text) > 0 OR kind::text = 'duty'::text AND address IS NULL OR kind::text = 'social'::text AND address IS NULL AND meeting IS NULL) AND (kind::text = 'duty'::text AND "dutyName" IS NOT NULL AND "dutyType" IS NOT NULL AND composition IS NOT NULL OR kind::text <> 'duty'::text AND "dutyName" IS NULL AND "dutyType" IS NULL AND "dutyId" IS NULL))
   约束 "Activity_period" CHECK ("seriesId" IS NULL AND "periodNumber" IS NULL OR "seriesId" IS NOT NULL AND "periodNumber" IS NOT NULL AND "periodNumber" >= 1 AND "periodNumber" <= 10 AND kind::text <> 'offline'::text AND "continuedAt" IS NULL)
   约束 "Activity_pkey" PRIMARY KEY (id)
   约束 "Activity_seriesId_fkey" FOREIGN KEY ("seriesId") REFERENCES "ActivitySeries"(id) ON UPDATE CASCADE ON DELETE RESTRICT

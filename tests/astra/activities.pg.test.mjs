@@ -68,14 +68,11 @@ const any = { kind: 'ANY' };
 const job = (name) => ({ kind: 'JOB', job: name });
 const role = (name) => ({ kind: 'ROLE', role: name });
 
-test('发起须正式成员，角色不能抵扣。未经授权不得改期或冒用旧会话', async () => {
+test('发起须正式成员，亲友不能冒用管理职责。未经授权不得改期或冒用旧会话', async () => {
   await create(null, {}, { status: 401 });
-  for (const actor of [
-    friend,
-    await member(db, { membership: 'FRIEND', role: 'ADMIN' }),
-    await member(db, { membership: 'FRIEND', role: 'SUPER_ADMIN' })
-  ])
-    await create(actor, {}, { status: 403 });
+  await create(friend, {}, { status: 403 });
+  for (const role of ['ADMIN', 'SUPER_ADMIN'])
+    await create(friend, { membership: 'MEMBER', role }, { status: 403 });
   const creator = await member(db);
   const fields = { startsAt: clock('01-08'), title: '本人管理的聚会' };
   const item = await create(creator, fields);

@@ -62,7 +62,7 @@ export function authorize(ctx: Pick<Context, 'actor'>, access: Access) {
   const user = signed(ctx);
   if (access === 'owner' && user.role !== 'SUPER_ADMIN') forbidden();
   if (access === 'admin' && user.role !== 'ADMIN' && user.role !== 'SUPER_ADMIN') forbidden();
-  if (access === 'member' && user.membership !== 'MEMBER') forbidden();
+  if (access !== 'user' && user.membership !== 'MEMBER') forbidden();
 }
 export function id(value: unknown, field = 'id'): string {
   if (typeof value !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value))

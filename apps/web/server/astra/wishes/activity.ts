@@ -1,73 +1,7 @@
-import { lock, type Activity, type Tx } from '@artzoo/db/astra';
-import {
-  assertVersion,
-  conflict,
-  forbidden,
-  id,
-  integer,
-  missing,
-  signed,
-  type Actor,
-  type Context
-} from '../contract';
-import { notifyAll, type EventNotice } from '../messages/deliver';
+import type { Activity, Tx } from '@artzoo/db/astra';
+import type { Actor } from '../contract';
 
-// All callers take the calendar lock before claiming a wish. Interest changes
-// serialize on this same wish id, even if the actor has another session open.
-export async function claimWish(tx: Tx, ctx: Context) {
-  const { wishId, wishVersion } = ctx.body;
-  if (wishId === undefined && wishVersion === undefined) return;
-  const key = id(wishId, 'wishId');
-  const expected = integer(wishVersion, 'wishVersion', 1, 2147483647);
-  await lock(tx, 'wish:' + key);
-  const row = await tx.wish.findUnique({
-    where: { id: key },
-    select: { authorId: true, version: true, deletedAt: true, link: { select: { activityId: true } } }
-  });
-  if (!row || row.deletedAt) missing();
-  if (signed(ctx).id !== row.authorId) forbidden();
-  if (row.link) conflict('这张心愿已有相关活动。');
-  assertVersion(expected, row.version);
-  await lock(tx, 'wish-board');
-  return key;
-}
-
-export function linkedNotice(
-  wishId: string,
-  actorId: string,
-  recipientId: string,
-  createdAt: Date
-): EventNotice {
-  return {
-    recipientId,
-    actorId,
-    createdAt,
-    eventKey: 'wish-activity:' + wishId,
-    source: 'wish-activity',
-    subjectId: wishId,
-    type: '心愿'
-  };
-}
-
-export async function bindWish(tx: Tx, ctx: Context, wishId: string, activityId: string) {
-  const now = ctx.now;
-  await tx.wishActivity.create({ data: { wishId, activityId, createdAt: now } });
-  const { version, authorId } = await tx.wish.update({
-    where: { id: wishId },
-    data: { version: { increment: 1 } },
-    select: { version: true, authorId: true }
-  });
-  const audience = await tx.wishInterest.findMany({
-    where: { wishId, account: { disabledAt: null } },
-    select: { accountId: true }
-  });
-  await notifyAll(
-    tx,
-    audience.map((r) => linkedNotice(wishId, authorId, r.accountId, now))
-  );
-  return { wishId, wishVersion: version };
-}
-
+// Historical links and their original notices stay readable after publishing was retired.
 export async function originWish(tx: Tx, row: Activity) {
   const ref = await tx.wishActivity.findFirst({
     where: {

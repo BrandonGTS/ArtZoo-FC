@@ -460,3 +460,31 @@ test('确认与首期退出并发，只允许一方提交，不得复制已退�
   assert.equal((await notes(event.id, 'activity-formed')).length, formed ? 1 : 0);
   assert.equal((await notes(event.id, 'activity-withdrawn')).length, formed ? 0 : 1);
 });
+
+test('长期副本的集合说明随活动说明更新，旧表单省略字段时保留，未登录不可见', async () => {
+  const creator = await member(db);
+  const event = await create(creator, {
+    kind: 'duty',
+    composition: 'CUSTOM',
+    customCapacity: 1,
+    meeting: '队伍密码仅在游戏内发放'
+  });
+  await register(friend, await detail(friend, event.id), 1, '骑士');
+  await formation(creator, await detail(creator, event.id));
+  const second = await detail(creator, event.ids[1]);
+  assert.equal(second.meetingInstructions, '队伍密码仅在游戏内发放');
+  await write(creator, 'edit', seriesEdit(second, { meeting: '🌙'.repeat(2001) }), { status: 400 });
+  await write(creator, 'edit', seriesEdit(second, { meeting: '  改到游戏南门  ' }));
+  const updated = await detail(creator, event.ids[1]);
+  await write(creator, 'edit', seriesEdit(updated));
+  for (const id of event.ids) {
+    assert.equal((await detail(friend, id)).meetingInstructions, '改到游戏南门');
+    assert.ok(!Object.hasOwn(await detail(null, id), 'meetingInstructions'));
+  }
+  const alerts = await notes(second.id, 'activity-updated');
+  assert.equal(alerts.length, 1);
+  const notice = await dataOf(
+    await request('inbox/notice', { cookie: friend.cookie, query: { id: alerts[0].id } })
+  );
+  assert.ok(!JSON.stringify(notice).includes('改到游戏南门'));
+});

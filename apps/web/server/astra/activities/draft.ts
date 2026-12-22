@@ -190,8 +190,15 @@ function repetition(raw: Input, start: Date | null, duration: number) {
   if (starts.length < 2) invalid('seriesEndDate', '长期活动至少需要两期。');
   return { starts, fields: { weekdays, seriesEnd, periodCount, seriesEndOffset } };
 }
+// An old open form must not silently turn into an unrelated event.
+export function rejectWishFields(raw: Input) {
+  if ('wishId' in raw || 'wishVersion' in raw || 'wish' in raw)
+    invalid('draft', '心愿不再支持转为活动，请从活动日历重新发起。');
+}
+
 export function parseDraft(input: unknown, template = false) {
   const raw = object(input, 'draft');
+  rejectWishFields(raw);
   const kind = choice(raw.kind, ['duty', 'social', 'offline'] as const, 'kind');
   const mode = choice(raw.mode, ['SINGLE', 'SERIES'] as const, 'mode');
   const title = text(raw.title, 'title', 100);
@@ -202,7 +209,7 @@ export function parseDraft(input: unknown, template = false) {
   const { fields, seats } = arrange(kind, raw);
   const { agenda, requirements } = explanation(raw, duration);
   const address = kind === 'offline' ? text(raw.location, 'location', 500) : null;
-  const meeting = kind === 'offline' ? text(raw.meeting ?? '', 'meeting', 2000, 0) : null;
+  const meeting = kind === 'social' ? null : text(raw.meeting ?? '', 'meeting', 2000, 0);
   const lead =
     kind === 'offline'
       ? integer(raw.registrationLeadMinutes ?? 0, 'registrationLeadMinutes', 0, 2147483647)

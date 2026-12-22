@@ -12,7 +12,7 @@ let isolated, db, owner, other, admin, ordinary;
 before(async () => {
   isolated = await createAstraDatabase();
   db = isolated.db;
-  owner = await member(db, { role: 'SUPER_ADMIN', membership: 'FRIEND' });
+  owner = await member(db, { role: 'SUPER_ADMIN' });
   other = await member(db, { role: 'SUPER_ADMIN' });
   admin = await member(db, { role: 'ADMIN' });
   ordinary = await member(db);

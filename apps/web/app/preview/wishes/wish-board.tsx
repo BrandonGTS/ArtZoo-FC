@@ -2,7 +2,6 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 import { closeDetail, openDetail } from '../list-navigation';
-import WishActivityDialog from './wish-activity-dialog';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { CursorPagination } from '../../../components/collection-controls';
 import { mountPapers, type PaperViewState } from './wish-papers-view';
@@ -331,14 +330,6 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
                 root.closest('.ant-modal-wrap') ?? root.ownerDocument.body
               )}
           </div>
-        )}
-        {deepLink && action === 'activity' && (
-          <WishActivityDialog
-            key={viewer + ':' + deepLink}
-            id={deepLink}
-            fromForm
-            close={() => closeDetail('/wishes/' + deepLink)}
-          />
         )}
         {deepLink && action === 'edit' && (
           <WishEdit key={deepLink} id={deepLink} close={() => closeDetail('/wishes/' + deepLink)} />

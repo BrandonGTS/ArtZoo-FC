@@ -5,6 +5,8 @@ import { PassThrough, Writable } from 'node:stream';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { AccountError } from '@artzoo/domain';
+import { authorize } from '../../apps/web/server/astra/contract.ts';
+import { readIdentity, sessionUser } from '../../apps/web/server/astra/session.ts';
 import { ownerFailure, readOwner, requireOwnerTerminal } from '../../apps/web/server/astra/owner/terminal.ts';
 
 const environment = { ARTZOO_DEPLOYMENT_ENV: 'local', ARTZOO_PUBLIC_ORIGIN: 'http://127.0.0.1:3414' };
@@ -17,11 +19,37 @@ const answers = [
   '测试' + token(),
   '陆行鸟',
   '拉诺西亚',
-  'FRIEND',
   'INITIALIZE_CONFIRMED_OWNER',
   password,
   password
 ];
+
+test('legacy friend roles are ignored by session reads and never authorize a privileged operation', async () => {
+  for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+    const account = { id: crypto.randomUUID(), role, membership: 'FRIEND', version: 1, authVersion: 1 };
+    const session = {
+      account,
+      accountId: account.id,
+      authVersion: 1,
+      expiresAt: new Date(Date.now() + 60000)
+    };
+    const tx = { session: { findUnique: async () => session }, $queryRaw: async () => [] };
+    const ctx = { credential: token() };
+    assert.equal(sessionUser(account).role, 'NONE');
+    await readIdentity(tx, ctx);
+    assert.equal(ctx.actor.role, 'NONE');
+    assert.equal(ctx.actor.membership, 'FRIEND');
+    authorize(ctx, 'user');
+    for (const access of ['member', 'admin', 'owner']) {
+      assert.throws(() => authorize(ctx, access), { code: 'FORBIDDEN' });
+      assert.throws(() => authorize({ actor: account }, access), { code: 'FORBIDDEN' });
+    }
+    account.disabledAt = new Date();
+    await readIdentity(tx, ctx);
+    assert.equal(ctx.actor, null);
+    assert.equal(ctx.interruption, 'disabled');
+  }
+});
 
 test('owner setup needs two TTYs, an exact local origin, no arguments and no SSH session', () => {
   for (const origin of ['http://localhost:3100', 'http://127.0.0.1:3414', 'http://[::1]:3414'])
@@ -109,34 +137,32 @@ function consoleRun(lines) {
   return { result, text: () => printed, raw: () => input.isRaw };
 }
 
-test('real prompts accept both identities independently of the management role and conceal secrets', async () => {
-  for (const membership of ['MEMBER', 'FRIEND']) {
-    const lines = answers.with(4, membership);
-    const prompt = consoleRun(lines);
-    const data = await prompt.result;
-    assert.ok(data.phone === phone && data.password === password && data.confirmPassword === password);
-    assert.ok(data.name === lines[1] && data.membership === membership);
-    assert.deepEqual(data.location, lines.slice(2, 4));
-    assert.equal(prompt.raw(), false);
-    assert.ok(prompt.text().includes('INITIALIZE_CONFIRMED_OWNER'));
-    assert.ok(!prompt.text().includes(phone) && !prompt.text().includes(password));
-  }
+test('initialization always creates a member, without a membership choice or disclosure of credentials', async () => {
+  const prompt = consoleRun(answers);
+  const data = await prompt.result;
+  assert.ok(data.phone === phone && data.password === password && data.confirmPassword === password);
+  assert.ok(data.name === answers[1] && data.membership === 'MEMBER');
+  assert.deepEqual(data.location, answers.slice(2, 4));
+  assert.equal(prompt.raw(), false);
+  assert.ok(prompt.text().includes('正式成员') && !prompt.text().includes('FRIEND'));
+  assert.ok(prompt.text().includes('INITIALIZE_CONFIRMED_OWNER'));
+  assert.ok(!prompt.text().includes(phone) && !prompt.text().includes(password));
 });
 
 test('bad confirmation, invalid fields, mismatched passwords and cancellation stop the prompt silently', async () => {
   for (const lines of [
-    answers.with(5, 'no'),
+    answers.with(4, 'no'),
     answers.with(3, '延夏'),
-    answers.with(4, 'SUPER_ADMIN'),
-    answers.with(7, token()),
-    answers.with(6, '\x03'),
-    answers.slice(0, 7)
+    answers.with(4, 'FRIEND'),
+    answers.with(6, token()),
+    answers.with(5, '\x03'),
+    answers.slice(0, 6)
   ]) {
     const prompt = consoleRun(lines);
     await assert.rejects(prompt.result, (error) => ['FORBIDDEN', 'VALIDATION_ERROR'].includes(error.code));
     assert.equal(prompt.raw(), false);
     assert.ok(!prompt.text().includes(phone) && !prompt.text().includes(password));
-    if (lines[5] !== answers[5]) assert.ok(!prompt.text().includes('设置密码'));
+    if (lines[4] !== answers[4]) assert.ok(!prompt.text().includes('设置密码'));
   }
 });
 

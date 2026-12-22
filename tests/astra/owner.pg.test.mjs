@@ -34,8 +34,8 @@ async function isolated(run) {
 test('only one simultaneous initialization succeeds, with one audit and no active session', () =>
   isolated(async ({ db }) => {
     await checkOwnerSetup();
-    const first = registration('FRIEND');
-    const inputs = [first, first, registration(), registration('FRIEND')];
+    const first = registration();
+    const inputs = [first, first, registration(), registration()];
     const attempts = await Promise.allSettled(inputs.map(initializeOwner));
     const winner = attempts.findIndex((item) => item.status === 'fulfilled');
     assert.ok(winner >= 0);
@@ -45,7 +45,7 @@ test('only one simultaneous initialization succeeds, with one audit and no activ
     const { accountId } = attempts[winner].value;
     assert.equal(await db.account.count(), 1);
     const row = await db.account.findUniqueOrThrow({ where: { id: accountId } });
-    assert.ok(row.role === 'SUPER_ADMIN' && chosen.membership === row.membership && row.name === chosen.name);
+    assert.ok(row.role === 'SUPER_ADMIN' && row.membership === 'MEMBER' && row.name === chosen.name);
     assert.ok(row.region === chosen.location[0] && row.world === chosen.location[1]);
     assert.ok(row.phoneTail === chosen.phone.slice(-4) && !row.phoneCipher.includes(chosen.phone));
     assert.ok(row.passwordHash !== chosen.password && (await matches(chosen.password, row.passwordHash)));
@@ -81,6 +81,7 @@ test('invalid input, unavailable readiness marker and a rejected audit leave no 
   isolated(async ({ db, pool }) => {
     const input = registration();
     for (const patch of [
+      { membership: 'FRIEND' },
       { membership: 'SUPER_ADMIN' },
       { location: ['陆行鸟', '延夏'] },
       { confirmPassword: 'mismatch' }

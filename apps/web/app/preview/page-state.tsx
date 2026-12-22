@@ -187,11 +187,20 @@ export function PreviewPageBody({ children }: { children: ReactNode }) {
       />
     );
   }
+  if (gate === 'activity')
+    return (
+      <StateCard
+        heading={['Member', 'Access']}
+        title="仅正式成员可发起活动"
+        message="你仍可以查看活动日历，报名参加开放的活动。"
+        action={<Link href="/activities">返回活动页</Link>}
+      />
+    );
   if (gate === 'wish')
     return (
       <StateCard
         heading={['Member', 'Access']}
-        title="仅正式成员可发布心愿或发起活动"
+        title="仅正式成员可发布心愿"
         message="你仍可以浏览心愿板，参与感兴趣的心愿。"
         action={<Link href="/wishes">查看心愿板</Link>}
       />
@@ -204,7 +213,7 @@ export function PreviewPageBody({ children }: { children: ReactNode }) {
       <StateCard
         heading={['Member', 'Access']}
         title="无法发起抽奖"
-        message="仅正式成员或管理员可发起抽奖。"
+        message="仅正式成员可发起抽奖。"
         action={<Link href="/lotteries">查看抽奖</Link>}
       />
     );

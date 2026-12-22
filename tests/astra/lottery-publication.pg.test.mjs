@@ -34,28 +34,27 @@ const feb = base + 31 * day;
 const name = '同名纪念奖';
 const secret = '领奖请联系发起人，仅中奖本人可见';
 
-test('发起资格按身份与职责组合判断，游客、普通亲友和切号的旧页面不能发布或读取他人的回执', async () => {
+test('只有正式成员可发起，游客、亲友和切号的旧页面不能发布或读取他人的回执', async () => {
   const draft = lotteryDraft(base + day);
   const friend = await member(db, { membership: 'FRIEND' });
   await createLottery(null, draft, base, { status: 401 });
   await createLottery(friend, draft, base, { status: 403 });
+  for (const role of ['ADMIN', 'SUPER_ADMIN'])
+    await writeAt(friend, create, { draft, role, membership: 'MEMBER' }, base, 403);
   await receipt(null, randomUUID(), 401);
   for (const role of ['NONE', 'ADMIN', 'SUPER_ADMIN']) {
-    for (const membership of ['MEMBER', 'FRIEND']) {
-      if (role === 'NONE' && membership === 'FRIEND') continue;
-      const creator = await member(db, { role, membership });
-      const requestId = randomUUID();
-      await writeAt(creator, create, { draft, expectedViewer: friend.account.id }, base, 409);
-      const result = await createLottery(creator, draft, base, { requestId });
-      assert.deepEqual(await receipt(creator, requestId), result);
-      await receipt(friend, requestId, 404);
-      await receipt(creator, randomUUID(), 404);
-      const row = await mine(creator, result, base + 1);
-      assert.equal(row.isCreator, true);
-      assert.equal(row.canModerate, false);
-      assert.equal((await drawDetail(creator, result, base + 1)).creator.id, creator.account.id);
-      assert.equal(await published(creator), 1);
-    }
+    const creator = await member(db, { role });
+    const requestId = randomUUID();
+    await writeAt(creator, create, { draft, expectedViewer: friend.account.id }, base, 409);
+    const result = await createLottery(creator, draft, base, { requestId });
+    assert.deepEqual(await receipt(creator, requestId), result);
+    await receipt(friend, requestId, 404);
+    await receipt(creator, randomUUID(), 404);
+    const row = await mine(creator, result, base + 1);
+    assert.equal(row.isCreator, true);
+    assert.equal(row.canModerate, false);
+    assert.equal((await drawDetail(creator, result, base + 1)).creator.id, creator.account.id);
+    assert.equal(await published(creator), 1);
   }
   assert.equal(await published(friend), 0);
 });

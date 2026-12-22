@@ -3,11 +3,7 @@ import { afterEach, test } from 'node:test';
 import { errorDetail } from '../../apps/web/components/account/api.ts';
 import { sessionInvalid } from '../../apps/web/app/preview/client.ts';
 import { openDetail, closeDetail } from '../../apps/web/app/preview/list-navigation.ts';
-import {
-  activitySource,
-  showWishActivity,
-  validRelated
-} from '../../apps/web/app/preview/wishes/wish-activity.ts';
+import { validRelated } from '../../apps/web/app/preview/wishes/wish-activity.ts';
 import { mergeReplies } from '../../apps/web/app/preview/daily/daily-feed-client.ts';
 import {
   readWish,
@@ -238,25 +234,7 @@ test('confirmed removal uses target version, explicit intent, and rejects stale 
   await assert.rejects(removeFromWish(nested), invalid);
 });
 
-test('only a current author with hosting permission can convert a fresh unlinked version', () => {
-  const accountId = uuid();
-  const access = { accountId, canHost: true };
-  const mine = { ...wish, mine: true, authorId: accountId };
-  const source = activitySource(mine, access);
-  assert.deepEqual(source, { id, title: mine.title, version: 3 });
-  assert.equal(activitySource({ ...mine, version: 4 }, access).version, 4);
-  assert.equal(source.version, 3);
-  assert.equal(activitySource(mine, { ...access, canHost: false }), undefined);
-  assert.equal(activitySource(mine, { ...access, accountId: uuid() }), undefined);
-  assert.equal(activitySource({ ...mine, mine: false }, access), undefined);
-  assert.equal(activitySource({ ...mine, authorId: undefined }, access), undefined);
-  for (const canceled of [false, true]) {
-    const activity = { id: uuid(), title: '观星活动', canceled };
-    assert.equal(activitySource({ ...mine, activity }, access), undefined);
-  }
-});
-
-test('linked activities remain readable after cancellation, but malformed links never enable conversion', async () => {
+test('historical linked activities remain readable after cancellation, and malformed links are rejected', async () => {
   const path = 'wishes/detail?id=' + id;
   const activity = { id: uuid(), title: '观星活动', canceled: false };
   for (const canceled of [false, true]) {
@@ -302,40 +280,23 @@ function page(path) {
   return { browser, paths: () => entries.map((entry) => new URL(entry.href).pathname) };
 }
 
-test('a published form never reopens on Back, including a direct link and a paper opened from the board', () => {
+test('the edit action returns to its original paper, then to the board', () => {
   const source = '/wishes/' + id;
-  const eventId = uuid();
-  const route = '/activities/' + eventId;
-  const form = source + '/activity';
   const list = page('/wishes');
   openDetail(source, list.browser);
-  openDetail(form, list.browser);
-  showWishActivity(id, eventId, true, list.browser);
-  assert.deepEqual(list.paths(), ['/wishes', source, route]);
-  closeDetail('/activities', list.browser);
+  openDetail(source + '/edit', list.browser);
+  closeDetail(source, list.browser);
   assert.deepEqual(list.paths(), ['/wishes', source]);
   closeDetail('/wishes', list.browser);
   assert.deepEqual(list.paths(), ['/wishes']);
-  const direct = page(form);
-  showWishActivity(id, eventId, true, direct.browser);
-  assert.deepEqual(direct.paths(), [source, route]);
-  closeDetail('/activities', direct.browser);
-  assert.deepEqual(direct.paths(), [source]);
 });
 
-test('cancelling an unpublished form returns to its wish and nested publication preserves the message URL', () => {
-  const source = '/wishes/' + id;
-  const { browser, paths } = page(source);
-  openDetail(source + '/activity', browser);
-  closeDetail(source, browser);
-  assert.deepEqual(paths(), [source]);
+test('reading an existing activity link preserves the original message and its target', () => {
   const origin = '/messages?notice=' + uuid();
   const nested = page(origin);
-  const eventId = uuid();
-  showWishActivity(id, '../edit', false, nested.browser);
-  assert.deepEqual(nested.paths(), ['/messages']);
-  showWishActivity(id, eventId, false, nested.browser);
-  assert.deepEqual(nested.paths(), ['/messages', '/activities/' + eventId]);
+  const activity = '/activities/' + uuid();
+  openDetail(activity, nested.browser);
+  assert.deepEqual(nested.paths(), ['/messages', activity]);
   closeDetail('/activities', nested.browser);
   assert.equal(nested.browser.location.href, 'https://test.invalid' + origin);
 });

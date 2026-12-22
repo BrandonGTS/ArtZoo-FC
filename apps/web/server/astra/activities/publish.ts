@@ -21,10 +21,9 @@ import {
   type Registry
 } from '../contract';
 import { createForHost, requestedAlbum } from '../albums/link';
-import { claimWish, bindWish } from '../wishes/activity';
 import { setImages } from '../media/references';
 import { chargeIn } from '../service';
-import { parseDraft, schedule, type Plan } from './draft';
+import { parseDraft, rejectWishFields, schedule, type Plan } from './draft';
 import { jobMeetsSeat } from '@artzoo/domain';
 import { checkRequester, bookingReceipt, checkEstimate } from './booking';
 import { formSeries, managing, revisePeriod } from './series';
@@ -88,22 +87,21 @@ export async function insertActivity(
 }
 
 async function create(tx: Tx, ctx: Context) {
+  rejectWishFields(ctx.body);
   const plan = parseDraft(ctx.body.draft);
   const { startsAt, registrationClosesAt } = schedule(plan);
   if (ctx.body.id !== undefined || ctx.body.activityId !== undefined || ctx.body.seriesId !== undefined)
     reject('VALIDATION_ERROR', '请发布新的活动。');
   let now = await calendar(tx, ctx, true);
   const creatorId = checkRequester(ctx).id;
-  const wishId = await claimWish(tx, ctx);
   const withAlbum = await requestedAlbum(tx, ctx);
-  if (wishId || withAlbum) now = await calendar(tx, ctx, true);
+  if (withAlbum) now = await calendar(tx, ctx, true);
   await checkGameAccess(tx, creatorId, plan.data.kind, now);
   if (startsAt <= now || registrationClosesAt <= now)
     reject('VALIDATION_ERROR', '开始和报名截止时间都应晚于当前时间。', 400, 'startsAt');
   await chargeIn(tx, [{ key: 'activity-create:' + creatorId, limit: 30, seconds: 3600 }]);
   const saved = await publishPeriods(tx, creatorId, plan, startsAt, now);
-  const linked = withAlbum ? { ...saved, ...(await createForHost(tx, saved.id)) } : saved;
-  return wishId ? { ...linked, ...(await bindWish(tx, ctx, wishId, saved.id)) } : linked;
+  return withAlbum ? { ...saved, ...(await createForHost(tx, saved.id)) } : saved;
 }
 
 async function publishPeriods(tx: Tx, creatorId: string, plan: Plan, startsAt: Date, now: Date) {
@@ -192,7 +190,7 @@ async function edit(tx: Tx, ctx: Context) {
     changesClose ||
     previous.endsAt.getTime() !== saved.endsAt.getTime() ||
     previous.address !== saved.address ||
-    previous.meeting !== saved.meeting
+    (previous.meeting ?? '') !== (saved.meeting ?? '')
   ) {
     await deliverNotices(
       tx,
