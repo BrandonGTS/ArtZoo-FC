@@ -95,24 +95,6 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
     setPresentation({ page, hint: null, revealed: false, destination: null });
   }
 
-  // A fresh document can match :focus-visible on an automatic dialog focus.
-  // Enable its normal outline before the first keyboard event reaches the dialog.
-  useEffect(() => {
-    const root = document.documentElement;
-    const key = (event: KeyboardEvent) => {
-      if (!event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey)
-        root.setAttribute('data-astra-keyboard', '');
-    };
-    const pointer = () => root.removeAttribute('data-astra-keyboard');
-    document.addEventListener('keydown', key, true);
-    document.addEventListener('pointerdown', pointer, true);
-    return () => {
-      document.removeEventListener('keydown', key, true);
-      document.removeEventListener('pointerdown', pointer, true);
-      pointer();
-    };
-  }, []);
-
   const closeHint = useCallback(() => {
     window.clearTimeout(hintTimer.current);
     if (navigation.current) return;

@@ -1,7 +1,8 @@
 import { useOffline, offlineDraft } from '../use-offline';
-import { Button, Input, Switch } from 'antd';
+import { Button, Input, Select, Switch } from 'antd';
 import { useCallback, useRef, useState } from 'react';
-import { Choices } from '../management/controls';
+import { Choices } from '../creation-controls';
+import { previewIcons } from '../home/preview-sidebar';
 import PreviewImage from '../preview-image';
 import home from '../home/home-preview.module.css';
 import create from '../activities/create-activity-dialog.module.css';
@@ -24,6 +25,14 @@ import {
   type LinkableActivity
 } from './album-activity';
 import s from './album-preview.module.css';
+
+const icons = {
+  活动: previewIcons.activities,
+  摄影: previewIcons.album,
+  日常: previewIcons.daily,
+  线下: 'M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0zm-5 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0z'
+};
+const categories = albumCategories.map((value) => ({ value, label: value, icon: icons[value] }));
 
 function form(album?: Album): AlbumDraft {
   if (!album)
@@ -135,6 +144,7 @@ export default function AlbumEditor({
     >
       <form
         className={create.grid + ' ' + styles.form}
+        data-pause-page-wheel=""
         aria-busy={sending}
         onSubmit={(event) => {
           event.preventDefault();
@@ -142,6 +152,65 @@ export default function AlbumEditor({
         }}
       >
         <div className={create.formContent} inert={sending}>
+          <section className={create.section}>
+            <div className={create.kindField + ' ' + create.field}>
+              {fields.activityId ? (
+                <>
+                  <h2>相册分类</h2>
+                  <p>
+                    {fields.category} · {linked ? activityLabel(linked) : album?.activityTitle}
+                  </p>
+                </>
+              ) : (
+                <Choices
+                  label="相册分类"
+                  wide
+                  options={categories}
+                  value={draft.category}
+                  onChange={(category) => patch({ category })}
+                />
+              )}
+              {lost && (
+                <p role="alert">
+                  请重新选择活动，或取消关联后创建普通相册。
+                  <Button onClick={() => selectActivity()}>取消关联</Button>
+                </p>
+              )}
+              {enabled && options.length > 0 && (
+                <>
+                  <div className={create.field}>
+                    <label htmlFor="album-activity">关联活动</label>
+                    <Select
+                      id="album-activity"
+                      aria-label="关联活动"
+                      disabled={sending || loading}
+                      value={lost ? '' : (choice?.id ?? '')}
+                      onChange={(id) => selectActivity(options.find((item) => item.id === id))}
+                      options={[
+                        { label: '不关联活动', value: '' },
+                        ...options.map((item) => ({ value: item.id, label: activityLabel(item) }))
+                      ]}
+                    />
+                  </div>
+                  <p className={create.caption}>按北京时间显示。创建后不能更换关联场次。</p>
+                </>
+              )}
+              {data?.next && (
+                <Button disabled={sending} loading={loading} onClick={() => keep(data)}>
+                  加载更多活动
+                </Button>
+              )}
+              {loading && <p role="status">正在读取可关联的活动…</p>}
+              {error && (
+                <p role="alert">
+                  {error}{' '}
+                  <Button disabled={sending} onClick={reload}>
+                    重新读取活动
+                  </Button>
+                </p>
+              )}
+            </div>
+          </section>
           <section className={create.section}>
             <h2>基本信息</h2>
             <div className={create.field}>
@@ -159,62 +228,6 @@ export default function AlbumEditor({
               {tooLong && (
                 <p id="album-name-error" role="alert">
                   自定义相册名称不能超过 100 字。
-                </p>
-              )}
-            </div>
-            <div className={create.field}>
-              <strong>相册分类</strong>
-              {fields.activityId ? (
-                <p>
-                  {fields.category} · {linked ? activityLabel(linked) : album?.activityTitle}
-                </p>
-              ) : (
-                <div className={styles.categories}>
-                  <Choices
-                    label="相册分类"
-                    options={albumCategories}
-                    value={draft.category}
-                    choose={(category) => patch({ category })}
-                  />
-                </div>
-              )}
-              {lost && (
-                <p role="alert">
-                  请重新选择活动，或取消关联后创建普通相册。
-                  <Button onClick={() => selectActivity()}>取消关联</Button>
-                </p>
-              )}
-              {enabled && options.length > 0 && (
-                <>
-                  <select
-                    className={styles.link}
-                    aria-label="关联活动"
-                    disabled={sending || loading}
-                    value={lost ? '' : (choice?.id ?? '')}
-                    onChange={(e) => selectActivity(options.find((item) => item.id === e.target.value))}
-                  >
-                    <option value="">不关联活动</option>
-                    {options.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {activityLabel(item)}
-                      </option>
-                    ))}
-                  </select>
-                  <p className={create.caption}>按北京时间显示。创建后不能更换关联场次。</p>
-                </>
-              )}
-              {data?.next && (
-                <Button disabled={sending} loading={loading} onClick={() => keep(data)}>
-                  加载更多活动
-                </Button>
-              )}
-              {loading && <p role="status">正在读取可关联的活动…</p>}
-              {error && (
-                <p role="alert">
-                  {error}{' '}
-                  <Button disabled={sending} onClick={reload}>
-                    重新读取活动
-                  </Button>
                 </p>
               )}
             </div>
@@ -242,26 +255,37 @@ export default function AlbumEditor({
           </section>
           <section className={create.section}>
             <h2>查看与上传</h2>
-            <div className={create.field}>
-              <strong>可见范围</strong>
-              <Choices
-                label="可见范围"
-                options={['仅成员可见', '公开可见']}
-                value={draft.visibility === 'MEMBERS' ? '仅成员可见' : '公开可见'}
-                choose={(v) => patch({ visibility: v === '公开可见' ? 'PUBLIC' : 'MEMBERS' })}
-              />
-              {draft.visibility === 'PUBLIC' && <p>访客可查看和保存预览图，已保存的副本无法追回。</p>}
-            </div>
-            <div className={create.field}>
-              <strong>上传权限</strong>
+            <Choices
+              label="可见范围"
+              options={
+                [
+                  { value: 'MEMBERS', label: '仅成员可见' },
+                  { value: 'PUBLIC', label: '公开可见' }
+                ] as const
+              }
+              value={draft.visibility}
+              onChange={(visibility) => patch({ visibility })}
+            />
+            {draft.visibility === 'PUBLIC' && (
+              <p className={create.caption}>访客可查看和保存预览图，已保存的副本无法追回。</p>
+            )}
+            <div className={create.field + ' ' + styles.uploadOptions}>
               {fields.activityId ? (
-                <p>仅本期有效报名者可上传。发起人也需要报名。</p>
+                <>
+                  <h3>上传权限</h3>
+                  <p>仅本期有效报名者可上传。发起人也需要报名。</p>
+                </>
               ) : (
                 <Choices
                   label="上传权限"
-                  options={['仅创建者上传', '成员与朋友共同上传']}
-                  value={draft.uploadMode === 'creator' ? '仅创建者上传' : '成员与朋友共同上传'}
-                  choose={(v) => patch({ uploadMode: v === '仅创建者上传' ? 'creator' : 'community' })}
+                  options={
+                    [
+                      { value: 'creator', label: '仅创建者上传' },
+                      { value: 'community', label: '成员与朋友共同上传' }
+                    ] as const
+                  }
+                  value={draft.uploadMode}
+                  onChange={(uploadMode) => patch({ uploadMode })}
                 />
               )}
               {album && (

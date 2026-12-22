@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { openDetail, closeDetail } from '../list-navigation';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import PreviewImage from '../preview-image';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
@@ -97,7 +97,7 @@ export function usePhotoViewer({
   const viewer = (
     <>
       {hydrated && (photoId !== undefined || turn) && selectedIndex < 0 && (
-        <PaperModal
+        <DetailModal
           open
           title={loading || error ? '查看照片' : '照片暂时无法查看'}
           footer={null}
@@ -112,7 +112,7 @@ export function usePhotoViewer({
           ) : (
             <p role="status">{missing ? '照片可能已移除，或当前账号没有查看权限。' : '照片暂时无法查看。'}</p>
           )}
-        </PaperModal>
+        </DetailModal>
       )}
       <AlbumPhotoViewer
         origin={returnTo}

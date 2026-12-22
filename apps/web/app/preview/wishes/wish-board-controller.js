@@ -171,7 +171,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     card.dataset.removed = '';
     detail.style.removeProperty('visibility');
     if (closeAfterFlight) return closeDetail();
-    (detail.querySelector('[data-back]') ?? detail).focus({ preventScroll: true });
+    detail.focus({ preventScroll: true });
   }
 
   async function closeDetail() {
@@ -415,7 +415,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     ].filter((el) => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]'));
     const first = controls[0],
       last = controls.at(-1);
-    if (event.shiftKey && event.target === first) {
+    if (event.shiftKey && (event.target === first || event.target === sheet) && last) {
       event.preventDefault();
       last.focus();
     }

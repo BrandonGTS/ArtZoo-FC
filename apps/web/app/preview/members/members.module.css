@@ -44,7 +44,7 @@
   font-size: clamp(1rem, 1.25vw, 1.25rem);
 }
 .toolbar .filters :global(.ant-tabs-tab) + :global(.ant-tabs-tab) {
-  margin-inline-start: clamp(0.25rem, 0.8vw, 0.875rem);
+  margin-inline-start: clamp(1.5rem, 3.5vw, 3.5rem);
 }
 .filters :global(.collection-search) {
   justify-self: end;

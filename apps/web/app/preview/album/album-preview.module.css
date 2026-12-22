@@ -24,11 +24,27 @@
   min-height: 2.75rem;
 }
 .categories :global(.ant-tabs-tab) {
-  padding-block: 0.25rem;
-  font: 550 clamp(1rem, 1.35vw, 1.125rem)/1.35 var(--artzoo-body-font);
+  color: var(--ink);
+  padding-block: 0.45rem;
+  font: 500 clamp(1rem, 1.65vw, 1.5rem)/1.25 var(--artzoo-body-font);
 }
 .categories :global(.ant-tabs-tab) + :global(.ant-tabs-tab) {
-  margin-inline-start: clamp(0.25rem, 0.65vw, 0.625rem);
+  margin-inline-start: clamp(0.65rem, 1.55vw, 1.5rem);
+}
+/* Animating inherited font sizes repeatedly triggers the tab list's size observer. */
+.categories :global(.ant-tabs-tab .ant-tabs-tab-btn) {
+  transition-property: color;
+}
+.categories :global(.ant-tabs-tab-active) :global(.ant-tabs-tab-btn) {
+  color: var(--ink);
+  font-weight: 750;
+  text-shadow: none;
+}
+.categories :global(.ant-tabs-tab-active) {
+  box-shadow: inset 0 -2px var(--ink);
+}
+.categories :global(.ant-tabs-ink-bar) {
+  display: none;
 }
 .catalog,
 .photos {
@@ -558,8 +574,4 @@ ul.photos {
   .tools > button {
     padding-inline: 0.7rem;
   }
-}
-
-:global(html:not([data-astra-keyboard])) .viewer :global(.album-photo-topbar) button:focus-visible {
-  outline-width: 0;
 }

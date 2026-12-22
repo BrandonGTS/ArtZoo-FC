@@ -1,67 +1,22 @@
-.dialog:global(.ant-modal) .sheet {
-  --preview-scroll-height: min(43rem, calc(100dvh - 2rem));
-  --create-toolbar-height: 4rem;
+.sheet:global(.ant-modal-container) {
+  --creation-height: 44rem;
   --preview-control-size: 2.75rem;
-  padding-block-start: 0;
   overflow-wrap: anywhere;
 }
-.toolbar {
-  margin-block-end: 1rem;
-  border-block-end: 1px solid var(--line);
-}
-.toolbar h2 {
-  margin: 0 auto 0 0;
-  color: var(--ink);
-  font-size: clamp(1.25rem, 2vw, 1.625rem);
-  line-height: 1.35;
-}
 .form {
-  --calendar-card-width: 21rem;
-}
-.link {
-  inline-size: 100%;
-  box-sizing: border-box;
-  min-height: 2.5rem;
-  padding-inline: 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 0.65rem;
-  background: var(--cream);
-  color: var(--ink);
-  font: inherit;
+  --calendar-card-width: clamp(19rem, 28vw, 23rem);
+  --kind-columns: 4;
+  --choice-columns: repeat(2, minmax(0, 1fr));
 }
 .form textarea {
   --preview-scroll-height: 6em;
+  resize: vertical;
 }
 .form [role='alert'] {
   color: var(--ant-color-error);
 }
-.form [role='group'] {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  justify-self: stretch;
-  gap: 0.5rem;
-  padding: 0;
-  background: none;
-}
-.form .categories [role='group'] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.form [role='group'] button {
-  height: auto;
-  min-height: 2.75rem;
-  padding: 0.35rem;
-  font-size: 1rem;
-  white-space: normal;
-  border-radius: 0.625rem;
-  border: 1px solid var(--line);
-  box-shadow: none;
-}
-.form [role='group'] button::before {
-  content: none;
-}
-.form [role='group'] [aria-pressed='true'] {
-  border-color: var(--cover);
-  background: var(--wish);
+.form label > span {
+  line-height: 1.4;
 }
 .line {
   display: flex;
@@ -76,10 +31,11 @@
 }
 .summary {
   display: grid;
-  gap: 0.75rem;
-  padding: 0.875rem;
-  border-radius: 1rem;
-  background: var(--activities-paper);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: clamp(0.75rem, 1.2vw, 1.125rem);
+  border-radius: var(--card-radius);
+  background: color-mix(in oklab, var(--activity-participation-surface) 75%, var(--line));
 }
 .summary > div:first-child {
   background: var(--photo);
@@ -103,12 +59,19 @@
     --calendar-card-width: 100%;
   }
 }
-@media (width < 23rem) {
-  .form .categories [role='group'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (width < 30rem) {
+  .form {
+    --kind-columns: 2;
+  }
+  .form .uploadOptions {
+    --choice-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+  .form fieldset label > span {
+    justify-content: center;
+    padding-inline: 0.25rem;
   }
 }
-@media (height < 35rem) {
+@media (height < 38rem) {
   .form aside {
     position: static;
   }

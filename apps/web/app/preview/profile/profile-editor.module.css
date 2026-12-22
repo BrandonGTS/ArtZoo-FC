@@ -208,8 +208,15 @@
   cursor: grab;
   background: var(--paper);
 }
+.crop canvas.landscape {
+  width: 100%;
+  border-radius: var(--ant-border-radius-lg);
+}
 .crop canvas:active {
   cursor: grabbing;
+}
+.crop p span {
+  display: inline-block;
 }
 .crop p {
   margin: 1rem 0;

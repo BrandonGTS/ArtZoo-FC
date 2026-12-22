@@ -1728,6 +1728,6 @@
   display: none;
 }
 
-:global(html:not([data-astra-keyboard])) .root :global(.wb-back):focus-visible {
+.root [data-detail][role='dialog']:focus-visible {
   outline-width: 0;
 }

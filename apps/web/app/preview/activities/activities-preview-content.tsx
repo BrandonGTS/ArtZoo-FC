@@ -5,7 +5,7 @@ import { Button } from 'antd';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import { openDetail, closeDetail } from '../list-navigation';
 import { usePreviewAccount } from '../profile/preview-account';
 import { profileDialog } from '../profile/profile-dialog';
@@ -27,10 +27,10 @@ function ReadingActivity({ close }: { close(): void }) {
     return () => window.clearTimeout(delay);
   }, []);
   return slow ? (
-    <PaperModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
+    <DetailModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
       <p role="status">正在读取活动…</p>
       <Button onClick={close}>返回</Button>
-    </PaperModal>
+    </DetailModal>
   ) : (
     <span role="status" className={homeStyles.cardAssistiveText}>
       正在读取活动…
@@ -82,7 +82,7 @@ export function ActivityRoute({ path, form }: { path: string; form?: CalendarFor
   }
   if (loading && !error) return <ReadingActivity close={close} />;
   return (
-    <PaperModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
+    <DetailModal {...profileDialog} open title="活动详情" onCancel={close} footer={null}>
       <p role={error && !denied ? 'alert' : 'status'}>
         {error && !denied ? error : '活动暂时无法查看，内容可能已移除，或当前账号没有查看权限。'}
       </p>
@@ -94,7 +94,7 @@ export function ActivityRoute({ path, form }: { path: string; form?: CalendarFor
       <Button type="link" onClick={close}>
         返回
       </Button>
-    </PaperModal>
+    </DetailModal>
   );
 }
 

@@ -34,10 +34,10 @@ import {
 } from 'react';
 import SeatPicker from '../../../components/activities/seat-picker';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/astra-theme';
+import { Choices, creationDialog, controlTheme, CreationToolbar } from '../creation-controls';
 import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import homeStyles from '../home/home-preview.module.css';
-import controlStyles from '../preview-icon-controls.module.css';
 import PreviewOperationIcon from '../preview-operation-icon';
 import { previewWeekdays, type PreviewActivity } from './activities-preview-data';
 import cardStyles from './activities-preview.module.css';
@@ -111,10 +111,6 @@ const compositionOptions = (Object.keys(PARTY_COMPOSITION_LABELS) as PartyCompos
   label: PARTY_COMPOSITION_LABELS[value]
 }));
 const selectClasses = { suffix: styles.selectSuffix };
-const controlTheme = {
-  ...artzooTheme,
-  token: { ...artzooTheme.token, fontFamily: 'var(--artzoo-body-font, system-ui, sans-serif)' }
-};
 const formTokens = {
   '--activity-form-error': controlTheme.token.colorError,
   '--activity-form-control-height': controlTheme.token.controlHeight
@@ -157,56 +153,6 @@ function Field({
         </p>
       )}
     </div>
-  );
-}
-
-function Choices<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  wide = false
-}: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string; icon?: string; disabled?: boolean }[];
-  onChange(value: T): void;
-  wide?: boolean;
-}) {
-  const name = useId();
-  return (
-    <fieldset className={styles.choices}>
-      <legend>{label}</legend>
-      <div className={wide ? styles.kindOptions : styles.options}>
-        {options.map((option) => (
-          <label key={option.value}>
-            <input
-              type="radio"
-              name={name}
-              disabled={option.disabled}
-              checked={value === option.value}
-              onChange={() => onChange(option.value)}
-            />
-            <span>
-              {option.icon && (
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d={option.icon} />
-                </svg>
-              )}
-              {option.label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 
@@ -834,12 +780,10 @@ export default function CreateActivityDialog({
   );
 
   return (
-    <PaperModal
+    <DetailModal
       open={open}
-      width={1200}
+      {...creationDialog}
       title={editing ? '编辑活动' : '创建活动'}
-      footer={null}
-      closable={false}
       keyboard={!busy && !templateMenu && !confirmReload}
       mask={{ closable: !busy && !templateMenu && !confirmReload }}
       onCancel={() => {
@@ -851,37 +795,20 @@ export default function CreateActivityDialog({
         setCreateAlbum(false);
         loadDraft(createActivityDraft());
       }}
-      className={homeStyles.previewDialog + ' ' + styles.modal}
-      classNames={{
-        container: styles.frame + ' ' + homeStyles.previewScrollbar,
-        header: homeStyles.cardAssistiveText,
-        mask: styles.mask
-      }}
     >
       <ConfigProvider theme={controlTheme} locale={zhCN} button={{ autoInsertSpace: false }}>
-        <div className={styles.toolbar}>
-          <div className={controlStyles.menu}>
-            {open && !editing && (
-              <OperationMenu
-                label="活动模板菜单"
-                items={menuItems}
-                disabled={busy || readingCover || disconnected}
-                icon={<PreviewOperationIcon />}
-                compositeKeyboard
-                onAction={templateAction}
-              />
-            )}
-          </div>
-          <button
-            type="button"
-            className={controlStyles.close + ' ' + styles.close}
-            aria-label={editing ? '关闭编辑活动' : '关闭创建活动'}
-            disabled={busy}
-            onClick={onClose}
-          >
-            <span className={controlStyles.closeIcon} aria-hidden="true" />
-          </button>
-        </div>
+        <CreationToolbar label={editing ? '关闭编辑活动' : '关闭创建活动'} busy={busy} onClose={onClose}>
+          {open && !editing && (
+            <OperationMenu
+              label="活动模板菜单"
+              items={menuItems}
+              disabled={busy || readingCover || disconnected}
+              icon={<PreviewOperationIcon />}
+              compositeKeyboard
+              onAction={templateAction}
+            />
+          )}
+        </CreationToolbar>
         <form
           id={formId}
           ref={measureCard}
@@ -1431,6 +1358,6 @@ export default function CreateActivityDialog({
           </PaperModal>
         )}
       </ConfigProvider>
-    </PaperModal>
+    </DetailModal>
   );
 }

@@ -31,73 +31,12 @@
   }
 }
 
-.hero:has(.authorFilter) {
-  --share-search-width: min(32rem, 48vw);
-}
-
 .shareSearch {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
   grid-area: 2 / 2;
   justify-self: end;
   inline-size: min(100%, var(--share-search-width));
 }
 
-.authorFilter {
-  display: flex;
-  align-items: center;
-  flex: none;
-  max-inline-size: 48%;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: var(--card-radius);
-  background: var(--cream);
-}
-.authorFilter button {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-block-size: 2.5rem;
-  border: none;
-  padding-inline: 0.9rem;
-  border-radius: inherit;
-  background: transparent;
-  color: inherit;
-  font: 550 0.9375rem/1.4 var(--artzoo-body-font);
-  cursor: pointer;
-}
-.authorFilter button:first-child {
-  min-inline-size: 0;
-}
-.authorFilter button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.authorFilter svg {
-  flex: none;
-}
-.authorFilter[data-active='true'] {
-  background: var(--wish);
-}
-.authorFilter[data-active='true'] button:first-child {
-  padding-inline-end: 0.2rem;
-}
-.authorFilter button + button {
-  padding-inline: 0.65rem;
-  font-size: 1.175rem;
-}
-.authorFilter button:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-}
-.authorFilter button:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
-.authorFilter + .searchField {
-  flex: 1;
-}
 .shareSearch > .searchField {
   min-inline-size: 0;
   padding-block-end: 0;
@@ -140,7 +79,7 @@
 }
 
 @media (width < 82.5rem) {
-  .daily .hero:not(:has(.authorFilter)) {
+  .daily .hero {
     --share-search-width: 18.75rem;
   }
 }
@@ -152,7 +91,6 @@
   }
 
   .shareSearch {
-    inline-size: min(100%, 32rem);
     grid-area: 3 / 1 / 4 / -1;
     margin-block-start: clamp(0.625rem, 1.2vw, 1.125rem);
   }
@@ -160,21 +98,6 @@
 
 @media (width < 37.5rem) {
   .shareSearch {
-    inline-size: 100%;
-    gap: 0.5rem;
-  }
-  .shareSearch:has(.authorFilter[data-active='true']) {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .authorFilter[data-active='true'] {
-    max-inline-size: 100%;
-    align-self: flex-start;
-  }
-  .authorFilter button {
-    padding-inline: 0.65rem;
-  }
-  .shareSearch > .searchField {
     inline-size: 100%;
   }
 }

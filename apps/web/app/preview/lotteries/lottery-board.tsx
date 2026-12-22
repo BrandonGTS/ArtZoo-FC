@@ -9,7 +9,7 @@ import { Button, ConfigProvider } from 'antd';
 import { startTransition, Suspense, useEffect, useState } from 'react';
 import { isMemberId } from '@artzoo/domain';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import { profileDialog } from '../profile/profile-dialog';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import CreateLotteryDialog from './create-lottery-dialog';
@@ -294,7 +294,7 @@ function TicketRoute({
     <>
       {selected.contextHolder}
       {!detail && hydrated && (
-        <PaperModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
+        <DetailModal {...profileDialog} open title="抽奖详情" onCancel={close} footer={null}>
           {selected.error ? (
             <p role="alert">
               {selected.error} {selected.draft.reason && '处理原因已保留，请重试后重新确认。'}
@@ -305,7 +305,7 @@ function TicketRoute({
           ) : (
             <p role="status">正在读取抽奖详情…</p>
           )}
-        </PaperModal>
+        </DetailModal>
       )}
       {detail && (
         <div data-pause-page-wheel>

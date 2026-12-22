@@ -6,7 +6,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } fr
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { mediaVariant } from '../media-client';
 import { PhotoCanvas, ToolIcon } from '../../../components/albums/photo-canvas';
-import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
 import { previewPhotoName, type PreviewPhoto } from './album-preview-data';
 import styles from './album-preview.module.css';
@@ -97,7 +97,7 @@ export default function AlbumPhotoViewer({
   }
 
   return (
-    <PaperModal
+    <DetailModal
       open={open}
       title={album.name}
       footer={null}
@@ -218,6 +218,6 @@ export default function AlbumPhotoViewer({
           ))}
         </div>
       </div>
-    </PaperModal>
+    </DetailModal>
   );
 }

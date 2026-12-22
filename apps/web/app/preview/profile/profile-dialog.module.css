@@ -3,6 +3,9 @@
   --space: clamp(1.25rem, 3.8vh, 2.6rem);
   --inset: clamp(1rem, 2.7vh, 1.8rem);
   --heading-size: clamp(1.38rem, 2.3vw, 2.15rem);
+}
+/* Ant's styles can load after the sheet when a dialog opens from a deep link. */
+.dialog:global(.ant-modal) .sheet {
   padding: var(--inset) var(--pad);
   border-radius: var(--card-radius);
   display: flex;
@@ -11,24 +14,25 @@
   background: var(--activities-paper);
   color: var(--ink);
 }
-.sheet .header {
+.sheet:global(.ant-modal-container) .header {
   margin: 0;
   background: none;
+  padding-inline-end: 2.5rem;
   padding-bottom: clamp(0.8rem, 2vh, 1.3rem);
   border-bottom: 1px solid var(--line);
 }
-.sheet .title {
+.sheet:global(.ant-modal-container) .title {
   font-size: var(--heading-size);
   line-height: 1.36;
   font-weight: 750;
   color: inherit;
 }
-.sheet .close {
+.sheet:global(.ant-modal-container) .close {
   right: calc(var(--pad) - 0.5rem);
   top: calc(var(--inset) + 0.68 * var(--heading-size));
   translate: 0 -50%;
 }
-.sheet .body {
+.sheet:global(.ant-modal-container) .body {
   min-height: 0;
   padding: 0;
   display: flex;
@@ -39,7 +43,7 @@
   margin-inline: -0.75rem;
   padding-inline: 0.75rem;
 }
-.sheet .footer {
+.sheet:global(.ant-modal-container) .footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -60,10 +64,12 @@
 }
 @media (width < 38rem) {
   .dialog .sheet {
-    max-height: calc(100dvh - 1.5rem);
     --space: 1.25rem;
   }
-  .sheet .footer {
+  .dialog:global(.ant-modal) .sheet {
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .sheet:global(.ant-modal-container) .footer {
     flex-wrap: wrap;
     gap: 0.65rem;
   }
@@ -76,10 +82,10 @@
     --space: 0.75rem;
     --inset: 0.8rem;
   }
-  .sheet .header {
+  .sheet:global(.ant-modal-container) .header {
     padding-bottom: 0.5rem;
   }
-  .sheet .footer {
+  .sheet:global(.ant-modal-container) .footer {
     padding-top: 0.55rem;
   }
 }

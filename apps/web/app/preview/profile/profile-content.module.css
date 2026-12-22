@@ -11,11 +11,11 @@
   display: none;
 }
 .content .tabs :global(.ant-tabs .ant-tabs-tab) {
-  font: 550 clamp(1rem, 1.4vw, 1.2rem)/1.25 var(--artzoo-body-font);
+  font: 500 clamp(1rem, 1.6vw, 1.45rem)/1.2 var(--artzoo-body-font);
   padding: 0;
 }
 .content .tabs :global(.ant-tabs .ant-tabs-tab + .ant-tabs-tab) {
-  margin-inline-start: 0.5rem;
+  margin-left: clamp(0.75rem, 6cqi, 3rem);
 }
 .heading {
   display: flex;

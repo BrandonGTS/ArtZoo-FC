@@ -3,9 +3,10 @@
 import { artzooTheme } from '../../../components/astra-theme';
 import { Button, ConfigProvider } from 'antd';
 import dynamic from 'next/dynamic';
-import { useId, useRef, useState, type Ref } from 'react';
+import { useId, useRef, useState } from 'react';
 import OperationMenu, { type OperationMenuItem } from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import home from '../home/home-preview.module.css';
 import controlStyles from '../preview-icon-controls.module.css';
@@ -69,7 +70,7 @@ export function HomePhoto({ id }: { id: string }) {
       {selected.data ? (
         <FeaturedPhoto album={selected.data} />
       ) : (
-        <PaperModal open title="查看照片" onCancel={() => closeDetail('/')} footer={null}>
+        <DetailModal open title="查看照片" onCancel={() => closeDetail('/')} footer={null}>
           {selected.error ? (
             <p role="alert">
               {selected.error} <Button onClick={selected.refresh}>重试</Button>
@@ -77,7 +78,7 @@ export function HomePhoto({ id }: { id: string }) {
           ) : (
             <p role="status">正在加载照片…</p>
           )}
-        </PaperModal>
+        </DetailModal>
       )}
     </ConfigProvider>
   );
@@ -90,12 +91,10 @@ function FeaturedPhoto({ album }: { album: Album }) {
 
 export default function AlbumPreviewDetail({
   album: record,
-  back,
   onBack,
   onEdit
 }: {
   album: Album;
-  back: Ref<HTMLButtonElement>;
   onBack(): void;
   onEdit(): void;
 }) {
@@ -272,7 +271,7 @@ export default function AlbumPreviewDetail({
   return (
     <section aria-labelledby={titleId}>
       {contextHolder}
-      <button ref={back} className={styles.back} type="button" onClick={onBack}>
+      <button className={styles.back} type="button" onClick={onBack}>
         ← 返回{returnTo}
       </button>
       <header className={styles.detailHeader}>

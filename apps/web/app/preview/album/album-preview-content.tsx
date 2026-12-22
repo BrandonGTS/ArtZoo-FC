@@ -51,7 +51,6 @@ export default function AlbumPreviewContent() {
   const matches = visible?.items ?? [];
   const showFeaturedAlbum = !filtered && visible?.page === 1;
   const root = useRef<HTMLDivElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
   const catalogTitle = useRef<HTMLHeadingElement>(null);
   const [origin, remember] = useListState<{ id?: string; top: number } | null>('origin', null);
   const previous = useRef(albumId);
@@ -75,10 +74,11 @@ export default function AlbumPreviewContent() {
     previous.current = albumId;
     const screen = root.current?.closest('[data-preview-page]');
     screen?.scrollTo({ top: albumId ? 0 : (origin?.top ?? 0) });
+    if (albumId) return;
     const trigger = origin?.id
       ? root.current?.querySelector<HTMLButtonElement>('[data-album-card="' + CSS.escape(origin.id) + '"]')
       : root.current?.querySelector<HTMLButtonElement>('search button[aria-haspopup="dialog"]');
-    (albumId ? back.current : (trigger ?? catalogTitle.current))?.focus({ preventScroll: true });
+    (trigger ?? catalogTitle.current)?.focus({ preventScroll: true });
   }, [albumId, origin, album, catalog.data]);
 
   if (albumId && !album) {
@@ -252,7 +252,6 @@ export default function AlbumPreviewContent() {
             key={album.id + access.accountId + String(access.admin)}
             album={album}
             onEdit={() => edit({ account: access.accountId, id: album.id })}
-            back={back}
             onBack={() => closeDetail('/album')}
           />
         </ConfigProvider>

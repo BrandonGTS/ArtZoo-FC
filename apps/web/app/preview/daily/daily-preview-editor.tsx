@@ -29,13 +29,7 @@ const photoTypes = '.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.avif,.mpo';
 
 export type { DailyPreviewSubmission } from './daily-publish';
 
-export function MemberPicker({
-  choose,
-  author = false
-}: {
-  choose: (id: string, label: string) => void;
-  author?: boolean;
-}) {
+function MemberPicker({ choose }: { choose: (id: string, label: string) => void }) {
   const { access } = usePreviewAccount();
   const [query, setQuery] = useState('');
   const [page, change] = useState(1);
@@ -51,7 +45,7 @@ export function MemberPicker({
   const path =
     'members/candidates?' +
     new URLSearchParams({
-      picker: author ? 'author' : '1',
+      picker: '1',
       expectedViewer: access.accountId,
       q: term,
       page: String(page)
@@ -66,7 +60,7 @@ export function MemberPicker({
     <div data-pause-page-wheel="">
       <CollectionSearch
         className={styles.searchField}
-        searchLabel={author ? '搜索日常作者' : '搜索要提及的成员'}
+        searchLabel="搜索要提及的成员"
         placeholder="搜索昵称或服务器"
         maxLength={80}
         query={query}
@@ -104,7 +98,7 @@ export function MemberPicker({
       )}
       {result.data && (
         <ListPagination
-          label={author ? '日常作者分页' : '提及成员分页'}
+          label="提及成员分页"
           page={result.data.page}
           totalPages={result.data.totalPages}
           onPageChange={change}

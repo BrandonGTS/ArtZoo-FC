@@ -68,11 +68,16 @@ export function closeDetail(list: string, browser: Browser = window) {
   const key = history.state?.astraDetail;
   if (key && layers.has(key)) {
     const trigger = layers.get(key)?.trigger;
+    // Back is asynchronous. Restoring focus before popstate lets the still-open
+    // modal trap immediately take it back, then drop it when it unmounts.
+    if (trigger && trigger instanceof HTMLElement) {
+      const restore = () => {
+        if (trigger.isConnected && document.activeElement === document.body)
+          trigger.focus({ preventScroll: true });
+      };
+      window.addEventListener('popstate', () => requestAnimationFrame(restore), { once: true });
+    }
     history.back();
-    if (trigger && trigger instanceof HTMLElement)
-      requestAnimationFrame(() => {
-        if (trigger.isConnected) trigger.focus({ preventScroll: true });
-      });
     return;
   }
   const url = new URL(list, location.href);

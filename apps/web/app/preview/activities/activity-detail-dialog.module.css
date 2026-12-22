@@ -349,8 +349,18 @@
   padding-block: 0.25rem;
 }
 
-.teamTabs :global(.ant-tabs-tab-btn) {
-  inline-size: 90%;
+.teamTabs :global(.ant-tabs-ink-bar) {
+  display: none;
+}
+
+.teamTabs :global(.ant-tabs-tab-active)::after {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 30%;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--cover);
+  content: '';
 }
 
 .registrationStatus {
@@ -614,6 +624,6 @@
   }
 }
 
-:global(html:not([data-astra-keyboard])) .dialog .scrollPane:focus-visible {
+.dialog:focus-visible {
   outline-width: 0;
 }

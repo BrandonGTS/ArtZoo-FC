@@ -107,7 +107,9 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
   const [management, setManagement] = useState<PreviewManagementConfirmation | null>(null);
   const backdropPress = useRef<{ pointerId: number; released: boolean } | null>(null);
   useLayoutEffect(() => {
-    dialogRef.current?.showModal();
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    dialog?.focus({ preventScroll: true });
     const pane = scrollPaneRef.current;
     const cover = coverRef.current;
     const header = headerRef.current;
@@ -255,7 +257,6 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                   className={`${styles.close} ${controlStyles.close}`}
                   type="submit"
                   aria-label="关闭活动详情"
-                  autoFocus
                 >
                   <span className={controlStyles.closeIcon} aria-hidden="true" />
                 </button>

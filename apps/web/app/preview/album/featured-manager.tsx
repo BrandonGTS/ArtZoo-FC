@@ -1,10 +1,13 @@
 'use client';
 
-import { Button, Select } from 'antd';
+import { Button, ConfigProvider, Select } from 'antd';
 import Image from 'next/image';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionTabs, CollectionSearch, ListPagination } from '../../../components/collection-controls';
-import AlbumDialog from './album-dialog';
+import DetailModal from '../detail-modal';
+import { profileDialog } from '../profile/profile-dialog';
+import { controlTheme } from '../creation-controls';
+import home from '../home/home-preview.module.css';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useListTransition, useTabWait } from '../use-list-transition';
@@ -179,6 +182,11 @@ export default function FeaturedManager({ close }: { close(): void }) {
   }
   const [selection, choose] = useState(initial);
   const [failed, fail] = useState(false);
+  const scroll = useRef<HTMLDivElement>(null);
+  const showingPhotos = tab === 'pick' && !waiting;
+  useLayoutEffect(() => {
+    scroll.current?.scrollTo(0, 0);
+  }, [showingPhotos]);
   const order = useRef<HTMLOListElement>(null);
   const empty = useRef<HTMLDivElement>(null);
   const resume = useRef<{ id: string; action: FeatureAction } | null>(null);
@@ -207,94 +215,124 @@ export default function FeaturedManager({ close }: { close(): void }) {
   }
   if (!access.admin) return null;
   return (
-    <AlbumDialog open={open} title="管理首页精选" close={() => setOpen(false)} afterClose={close}>
-      {contextHolder}
-      <div className={styles.manager}>
-        <div className={styles.tabs}>
-          <CollectionTabs tabs={tabs} activeKey={tab} onTabChange={select} className={s.categories} />
-          {feature && <span>已选 {slides.length} 张</span>}
-        </div>
-        {failed && (
-          <Retry
-            error="部分缩略图暂时无法显示。"
-            retry={() => {
-              fail(false);
-              refresh();
-            }}
-          />
-        )}
-        {error ? (
-          <Retry error={error} retry={refresh} />
-        ) : !feature && loading ? (
-          <p role="status">正在读取精选照片…</p>
-        ) : tab === 'order' || waiting ? (
-          slides.length ? (
-            <ol
-              className={styles.order}
-              aria-label="首页展示顺序"
-              ref={order}
-              inert={waiting}
-              aria-busy={waiting || loading}
-            >
-              {slides.map((item, i) => (
-                <li key={item.key} data-photo={item.photoId}>
-                  <span>{i + 1}</span>
-                  <Image unoptimized width={120} height={76} alt="" src={item.thumbnail} onError={broken} />
-                  <div>
-                    <strong title={item.name}>{item.name}</strong>
-                    <small title={item.caption}>{item.caption}</small>
-                  </div>
-                  <div className={styles.actions}>
-                    <Button
-                      type="text"
-                      data-action="up"
-                      disabled={!i}
-                      aria-disabled={blocked || !i}
-                      aria-label={'上移第 ' + (i + 1) + ' 张'}
-                      onClick={() => apply(item, 'up')}
-                    >
-                      <MenuIcon name="down" />
-                      上移
-                    </Button>
-                    <Button
-                      type="text"
-                      data-action="down"
-                      disabled={i === slides.length - 1}
-                      aria-disabled={blocked || i === slides.length - 1}
-                      aria-label={'下移第 ' + (i + 1) + ' 张'}
-                      onClick={() => apply(item, 'down')}
-                    >
-                      <MenuIcon name="down" />
-                      下移
-                    </Button>
-                    <Button
-                      type="text"
-                      data-action="remove"
-                      aria-disabled={blocked}
-                      aria-label={'取消第 ' + (i + 1) + ' 张精选'}
-                      onClick={() => apply(item, 'remove')}
-                    >
-                      取消精选
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div ref={empty} className={s.empty} inert={waiting} aria-busy={waiting}>
-              暂无精选照片{' '}
-              <Button type="link" onClick={() => select('pick')}>
-                去选择
-              </Button>
-            </div>
-          )
-        ) : null}
-        {tab === 'pick' && !error && (feature || !loading) && (
-          <div hidden={waiting}>
-            <Picker wait={wait} selection={selection} choose={choose} apply={apply} broken={broken} />
+    <ConfigProvider theme={controlTheme} button={{ autoInsertSpace: false }}>
+      <DetailModal
+        {...profileDialog}
+        open={open}
+        title="管理首页精选"
+        width={840}
+        closable={{ 'aria-label': '关闭' }}
+        footer={null}
+        classNames={{
+          ...profileDialog.classNames,
+          container: profileDialog.classNames.container + ' ' + styles.sheet
+        }}
+        onCancel={() => setOpen(false)}
+        afterClose={close}
+      >
+        {contextHolder}
+        <div className={styles.manager} data-pause-page-wheel="">
+          <div className={styles.tabs}>
+            <CollectionTabs
+              variant="secondary"
+              tabs={tabs}
+              activeKey={tab}
+              onTabChange={select}
+              className={s.categories}
+            />
+            {feature && <span>已选 {slides.length} 张</span>}
           </div>
-        )}
-      </div>
-    </AlbumDialog>
+          <div ref={scroll} className={styles.scroll + ' ' + home.previewScrollbar}>
+            {failed && (
+              <Retry
+                error="部分缩略图暂时无法显示。"
+                retry={() => {
+                  fail(false);
+                  refresh();
+                }}
+              />
+            )}
+            {error ? (
+              <Retry error={error} retry={refresh} />
+            ) : !feature && loading ? (
+              <p role="status">正在读取精选照片…</p>
+            ) : tab === 'order' || waiting ? (
+              slides.length ? (
+                <ol
+                  className={styles.order}
+                  aria-label="首页展示顺序"
+                  ref={order}
+                  inert={waiting}
+                  aria-busy={waiting || loading}
+                >
+                  {slides.map((item, i) => (
+                    <li key={item.key} data-photo={item.photoId}>
+                      <span>{i + 1}</span>
+                      <Image
+                        unoptimized
+                        width={120}
+                        height={76}
+                        alt=""
+                        src={item.thumbnail}
+                        onError={broken}
+                      />
+                      <div>
+                        <strong title={item.name}>{item.name}</strong>
+                        <small title={item.caption}>{item.caption}</small>
+                      </div>
+                      <div className={styles.actions}>
+                        <Button
+                          type="text"
+                          data-action="up"
+                          disabled={!i}
+                          aria-disabled={blocked || !i}
+                          aria-label={'上移第 ' + (i + 1) + ' 张'}
+                          onClick={() => apply(item, 'up')}
+                        >
+                          <MenuIcon name="down" />
+                          上移
+                        </Button>
+                        <Button
+                          type="text"
+                          data-action="down"
+                          disabled={i === slides.length - 1}
+                          aria-disabled={blocked || i === slides.length - 1}
+                          aria-label={'下移第 ' + (i + 1) + ' 张'}
+                          onClick={() => apply(item, 'down')}
+                        >
+                          <MenuIcon name="down" />
+                          下移
+                        </Button>
+                        <Button
+                          type="text"
+                          data-action="remove"
+                          aria-disabled={blocked}
+                          aria-label={'取消第 ' + (i + 1) + ' 张精选'}
+                          onClick={() => apply(item, 'remove')}
+                        >
+                          取消精选
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <div ref={empty} className={s.empty} inert={waiting} aria-busy={waiting}>
+                  暂无精选照片{' '}
+                  <Button type="link" onClick={() => select('pick')}>
+                    去选择
+                  </Button>
+                </div>
+              )
+            ) : null}
+            {tab === 'pick' && !error && (feature || !loading) && (
+              <div hidden={waiting}>
+                <Picker wait={wait} selection={selection} choose={choose} apply={apply} broken={broken} />
+              </div>
+            )}
+          </div>
+        </div>
+      </DetailModal>
+    </ConfigProvider>
   );
 }

@@ -8,6 +8,7 @@ import { CollectionSearch } from '../../../components/collection-controls';
 import { lotteryControls } from '../../../components/lottery/participation-controls';
 import OperationMenu from '../../../components/operation-menu';
 import PaperModal from '../../../components/ui/paper-modal';
+import DetailModal from '../detail-modal';
 import activity from '../activities/activity-detail-dialog.module.css';
 import tags from '../activities/activities-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
@@ -420,7 +421,7 @@ export default function LotteryDialog(props: Props) {
   }
   return (
     <>
-      <PaperModal
+      <DetailModal
         open
         title={row.title}
         width={860}
@@ -470,7 +471,7 @@ export default function LotteryDialog(props: Props) {
           act={() => void act('join')}
           confirmLeave={() => setConfirm('leave')}
         />
-      </PaperModal>
+      </DetailModal>
       {confirm && (
         <PaperModal
           open
