@@ -2,6 +2,7 @@
   --preview-scroll-height: min(43rem, calc(100dvh - 2rem));
   --create-toolbar-height: 4rem;
   --preview-control-size: 2.75rem;
+  padding-block-start: 0;
   overflow-wrap: anywhere;
 }
 .toolbar {
