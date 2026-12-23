@@ -11,8 +11,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
   const detailHost = overlay ?? board;
   const detail = detailHost.querySelector('[data-detail]'),
     detailLayer = detailHost.querySelector('[data-detail-layer]'),
-    detailPane = detailHost.querySelector('[data-detail-scroll]'),
-    detailRail = detailHost.querySelector('[data-detail-rail]');
+    detailPane = detailHost.querySelector('[data-detail-scroll]');
   const flight = detailHost.querySelector('[data-flight]'),
     editorLayer = q('[data-compose-layer]'),
     compose = q('[data-compose]'),
@@ -156,7 +155,6 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     detailLayer.hidden = false;
     detail.scrollIntoView({ block: 'nearest' });
     detailPane.scrollTop = 0;
-    syncDetailRail();
 
     if (changingDetail) {
       await animateDetail(card, paperColor, 'normal');
@@ -204,7 +202,6 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     changingDetail = false;
     detailLayer.hidden = true;
     showDetail(null, id);
-    syncDetailRail();
     detail.inert = false;
     detail.style.removeProperty('visibility');
     papers.inert = false;
@@ -227,39 +224,6 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     flight.replaceChildren();
     flight.hidden = true;
   }
-
-  function syncDetailRail() {
-    const range = detailPane.scrollHeight - detailPane.clientHeight;
-
-    detailRail.hidden = detailLayer.hidden || range <= 0;
-    if (detailRail.hidden) return;
-    detailRail.firstElementChild.style.height = detailRail.clientHeight + range + 'px';
-    detailRail.scrollTop = detailPane.scrollTop;
-  }
-
-  on(
-    detailPane,
-    'scroll',
-    () => {
-      if (!detailRail.hidden && Math.abs(detailRail.scrollTop - detailPane.scrollTop) > 0.5) {
-        detailRail.scrollTop = detailPane.scrollTop;
-      }
-    },
-    { passive: true }
-  );
-  on(
-    detailRail,
-    'scroll',
-    () => {
-      if (!detailRail.hidden && Math.abs(detailPane.scrollTop - detailRail.scrollTop) > 0.5) {
-        detailPane.scrollTop = detailRail.scrollTop;
-      }
-    },
-    { passive: true }
-  );
-  const observeDetail = new ResizeObserver(syncDetailRail);
-  observeDetail.observe(detailPane);
-  observeDetail.observe(detailPane.firstElementChild);
 
   function retire(card) {
     observeLayout.unobserve(card);
@@ -507,7 +471,6 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     dispose() {
       finishDrag(false);
       listeners.abort();
-      observeDetail.disconnect();
       observeLayout.disconnect();
       editorAnimation?.cancel();
       board.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());

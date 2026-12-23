@@ -156,7 +156,7 @@ async function replies(tx: Tx, { query, actor }: Context) {
       body: true,
       createdAt: true,
       images: true,
-      parent: { select: { id: true, deletedAt: true, author: { select: author } } }
+      parent: { select: { id: true, parentId: true, deletedAt: true, author: { select: author } } }
     }
   });
   return window.page(
@@ -169,7 +169,11 @@ async function replies(tx: Tx, { query, actor }: Context) {
       images: r.images,
       createdAt: r.createdAt.toISOString(),
       ...(r.parent && !r.parent.deletedAt
-        ? { parentId: r.parent.id, replyTo: authorFields(r.parent.author, actor).author }
+        ? {
+            parentId: r.parent.id,
+            depth: r.parent.parentId ? 2 : 1,
+            replyTo: authorFields(r.parent.author, actor).author
+          }
         : {})
     }))
   );

@@ -227,9 +227,6 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
               )}
             </div>
           </div>
-          <div className="wb-detail-rail" data-detail-rail aria-hidden="true" tabIndex={-1} hidden>
-            <div />
-          </div>
         </section>
       </div>
       <div className="wb-flight" data-flight aria-hidden="true" inert hidden />
