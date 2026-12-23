@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { Button, Input, Tabs } from 'antd';
 import type { ButtonProps } from 'antd';
 import './collection-controls.css';
@@ -17,7 +17,8 @@ export interface CollectionTabsProps {
 }
 export interface CollectionSearchProps {
   query: string;
-  onQueryChange(value: string): void;
+  onQueryChange?(value: string): void;
+  autoFocus?: boolean;
   onSearch(value: string): void;
   onClear(): void;
   searchLabel: string;
@@ -67,6 +68,7 @@ export function CollectionTabs({ className, variant = 'primary', ...props }: Col
 export function CollectionSearch({
   query,
   onQueryChange,
+  autoFocus,
   onSearch,
   onClear,
   searchLabel,
@@ -76,6 +78,33 @@ export function CollectionSearch({
   className,
   id
 }: CollectionSearchProps) {
+  // Keep IME text visible without applying an unfinished search or submitting a parent form.
+  const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState<{ value: string; source: string }>();
+  const editing = draft && (onQueryChange ? query === draft.value : query === draft.source);
+  if (draft && !editing) setDraft(undefined);
+
+  function edit(value: string, composingNow: boolean) {
+    if (!value && !composingNow) {
+      setDraft(undefined);
+      onClear();
+      return;
+    }
+    setDraft({ value, source: query });
+    onQueryChange?.(value);
+  }
+  function apply() {
+    if (!editing || composing || disabled) return;
+    setDraft(undefined);
+    onSearch(draft.value);
+  }
+  const commit = useEffectEvent(apply);
+  useEffect(() => {
+    if (!draft || composing || disabled) return;
+    const timer = window.setTimeout(() => commit(), 200);
+    return () => window.clearTimeout(timer);
+  }, [draft, composing, disabled]);
+
   return (
     <div className={['collection-search', className].filter(Boolean).join(' ')}>
       <Input.Search
@@ -83,11 +112,24 @@ export function CollectionSearch({
         id={id}
         aria-label={searchLabel}
         placeholder={placeholder}
-        value={query}
+        autoFocus={autoFocus}
+        value={editing ? draft.value : query}
         maxLength={maxLength}
         disabled={disabled}
-        onChange={(event) => onQueryChange(event.target.value)}
-        onSearch={onSearch}
+        onCompositionStart={() => setComposing(true)}
+        onCompositionEnd={(event) => {
+          setComposing(false);
+          edit(event.currentTarget.value, false);
+        }}
+        onChange={(event) => edit(event.target.value, composing)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.stopPropagation();
+          if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) event.preventDefault();
+        }}
+        onSearch={(_, event, info) => {
+          if (event?.type === 'click' && info?.source !== 'clear') apply();
+        }}
         allowClear={{
           clearIcon: (
             <span className="collection-search-clear" aria-label="清空搜索">
@@ -95,7 +137,6 @@ export function CollectionSearch({
             </span>
           )
         }}
-        onClear={onClear}
       />
     </div>
   );

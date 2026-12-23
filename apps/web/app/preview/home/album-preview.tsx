@@ -3,11 +3,10 @@
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Button } from 'antd';
-import { featuredPath, slideKey, visibleSlides } from '../album/featured';
+import { slideKey, visibleSlides } from '../album/featured';
 import extra from '../album/featured-manager.module.css';
 import state from '../page-state.module.css';
 import Link from 'next/link';
-import { openDetail } from '../list-navigation';
 import { useHomeFocus, useHomeItem } from './use-home-position';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { usePreviewAlbums } from '../album/preview-albums';
@@ -45,12 +44,7 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
   const [failed, fail] = useState<string>();
   const currentAlbum = slides[activeSlide];
   const missing = !!currentAlbum && failed === currentAlbum.key;
-  const { leaving, retry } = useHomeFocus('photo', !loading);
-  function open(photo: boolean) {
-    if (!currentAlbum) return;
-    leaving(photo ? 'photo' : 'caption');
-    openDetail(featuredPath(currentAlbum, photo));
-  }
+  const { retry } = useHomeFocus('photo', !loading);
   const [manuallyPaused, setManuallyPaused] = useState(false);
   const [pointerPaused, setPointerPaused] = useState(false);
   const [focusPaused, setFocusPaused] = useState(false);
@@ -160,17 +154,7 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
               </Button>
             </div>
           ) : (
-            <Link
-              className={styles.albumViewport + ' ' + extra.photo}
-              prefetch={false}
-              href={featuredPath(currentAlbum, true)}
-              data-home-photo=""
-              onNavigate={(event) => {
-                event.preventDefault();
-                open(true);
-              }}
-              aria-label={'查看精选照片 ' + currentAlbum.caption}
-            >
+            <div className={styles.albumViewport}>
               {visibleSlides(activeSlide, previousSlide, reduceMotion).map((index) => {
                 const slide = slides[index];
                 if (!slide) return null;
@@ -189,7 +173,7 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
                     <Image
                       unoptimized
                       src={slide.artwork}
-                      alt=""
+                      alt={slide.caption || slide.name}
                       fill
                       loading="eager"
                       fetchPriority={!active ? 'low' : activeSlide === 0 ? 'high' : undefined}
@@ -205,25 +189,8 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
                   </div>
                 );
               })}
-            </Link>
+            </div>
           )}
-          <div className={styles.albumCaption + ' ' + extra.caption}>
-            <Link
-              href={featuredPath(currentAlbum)}
-              prefetch={false}
-              data-home-caption=""
-              onNavigate={(event) => {
-                event.preventDefault();
-                open(false);
-              }}
-            >
-              精选相册 · {currentAlbum.count} 张照片
-              <h2>
-                <span>{currentAlbum.name}</span>
-                <span aria-hidden="true" className={styles.arrow} />
-              </h2>
-            </Link>
-          </div>
           {slides.length > 1 && (
             <div className={styles.albumDots} role="group" aria-label="选择图片">
               {!reduceMotion && (

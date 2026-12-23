@@ -33,8 +33,8 @@ const tabs = [
   { key: 'pick', label: '选择照片' }
 ];
 
-type Selection = { input: string; query: string; page: number; id?: string; photoPage: number };
-const initial: Selection = { input: '', query: '', page: 1, photoPage: 1 };
+type Selection = { query: string; page: number; id?: string; photoPage: number };
+const initial: Selection = { query: '', page: 1, photoPage: 1 };
 
 function Retry({ error, retry }: { error: string; retry(): void }) {
   return (
@@ -61,7 +61,7 @@ function Picker({
   broken(): void;
 }) {
   const { feature, slides, loading, scope, refresh } = usePreviewAlbums();
-  const { input, query, page, id, photoPage } = selection;
+  const { query, page, id, photoPage } = selection;
   const albums = useAstra<AlbumPage>(publicAlbumsPath(query, page), scope, 30000);
   const options = selectableAlbums(albums.data?.items ?? []);
   const album = options.find((item) => item.id === id) ?? options[0];
@@ -80,9 +80,8 @@ function Picker({
       <div className={styles.tools}>
         <div className={styles.search}>
           <CollectionSearch
-            query={input}
-            onQueryChange={(value) => choose({ ...selection, input: value })}
-            onSearch={(value) => choose({ ...initial, query: value, input: value })}
+            query={query}
+            onSearch={(value) => choose({ ...initial, query: value })}
             onClear={() => choose(initial)}
             maxLength={100}
             placeholder="搜索公开相册"
@@ -116,7 +115,7 @@ function Picker({
             totalPages={albums.data.totalPages}
             label="公开相册分页"
             loading={albums.loading}
-            onPageChange={(next) => choose({ ...initial, input, query, page: next })}
+            onPageChange={(next) => choose({ ...initial, query, page: next })}
           />
           <p className={styles.hint}>点选照片即可加入首页，再点一次移出。数字表示展示顺序。</p>
           {photos.error ? (

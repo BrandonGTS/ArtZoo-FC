@@ -49,7 +49,7 @@ function scrollToSlide(track: HTMLDivElement, index: number, behavior: ScrollBeh
   if (slide instanceof HTMLElement) track.scrollTo({ left: slide.offsetLeft, behavior });
 }
 
-// The page owns vertical scrolling. Only the keepsake viewer uses a vertical wheel.
+// Ticket stacks take both axes. Horizontal carousels leave vertical scrolling to the page.
 export function cardWheelDelta(event: globalThis.WheelEvent) {
   if (event.ctrlKey || !(event.target instanceof Element)) return 0;
   const cards = event.target.closest('[data-wheel-cards], [data-ticket-stack]');
@@ -57,7 +57,8 @@ export function cardWheelDelta(event: globalThis.WheelEvent) {
   const dialog = event.target.closest('dialog, [role="dialog"]');
   if (dialog && !dialog.contains(cards)) return 0;
   const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-  if (cards.matches('[data-wheel-cards="horizontal"], [data-ticket-stack]')) {
+  if (cards.matches('[data-ticket-stack]')) return horizontal ? event.deltaX : event.deltaY;
+  if (cards.matches('[data-wheel-cards="horizontal"]')) {
     return horizontal ? event.deltaX : event.shiftKey ? event.deltaY : 0;
   }
   return horizontal || event.shiftKey ? 0 : -event.deltaY;

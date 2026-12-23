@@ -50,7 +50,7 @@ function Catalog({ announcement }: { announcement: string }) {
   const scratching = access.signed && pending && !completed;
   const category = completed ? 'completed' : scratching ? 'pending' : 'ongoing';
   const [query, setQuery] = useListState('query', '');
-  const [search, setSearch] = useListState('search', '');
+  const search = query.trim();
   const [page, setPage] = useListState('page', 1);
   const [view, setView] = useState<{ id: string; mode: TicketView }>();
   const [target, setTarget] = useState<string | undefined>(id);
@@ -84,7 +84,7 @@ function Catalog({ announcement }: { announcement: string }) {
     pins.clear();
     if (scratching && !target && value.trim() === search && page === 1) list.refresh();
     setTarget(undefined);
-    setSearch(value.trim());
+    setQuery(value);
     setPage(1);
   }
 
@@ -93,7 +93,6 @@ function Catalog({ announcement }: { announcement: string }) {
     pins.clear();
     pins.pin(id);
     openPendingList();
-    setSearch('');
     setQuery('');
     setPending(true);
     setPage(1);
@@ -146,12 +145,8 @@ function Catalog({ announcement }: { announcement: string }) {
         <CollectionSearch
           className={daily.searchField}
           query={query}
-          onQueryChange={setQuery}
           onSearch={filter}
-          onClear={() => {
-            setQuery('');
-            filter('');
-          }}
+          onClear={() => filter('')}
           maxLength={80}
           searchLabel="搜索抽奖标题"
           placeholder="搜索抽奖"
@@ -211,17 +206,7 @@ function Catalog({ announcement }: { announcement: string }) {
           </ul>
         )
       ) : (
-        <EmptyList
-          inert={holding}
-          clear={
-            search
-              ? () => {
-                  setQuery('');
-                  filter('');
-                }
-              : undefined
-          }
-        >
+        <EmptyList inert={holding} clear={search ? () => filter('') : undefined}>
           {search
             ? '没有找到匹配的抽奖。'
             : visible === 'pending'

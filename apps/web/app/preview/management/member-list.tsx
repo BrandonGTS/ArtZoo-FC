@@ -308,7 +308,6 @@ export default function Members() {
             searchLabel="搜索昵称、服务器或职责"
             placeholder="昵称、服务器或职责"
             maxLength={80}
-            onQueryChange={search}
             onSearch={search}
             onClear={() => search('')}
           />

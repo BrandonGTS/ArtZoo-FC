@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { ListPagination } from '../../../components/collection-controls';
+import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { sessionInvalid, useAstra } from '../client';
 import { openDetail } from '../list-navigation';
-import { MemberProfileButton } from '../members/author-avatar';
 import PreviewImage from '../preview-image';
 import { PreviewDeleteDialog, PreviewManagementMenu } from '../../../components/content-moderation-dialog';
 import MenuIcon from '../profile/menu-icon';
@@ -21,12 +20,11 @@ import type { WishReply } from './wish-session';
 import control from '../preview-icon-controls.module.css';
 import styles from './wish-board.module.css';
 
-function InterestList({ wishId }: { wishId: string }) {
+function InterestList({ wishId, count }: { wishId: string; count: number }) {
   const { viewer, refresh: verify } = usePreviewIdentity();
-  const [page, change] = useState(1);
   const [blocked, deny] = useState(false);
   const { data, error, loading, refresh } = useAstra(
-    blocked ? null : 'wishes/interested?id=' + wishId + '&page=' + page,
+    blocked ? null : 'wishes/interested?id=' + wishId,
     viewer,
     0,
     readInterested
@@ -41,40 +39,34 @@ function InterestList({ wishId }: { wishId: string }) {
     deny(false);
     refresh();
   }
-  if (!data)
-    return loading ? (
-      <p role="status">正在加载名单…</p>
-    ) : (
-      <p role="alert">
-        {error ?? '暂时无法确认查看权限。'}{' '}
-        <button type="button" className="wb-cancel" onClick={retry}>
-          重试
-        </button>
-      </p>
-    );
-  if (!data.total) return <p role="status">还没有人感兴趣。</p>;
   return (
-    <>
-      <div role="group" aria-label="感兴趣的成员" className={styles.interests}>
-        {data.items.map((person) => (
-          <MemberProfileButton key={person.id} member={person}>
-            <PreviewImage avatarSize={36} alt="" src={person.avatar} />
-            <span>
-              {person.name}
-              <small>{person.location.join(' · ')}</small>
-            </span>
-          </MemberProfileButton>
-        ))}
-      </div>
-      <ListPagination
-        label="感兴趣的成员分页"
-        page={data.page}
-        totalPages={data.totalPages}
-        getScrollContainer={(node) => node.closest('.wb-detail-scroll')}
-        onPageChange={change}
-      />
-    </>
+    <div className="wb-count" aria-busy={loading}>
+      {!blocked && data?.items.length ? (
+        <span className={styles.faces}>
+          {data.items.map((person) => (
+            <PreviewImage key={person.id} avatarSize={32} src={person.avatar} alt={person.name} />
+          ))}
+          {count > data.items.length && <span aria-hidden="true">+{count - data.items.length}</span>}
+        </span>
+      ) : null}
+      <span aria-live="polite">{count} 人感兴趣</span>
+      {(blocked || error) && !loading && (
+        <button type="button" className="wb-cancel" onClick={retry}>
+          重试加载头像
+        </button>
+      )}
+    </div>
   );
+}
+
+// Only measure the native track. The browser owns all scrolling, including dragging.
+export function measureWishPane(pane: HTMLDivElement | null) {
+  if (!pane) return;
+  const observer = new ResizeObserver(() => {
+    pane.style.setProperty('--wish-pane-height', pane.clientHeight + 'px');
+  });
+  observer.observe(pane);
+  return () => observer.disconnect();
 }
 
 export default function WishDetail(props: DetailProps) {
@@ -99,7 +91,6 @@ function Sheet(props: DetailProps) {
   const detail = useWishDetail(props, (message) => notify('error', message));
   const { wish, missing, error, busy } = detail;
   const thread = useDiscussion(id, replyId, !!wish, detail.revision);
-  const [expanded, toggle] = useState(false);
   const [editing, edit] = useState(false);
   const [deleting, ask] = useState<Removal>();
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -133,15 +124,16 @@ function Sheet(props: DetailProps) {
     <>
       {contextHolder}
       <div className="wb-detail-toolbar">
-        <button type="button" ref={back} className="wb-back" data-back onClick={onClose}>
-          ← {backLabel}
-        </button>
-        {wish && (
-          <div className={'wb-toolbar-end ' + control.menu}>
-            <span className="wb-detail-category">{wish.category}</span>
-            {menu()}
-          </div>
-        )}
+        {wish && <span className="wb-detail-category">{wish.category}</span>}
+        <div className={'wb-toolbar-end ' + control.menu}>
+          {wish && menu()}
+          <DialogCloseButton
+            ref={back}
+            data-back
+            aria-label={'关闭心愿详情，' + backLabel}
+            onClick={onClose}
+          />
+        </div>
       </div>
       {missing ? (
         <p role="status">这张心愿单已无法查看。</p>
@@ -202,44 +194,43 @@ function Sheet(props: DetailProps) {
             )}
             <p className="wb-detail-body">{wish.body}</p>
           </div>
-          <div className="wb-actions">
-            <button
-              className="wb-interest"
-              type="button"
-              disabled={wish.mine || busy}
-              aria-pressed={wish.interested}
-              onClick={() => (logged ? void detail.interest() : hintLogin('参与心愿'))}
-            >
-              {!logged ? '登录后参与' : wish.mine ? '我的心愿' : wish.interested ? '取消兴趣' : '感兴趣'}
-            </button>
+          <section className={styles.participation} aria-label="心愿参与">
+            <h3>感兴趣的成员</h3>
+            <div className="wb-actions">
+              {wish.mine ? (
+                <span className={styles.owner}>我的心愿</span>
+              ) : (
+                <button
+                  className="wb-interest"
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={wish.interested}
+                  title={wish.interested ? '取消感兴趣' : undefined}
+                  onClick={() => (logged ? void detail.interest() : hintLogin('参与心愿'))}
+                >
+                  <MenuIcon name="heart" solid={wish.interested} />
+                  {!logged ? '登录后参与' : wish.interested ? '已感兴趣' : '感兴趣'}
+                </button>
+              )}
+              {wish.activity && (
+                <RelatedLink
+                  source={'wish:' + id}
+                  href={'/activities/' + wish.activity.id}
+                  ready={ready}
+                  action="wb-cancel"
+                >
+                  查看活动{wish.activity.canceled && '（已取消）'}
+                </RelatedLink>
+              )}
+            </div>
             {logged && wish.count > 0 ? (
-              <button
-                type="button"
-                className="wb-count"
-                aria-live="polite"
-                aria-expanded={expanded}
-                onClick={() => toggle(!expanded)}
-              >
-                {wish.count} 人感兴趣
-                <MenuIcon name="down" />
-              </button>
+              <InterestList key={wish.count} wishId={id} count={wish.count} />
             ) : (
               <span className="wb-count" aria-live="polite">
-                {wish.count} 人感兴趣
+                {wish.count ? wish.count + ' 人感兴趣' : '还没有人感兴趣'}
               </span>
             )}
-            {wish.activity && (
-              <RelatedLink
-                source={'wish:' + id}
-                href={'/activities/' + wish.activity.id}
-                ready={ready}
-                action="wb-cancel"
-              >
-                查看活动{wish.activity.canceled && '（已取消）'}
-              </RelatedLink>
-            )}
-          </div>
-          {logged && wish.count > 0 && expanded && <InterestList key={wish.count} wishId={id} />}
+          </section>
           <Discussion id={id} thread={thread} ready={ready} menu={menu} changed={detail.changed} />
           <PreviewDeleteDialog
             kind={deleting?.replyId ? '回复' : '心愿'}

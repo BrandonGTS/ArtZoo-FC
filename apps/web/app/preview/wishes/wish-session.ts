@@ -20,11 +20,14 @@ export type WishReply = {
   id: string;
   version: number;
   text: string;
+  avatar?: string;
   author: string;
   authorId?: string;
   mine: boolean;
   createdAt: string;
   parentId?: string;
+  depth?: 1 | 2;
+  replyCount: number;
   replyTo?: string;
   images: string[];
 };

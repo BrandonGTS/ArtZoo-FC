@@ -8,12 +8,15 @@ import {
   type ReactNode
 } from 'react';
 import { mergeReplies } from '../app/preview/daily/daily-feed-client';
+import DailyActionIcon from './daily/daily-action-icon';
+import daily from '../app/preview/daily/daily-preview.module.css';
 import StickerText from './stickers/sticker-text';
 import { errorDetail } from '../app/preview/client';
 import type { DailyPreviewSubmission } from '../app/preview/daily/daily-publish';
 import DailyPreviewComposer from '../app/preview/daily/daily-preview-composer';
 import DailyPreviewEditor from '../app/preview/daily/daily-preview-editor';
 import { formatPreviewDateTime } from '../app/preview/preview-format';
+import AuthorAvatar from '../app/preview/members/author-avatar';
 import PreviewImage from '../app/preview/preview-image';
 import { usePreviewIdentity } from '../app/preview/profile/preview-identity';
 import { readDiscussion, replyToWish, type Cursor } from '../app/preview/wishes/wish-discussion-client';
@@ -21,10 +24,11 @@ import type { WishReply } from '../app/preview/wishes/wish-session';
 import control from '../app/preview/preview-icon-controls.module.css';
 
 type Thread = Awaited<ReturnType<typeof readDiscussion>>;
-type Result = { request?: Cursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
+type RequestCursor = Cursor & { background?: boolean; published?: boolean };
+type Result = { request?: RequestCursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
 
 export function useDiscussion(id: string, locate: string | undefined, enabled: boolean, revision: number) {
-  const [request, select] = useState<Cursor & { background?: boolean }>({ direction: 'locate', id: locate });
+  const [request, select] = useState<RequestCursor>({ direction: 'locate', id: locate });
   const [result, display] = useState<Result>({});
   const { rows } = result;
   const loading = request !== result.request;
@@ -80,7 +84,14 @@ export function useDiscussion(id: string, locate: string | undefined, enabled: b
     const cursor = rows?.items.at(direction === 'before' ? 0 : -1)?.id;
     if (cursor && !loading) select({ direction, id: cursor });
   }
-  return { result, loading, more, retry, reload, show: (id: string) => select({ direction: 'locate', id }) };
+  return {
+    result,
+    loading,
+    more,
+    retry,
+    reload,
+    show: (id: string) => select({ direction: 'locate', id, published: true })
+  };
 }
 
 export function Discussion({
@@ -113,9 +124,9 @@ export function Discussion({
     if (!target) return;
     const frame = requestAnimationFrame(() => {
       moved.current = request;
-      target.focus({ preventScroll: true });
+      if (!request.published) target.focus({ preventScroll: true });
       target.scrollIntoView({ block: request.direction === 'locate' ? 'center' : 'nearest' });
-      if (request.direction === 'locate') highlight(focus);
+      if (request.direction === 'locate') highlight(request.published ? undefined : focus);
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, loading, request, focus]);
@@ -141,16 +152,17 @@ export function Discussion({
           查看更早回复（还剩 {rows.earlier} 条）
         </button>
       )}
-      <ul className="wb-reply-list" aria-label="回复列表">
+      <ul className={daily.replyList} aria-label="回复列表">
         {rows?.items.map((reply) => (
           <li
             key={reply.id}
             tabIndex={-1}
             data-reply-id={reply.id}
             data-located={located === reply.id || undefined}
-            className="wb-reply-item"
-            style={{ '--wb-reply-depth': reply.parentId ? 1 : 0 } as CSSProperties}
+            className={'wb-reply-item ' + daily.replyItem}
+            style={{ '--reply-depth': reply.depth ?? (reply.parentId ? 1 : 0) } as CSSProperties}
           >
+            {reply.avatar && <AuthorAvatar id={reply.authorId} name={reply.author} src={reply.avatar} />}
             <div className="wb-reply-copy">
               <div className={'wb-reply-header ' + control.menu}>
                 <div className="wb-reply-byline">
@@ -161,7 +173,7 @@ export function Discussion({
               </div>
               {(reply.text || reply.replyTo) && (
                 <p>
-                  {reply.replyTo && '回复 ' + reply.replyTo + '：'}
+                  {reply.replyTo && <span className="wb-reply-target">回复 {reply.replyTo}：</span>}
                   <StickerText text={reply.text} />
                 </p>
               )}
@@ -177,29 +189,19 @@ export function Discussion({
                 </picture>
               ))}
               {logged && (
-                <button
-                  ref={target === reply.id ? replyButton : undefined}
-                  type="button"
-                  className="wb-reply-action"
-                  aria-label={'回复 ' + reply.author}
-                  aria-expanded={target === reply.id}
-                  onClick={() => replyTo(target === reply.id ? undefined : reply.id)}
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                <div className={daily.replyActions}>
+                  <button
+                    ref={target === reply.id ? replyButton : undefined}
+                    type="button"
+                    className={daily.cardAction}
+                    aria-label={'回复 ' + reply.author + '，' + reply.replyCount + ' 条回复'}
+                    aria-expanded={target === reply.id}
+                    onClick={() => replyTo(target === reply.id ? undefined : reply.id)}
                   >
-                    <path d="M9 5 3.5 10.5 9 16M4 10.5h8c5.2 0 8.5 3.2 8.5 8.5" />
-                  </svg>
-                  回复
-                </button>
+                    <DailyActionIcon kind="reply" active={target === reply.id} />
+                    {reply.replyCount}
+                  </button>
+                </div>
               )}
               {logged && target === reply.id && (
                 <DailyPreviewEditor
