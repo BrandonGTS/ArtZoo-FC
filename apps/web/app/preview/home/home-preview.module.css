@@ -783,46 +783,6 @@
   }
 }
 
-.albumCaption {
-  position: relative;
-  grid-area: 1 / 1;
-  align-content: end;
-  padding: var(--album-control-inset);
-  padding-inline-end: calc(9.5rem + var(--album-control-inset));
-  border-radius: inherit;
-  color: var(--cream);
-  text-decoration: none;
-  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--ink) 89%, transparent));
-  font-weight: 650;
-}
-
-.albumCaption:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -0.5rem;
-}
-
-.albumCaption h2 {
-  display: flex;
-  align-items: center;
-  gap: 0.4em;
-  margin: 0.625rem 0 0;
-  font:
-    bold clamp(1.5rem, 3vw, 2.625rem)/1.16 'Songti SC',
-    serif;
-  letter-spacing: 0.025em;
-  overflow-wrap: anywhere;
-}
-.albumCaption h2 > span:first-child {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.albumCaption .arrow {
-  font-size: 0.65em;
-}
-
 .album .albumDots {
   place-self: end;
   margin: var(--album-control-inset);
@@ -1198,12 +1158,6 @@
 
   .title {
     line-height: 1.12;
-  }
-
-  .albumCaption {
-    padding-inline-end: var(--album-control-inset);
-    font-size: 0.875rem;
-    background: linear-gradient(transparent 42%, color-mix(in srgb, var(--ink) 90%, transparent));
   }
 
   .album .albumDots {
