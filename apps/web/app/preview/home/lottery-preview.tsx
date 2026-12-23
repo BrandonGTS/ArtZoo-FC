@@ -15,9 +15,9 @@ import ticket from '../lotteries/tickets.module.css';
 import { useCardWheel } from './card-carousel';
 import home from './home-preview.module.css';
 
-export default function LotteryPreview({ empty, incoming }: { empty?: boolean; incoming?: boolean }) {
+export default function LotteryPreview({ empty }: { empty?: boolean }) {
   const { access } = usePreviewAccount();
-  if (empty || incoming) return <EmptyTicket loading={incoming} />;
+  if (empty) return <EmptyTicket />;
   return (
     <ConfigProvider theme={lotteryTheme} button={{ autoInsertSpace: false }}>
       <TicketDeck key={access.accountId} />

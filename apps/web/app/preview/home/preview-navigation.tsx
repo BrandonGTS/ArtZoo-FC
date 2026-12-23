@@ -24,7 +24,6 @@ import { canNavigate } from '../use-offline';
 import { cardWheelDelta } from './card-carousel';
 import styles from './home-preview.module.css';
 import PreviewSidebar, { getPreviewNavControl } from './preview-sidebar';
-import PreviewOtherLanding from '../other/preview-other-landing';
 import { ListVisit, useListVisit } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 
@@ -40,11 +39,6 @@ function screenClassName(page: PreviewPage) {
   return page.id !== 'home' ? scrollableScreenClassName : styles.previewScreen;
 }
 
-type PreviewNavigationProps = {
-  children: ReactNode;
-  placeholder: ReactNode;
-  pagePreviews: Partial<Record<PreviewPage['id'], ReactNode>>;
-};
 type Presentation = {
   page: PreviewPage;
   hint: PreviewPage | null;
@@ -52,7 +46,7 @@ type Presentation = {
   destination: PreviewPage | null;
 };
 
-export default function PreviewNavigation({ children, placeholder, pagePreviews }: PreviewNavigationProps) {
+export default function PreviewNavigation({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const notice = useSearchParams().get('notice');
   const router = useRouter();
@@ -69,10 +63,15 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const viewportRef = useRef<HTMLDivElement>(null);
   const screenRef = useRef<HTMLDivElement>(null);
   const visit = useListVisit(standalone ? pathname : page.href, accountId, screenRef);
-  const incomingRef = useRef<HTMLDivElement>(null);
+  const outgoingRef = useRef<HTMLDivElement>(null);
   const navigation = useRef<{
     destination: PreviewPage;
     rollback: number;
+    from: PreviewPage;
+    account: string;
+    snapshot: HTMLElement | null;
+    top: number;
+    offset: number;
   } | null>(null);
   const wheel = useRef({
     target: null as PreviewPage | null,
@@ -109,7 +108,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
   const moveTo = useCallback(
     (destination: PreviewPage) => {
-      if (navigation.current) return;
+      if (navigation.current || screenRef.current?.inert) return;
       if (!canNavigate(notify)) return closeHint();
       const screen = screenRef.current;
       if (destination === page) {
@@ -130,10 +129,35 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
         closeHint();
         setPresentation((current) => ({ ...current, destination: null }));
       }, 8000);
-      navigation.current = { destination, rollback };
+      // Keep only a non-interactive picture of the old page. The incoming page
+      // is always the actual route, including its list state and access checks.
+      const viewport = viewportRef.current;
+      const snapshot =
+        screen && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? (screen.cloneNode(true) as HTMLElement)
+          : null;
+      if (snapshot) {
+        snapshot.removeAttribute('id');
+        snapshot.removeAttribute('data-peek');
+        snapshot.removeAttribute('data-preview-page');
+        snapshot.dataset.outgoing = page.id;
+        snapshot.querySelectorAll('script,link,style,iframe').forEach((el) => el.remove());
+        snapshot.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+      }
+      navigation.current = {
+        destination,
+        rollback,
+        from: page,
+        account: accountId,
+        snapshot,
+        top: screen?.scrollTop ?? 0,
+        offset:
+          screen && viewport ? screen.getBoundingClientRect().top - viewport.getBoundingClientRect().top : 0
+      };
       setPresentation((current) => ({ ...current, destination }));
+      router.push(destination.href, { scroll: false });
     },
-    [closeHint, detail, page, router, notify]
+    [closeHint, detail, page, router, notify, accountId]
   );
 
   const next = presentation.destination;
@@ -141,29 +165,32 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
   const hintVisible = presentation.revealed && !next;
 
   useLayoutEffect(() => {
+    const pending = navigation.current;
+    if (!pending || (pending.from === page && pending.account === accountId && !standalone)) return;
+    window.clearTimeout(pending.rollback);
+    navigation.current = null;
     const viewport = viewportRef.current;
-    const screen = screenRef.current;
-    const incoming = incomingRef.current;
-    if (!next || !viewport || !screen || !incoming) return;
-
-    const finish = () => {
-      if (navigation.current?.destination === next) {
-        if (!canNavigate(notify)) {
-          window.clearTimeout(navigation.current.rollback);
-          navigation.current = null;
-          setPresentation((current) => ({ ...current, destination: null, revealed: false }));
-          return;
-        }
-        router.push(next.href, { scroll: false });
-      }
-    };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !incoming.animate) {
-      finish();
+    const incoming = screenRef.current;
+    const layer = outgoingRef.current;
+    const { snapshot: screen, from, offset } = pending;
+    if (
+      pending.destination !== page ||
+      pending.account !== accountId ||
+      detail ||
+      !viewport ||
+      !screen ||
+      !layer ||
+      !incoming?.animate
+    )
       return;
+    layer.replaceChildren(screen);
+    screen.scrollTop = pending.top;
+    // Cloned CSS animations would otherwise replay as the old screen slides away.
+    for (const animation of screen.getAnimations({ subtree: true })) {
+      if (animation.effect?.getComputedTiming().endTime === Infinity) animation.pause();
+      else animation.finish();
     }
-
-    const travel = previewPages.indexOf(next) < pageIndex ? -viewport.clientHeight : viewport.clientHeight;
-    const offset = screen.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    const travel = previewPages.indexOf(from) > pageIndex ? -viewport.clientHeight : viewport.clientHeight;
     const options = { duration: 620, easing: 'cubic-bezier(0.45, 0, 0.2, 1)', fill: 'both' } as const;
     const translate = (y: number) => ({ transform: 'translateY(' + y + 'px)' });
     const enter = incoming.animate([translate(offset + travel), translate(0)], options);
@@ -171,14 +198,14 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
     const nav = navRef.current;
     const highlight = highlightRef.current;
-    const activeControl = getPreviewNavControl(nav, page);
-    const nextControl = getPreviewNavControl(nav, next);
+    const activeControl = getPreviewNavControl(nav, from);
+    const nextControl = getPreviewNavControl(nav, page);
     if (nav && highlight && activeControl && nextControl && activeControl !== nextControl) {
       const navTop = nav.getBoundingClientRect().top - nav.scrollTop;
       animations.push(
         highlight.animate(
           [
-            translate(highlight.getBoundingClientRect().top - navTop),
+            translate(activeControl.getBoundingClientRect().top - navTop),
             translate(nextControl.getBoundingClientRect().top - navTop)
           ],
           options
@@ -188,11 +215,15 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
       );
     }
 
-    void enter.finished.then(finish, () => {});
-    return () => {
+    incoming.inert = true;
+    const clear = () => {
+      incoming.inert = false;
+      screen.remove();
       for (const animation of animations) animation.cancel();
     };
-  }, [next, page, pageIndex, router, notify]);
+    void enter.finished.then(clear, clear);
+    return clear;
+  }, [page, pageIndex, accountId, detail, standalone]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -243,7 +274,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
 
       if (event.timeStamp - progress.lastWheelAt >= wheelGestureGap) progress.scrollOnly = false;
       progress.lastWheelAt = event.timeStamp;
-      if (navigation.current) {
+      if (navigation.current || screen.inert) {
         progress.scrollOnly = true;
         if (event.cancelable) event.preventDefault();
         return;
@@ -390,12 +421,7 @@ export default function PreviewNavigation({ children, placeholder, pagePreviews 
           <ListVisit.Provider value={visit}>{children}</ListVisit.Provider>
           {notice && viewer !== 'anonymous' && <MessageDialog key={accountId + notice} notice={notice} />}
         </section>
-        {next && (
-          <div className={screenClassName(next)} data-incoming={next.id} ref={incomingRef} inert>
-            {pagePreviews[next.id] ??
-              (isPreviewOtherPage(next) ? <PreviewOtherLanding page={next} /> : placeholder)}
-          </div>
-        )}
+        <div ref={outgoingRef} inert aria-hidden="true" />
       </div>
     </div>
   );
