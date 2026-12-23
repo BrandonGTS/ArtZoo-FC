@@ -1,10 +1,11 @@
 'use client';
 
+import { shareDraft } from './share-draft';
 import { dailyDraft, type DailyPreviewSubmission } from './daily-publish';
 import { errorDetail, useAstra } from '../client';
 import { useOffline, offlineDraft } from '../use-offline';
 import dynamic from 'next/dynamic';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
@@ -121,21 +122,33 @@ export default function DailyPreviewEditor({
   onCancel(): void;
   onPublish?(submission: DailyPreviewSubmission): Promise<void>;
 }) {
-  const [body, setBody] = useState('');
+  const { access } = usePreviewAccount();
+  const ownerId = access.accountId;
+  const isReply = variant === 'reply';
+  const [text, setText] = useState(
+    () =>
+      (!isReply && shareDraft.forOwner(ownerId)) || {
+        owner: ownerId,
+        body: '',
+        mentions: {} as Record<string, string>
+      }
+  );
+  const { body, mentions } = text;
+  const latest = useRef(text);
+  useLayoutEffect(() => {
+    latest.current = text;
+    if (!isReply) shareDraft.save(text);
+  }, [isReply, text]);
   const offline = useOffline();
   const published = useRef(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState('');
-  const [mentions, setMentions] = useState<Record<string, string>>({});
   const media = useLocalPhotos();
   const attachmentFeedbackId = useId();
   const [mentionOpen, setMentionOpen] = useState(false);
   const editorRef = useRef<InlineStickerInputRef>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isReply = variant === 'reply';
-  const { access } = usePreviewAccount();
-  const ownerId = access.accountId;
   const [prepare] = useState(() => dailyDraft(ownerId, isReply, undefined, imageKind));
   const [sending, stage] = useState('');
   const busy = !!sending;
@@ -176,6 +189,7 @@ export default function DailyPreviewEditor({
       controller.signal.throwIfAborted();
       stage('正在发布…');
       await onPublish(submission);
+      if (!isReply) shareDraft.discard(latest.current);
     } catch (reason) {
       if (!controller.signal.aborted) setError(errorDetail(reason).message + ' 内容已保留。');
     } finally {
@@ -239,7 +253,7 @@ export default function DailyPreviewEditor({
           autoFocus={active}
           disabled={!active || busy}
           value={body}
-          onChange={setBody}
+          onChange={(body) => setText((current) => (current.body === body ? current : { ...current, body }))}
           maxLength={Number.POSITIVE_INFINITY}
           minRows={isReply ? 3 : 5}
         />
@@ -330,7 +344,10 @@ export default function DailyPreviewEditor({
             disabled={sending === '正在发布…'}
             onClick={() => {
               if (busy) operation.current?.abort();
-              else onCancel();
+              else {
+                if (!isReply) shareDraft.discard(latest.current);
+                onCancel();
+              }
             }}
           >
             {busy && sending !== '正在发布…' ? '取消上传' : '取消'}
@@ -354,7 +371,7 @@ export default function DailyPreviewEditor({
         <MemberPicker
           choose={(id, label) => {
             if (editorRef.current?.insertText('@' + label + ' ')) {
-              setMentions((current) => ({ ...current, [id]: label }));
+              setText((current) => ({ ...current, mentions: { ...current.mentions, [id]: label } }));
               setMentionOpen(false);
             }
           }}

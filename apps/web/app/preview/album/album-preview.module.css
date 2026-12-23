@@ -392,6 +392,18 @@ ul.photos {
 .photoItem {
   position: relative;
 }
+.photoTile:has(+ .photoMenu)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 4.5rem at top right,
+    color-mix(in srgb, var(--activities-paper) 70%, transparent) 38%,
+    transparent
+  );
+}
 .photoMenu {
   position: absolute;
   inset-block-start: 0.375rem;
@@ -401,6 +413,7 @@ ul.photos {
   align-items: center;
 }
 @media (hover: hover) and (pointer: fine) {
+  .photoItem:not(:hover, :focus-within) .photoTile:has(+ .photoMenu [aria-expanded='false'])::after,
   .photoItem:not(:hover, :focus-within) .photoMenu:not(:has([aria-expanded='true'])) {
     opacity: 0;
   }

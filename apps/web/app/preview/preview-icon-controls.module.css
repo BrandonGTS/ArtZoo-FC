@@ -3,7 +3,8 @@
   block-size: var(--preview-control-size, 2rem);
   border-radius: 0.5rem;
   background: transparent;
-  color: var(--preview-control-color, var(--ink));
+  color: var(--artzoo-ink);
+  transition: opacity 0.2s;
   pointer-events: auto;
 }
 
@@ -13,7 +14,8 @@
       .operation-menu-trigger.ant-btn:not(:disabled):is(:hover, :active, [aria-expanded='true'])
   ) {
   background: transparent;
-  color: var(--preview-control-active-color, var(--artzoo-primary));
+  color: var(--artzoo-ink);
+  opacity: 0.78;
 }
 
 .menu :global(.operation-menu-entry .operation-menu-trigger.ant-btn:focus-visible) {
@@ -22,7 +24,7 @@
 }
 
 .menu :global(.operation-menu-entry .operation-menu-trigger.ant-btn:disabled) {
-  opacity: 0.45;
+  opacity: 0.5;
 }
 
 .operationIcon {

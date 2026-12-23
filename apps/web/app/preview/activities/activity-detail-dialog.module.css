@@ -118,6 +118,12 @@
   background-image:
     linear-gradient(to bottom, transparent, var(--activities-paper)), var(--detail-artwork, none);
   background-image:
+    radial-gradient(
+      ellipse 11rem 6rem at top right,
+      color-mix(in srgb, var(--activities-paper) 68%, transparent) 0%,
+      color-mix(in srgb, var(--activities-paper) 54%, transparent) 55%,
+      transparent
+    ),
     linear-gradient(
       to bottom,
       transparent,
@@ -134,8 +140,6 @@
 
 .toolbar {
   --preview-control-size: 2.25rem;
-  --preview-control-color: var(--cream);
-  --preview-control-active-color: var(--highlight);
 
   position: sticky;
   z-index: 1;
@@ -170,6 +174,14 @@
   justify-items: start;
   gap: 0.625rem;
   padding: var(--detail-fade) var(--detail-inset) var(--detail-inset);
+}
+
+.header:not([data-has-artwork]) .heading {
+  padding-block-start: var(--detail-inset);
+}
+
+.header:not([data-has-artwork]) .headingTags {
+  padding-inline-end: 5.75rem;
 }
 
 .heading h2 {
