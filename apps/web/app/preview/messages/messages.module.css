@@ -50,8 +50,7 @@
   gap: 0.5rem;
   white-space: nowrap;
 }
-.actions,
-.sub {
+.actions {
   font-size: clamp(0.85rem, 1.1vw, 1rem);
   font-weight: 600;
   justify-content: flex-end;
@@ -71,20 +70,40 @@
 }
 .sub {
   grid-column: 1/-1;
-  justify-content: flex-start;
-  gap: clamp(0.25rem, 1.7vw, 1.5rem);
-  padding-bottom: 0.5rem;
+  min-inline-size: 0;
+  justify-content: safe center;
+  gap: clamp(0.25rem, 1vw, 0.875rem);
+  padding: 0.25rem 0.125rem 0.625rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+  font-size: clamp(0.875rem, 1.05vw, 1rem);
 }
 .sub button {
-  font-weight: 400;
-  padding-block: 0.4rem;
+  flex: none;
+  padding: 0.45rem 0.9rem;
+  min-block-size: 2.25rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
   color: var(--artzoo-secondary);
+  font-weight: 600;
 }
-.sub [aria-pressed='true'] {
-  box-shadow: inset 0 -2px var(--ink);
+@media (hover: hover) {
+  .sub button:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--mint) 52%, transparent);
+  }
 }
-.sub [aria-pressed='true'],
-.sub button:hover,
+.sub button[aria-pressed='true'] {
+  color: var(--cover);
+  background: color-mix(in srgb, var(--wish) 65%, var(--activities-paper));
+  border-color: color-mix(in srgb, var(--cover) 32%, transparent);
+  box-shadow: 0 2px 0 var(--soft);
+}
+.sub button:focus-visible {
+  outline: 2px solid var(--cover);
+  outline-offset: -2px;
+}
 .actions .read:enabled:hover {
   color: var(--ink);
   font-weight: 650;
@@ -253,13 +272,16 @@
   }
 }
 @media (width<44rem) {
-  .actions,
-  .sub {
+  .actions {
     justify-content: space-between;
   }
   .bar .sub {
     grid-row: 4;
-    font-size: clamp(0.72rem, 3.5vw, 0.88rem);
+    justify-content: flex-start;
+  }
+  .sub button {
+    min-inline-size: 2.75rem;
+    padding-inline: 0.35rem;
   }
   .actions .read {
     border: none;
@@ -272,6 +294,7 @@
 }
 
 @media (pointer: coarse) {
+  .sub button,
   .actions .read {
     min-height: 2.75rem;
   }

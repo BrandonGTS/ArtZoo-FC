@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import DailyPreviewEditor, { type DailyPreviewSubmission } from './daily-preview-editor';
+import { shareDraft } from './share-draft';
 import styles from './daily-preview.module.css';
 
 export default function DailyPreviewComposer({
@@ -30,6 +31,7 @@ export default function DailyPreviewComposer({
   const editorPress = useRef<PointerEvent | null>(null);
   const editorId = useId();
   const isReply = variant === 'reply';
+  const hasDraft = logged && !isReply && !expanded && shareDraft.forOwner(access.accountId);
   if (!logged && expanded) {
     setDraft(null);
     setExpanded(false);
@@ -129,7 +131,7 @@ export default function DailyPreviewComposer({
             onClick={logged ? open : () => hintLogin('回复日常')}
             ref={promptRef}
           >
-            {!logged ? '登录后回复' : isReply ? '写下回复…' : '说点什么…'}
+            {!logged ? '登录后回复' : isReply ? '写下回复…' : hasDraft ? '继续编辑草稿…' : '说点什么…'}
           </button>
         </div>
       </div>

@@ -16,6 +16,7 @@ import type { DirectoryMember } from '../members/directory';
 import { apiRead, apiWrite, bindPageViewer, sessionInvalid } from '../client';
 import { artzooTheme } from '../../../components/astra-theme';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
+import { shareDraft } from '../daily/share-draft';
 import { safeDestination } from '../routes';
 
 export type Viewer = string;
@@ -79,6 +80,9 @@ function useIdentity() {
   const user = session?.user ?? null;
   const viewer = user?.id ?? 'anonymous';
   const ready = !!session;
+  useLayoutEffect(() => {
+    if (ready && !unavailable) shareDraft.syncOwner(user?.id);
+  }, [ready, unavailable, user?.id]);
   useLayoutEffect(() => (ready ? bindPageViewer(viewer) : undefined), [ready, viewer]);
   const [opened, setOpened] = useState<OpenDialog>();
   const stale = opened && (opened.page !== page || opened.scopeKey !== scopeKey);
