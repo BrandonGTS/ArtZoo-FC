@@ -78,6 +78,7 @@ export async function readDiscussion(wishId: string, cursor: Cursor, signal: Abo
         typeof item.text === 'string' &&
         typeof item.mine === 'boolean' &&
         typeof item.author === 'string' &&
+        (item.avatar === undefined || typeof item.avatar === 'string') &&
         Number.isFinite(Date.parse(item.createdAt)) &&
         Array.isArray(item.images) &&
         item.images.length <= 10 &&

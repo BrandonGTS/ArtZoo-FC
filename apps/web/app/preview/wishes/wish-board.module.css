@@ -689,16 +689,6 @@
   background: transparent;
   -webkit-tap-highlight-color: transparent;
 }
-.root :global(.wb-back) {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  text-align: start;
-}
-.root :global(.wb-back):hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
 .root :is(:global(.wb-note) h2, :global(.wb-note-hook)) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -712,12 +702,90 @@
   color: var(--wb-muted);
   font-size: clamp(0.81rem, 1.44cqi, 0.93rem);
 }
+
+.participation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem 0.75rem;
+  padding: 1rem 1.25rem;
+  margin-block: 1.5rem;
+  border-radius: 1.125rem;
+  background: color-mix(in srgb, var(--wb-astra-cover) 10%, var(--wb-astra-cream));
+}
+.participation h3 {
+  font-size: 1rem;
+}
 .root :global(.wb-actions) {
+  grid-area: 1 / 2 / 3 / 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem 0.7rem;
-  margin-block-start: 0.85rem;
+  justify-content: end;
+  gap: 0.5rem;
+}
+.owner {
+  padding: 0.25rem 0.75rem;
+  border-radius: 99rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  background: var(--wb-astra-cream);
+}
+.root .participation :global(.wb-count) {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  min-block-size: 2.5rem;
+  color: var(--wb-muted);
+}
+.faces {
+  display: inline-flex;
+  align-items: center;
+}
+.faces > * + * {
+  margin-inline-start: -0.5rem;
+}
+.faces > * {
+  box-sizing: border-box;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  border: 2px solid var(--wb-astra-cream);
+  border-radius: 50%;
+  object-fit: cover;
+}
+.faces span {
+  display: grid;
+  place-items: center;
+  background: var(--wb-astra-cover);
+  color: var(--wb-astra-cream);
+  font-size: 0.75rem;
+}
+.roster {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--wb-detail-reply-line);
+  margin-top: 0.6rem;
+  padding-top: 0.35rem;
+}
+@container (width < 38rem) {
+  .participation {
+    padding: 0.85rem;
+    gap: 0.4rem;
+    grid-template-columns: 1fr;
+  }
+  .root :global(.wb-actions) {
+    grid-area: 3 / 1;
+    justify-content: start;
+  }
+  .participation :global(.wb-count) {
+    grid-row: 2;
+  }
+  .roster {
+    grid-row: 4;
+  }
 }
 .root :global(.wb-count),
 .root :global(.wb-discussion-count) {
@@ -737,7 +805,7 @@
   border-radius: 0.5rem;
   padding: 0.3rem;
   min-block-size: 2.75rem;
-  color: var(--wb-astra-info);
+  color: var(--wb-ink);
   background: transparent;
   font: inherit;
   font-size: 0.875rem;
@@ -752,15 +820,23 @@
 }
 .interests {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
   gap: 0.3rem;
   margin-block-start: 0.45rem;
 }
+.interests button {
+  min-width: 0;
+  padding: 0.6rem;
+  gap: 0.65rem;
+  font-weight: 650;
+}
 .interests img {
+  flex: none;
   border-radius: 50%;
   object-fit: cover;
 }
 .interests small {
+  font-weight: 400;
   display: block;
   color: var(--wb-detail-muted);
 }
@@ -898,12 +974,17 @@
   padding: 0.55rem;
   background-color: #382b2040;
 }
+.root :global(.wb-board) > [data-detail-layer] {
+  padding-block-start: 1.65rem;
+}
 .root [data-detail] {
   box-sizing: border-box;
-  inline-size: min(100%, 40rem);
-  --wb-detail-muted: #615442;
+  inline-size: min(100%, 50rem);
+  max-inline-size: 50rem;
+  container-type: inline-size;
+  --wb-detail-muted: var(--wb-muted);
   --wb-detail-reply-line: color-mix(in srgb, var(--wb-detail-muted) 29%, transparent);
-  --wb-detail-reply-fill: color-mix(in srgb, var(--wb-astra-cream) 78%, #d7bd91);
+  --wb-detail-reply-fill: color-mix(in srgb, var(--wb-astra-cream) 82%, transparent);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -918,11 +999,9 @@
     linear-gradient(145deg, #fff9e6d1 8%, #fff4d0ca 72%, #ead1a8bb),
     var(--wb-surface-art, var(--wb-art-vellum)) center / 100% 100%,
     var(--wb-detail-paper, #fff5d9);
-  border-color: #98734c;
-  border-radius: 0.4rem 0.65rem 0.44rem 0.52rem;
-  box-shadow:
-    inset 0 0 1.4rem #a26c3a34,
-    0.15rem 0.5rem 1.5rem #39281f64;
+  border: 0;
+  border-radius: var(--card-radius, var(--wb-astra-radius));
+  box-shadow: 0 0.65rem 2rem color-mix(in srgb, var(--wb-ink) 18%, transparent);
   transform-origin: 50% 0;
 }
 .root :global(.wb-detail-scroll) {
@@ -931,8 +1010,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: clamp(0.85rem, 2.2cqi, 1.25rem);
-  padding-block-end: 0.72rem;
+  padding: clamp(1rem, 4cqi, 2rem);
+  padding-block-start: clamp(0.75rem, 2.5cqi, 1.25rem);
 }
 .root :global(.wb-detail-scroll)::-webkit-scrollbar {
   display: none;
@@ -1011,7 +1090,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.35rem 0.75rem;
-  color: #655541;
+  color: var(--wb-ink);
 }
 .root :global(.wb-toolbar-end) {
   margin-inline-start: auto;
@@ -1024,23 +1103,18 @@
 .root :global(.wb-reply-header) {
   justify-content: space-between;
 }
-.root :global(.wb-detail-toolbar) :global(.wb-back) {
-  margin: 0;
-  padding-block: 0.25rem;
-  color: var(--wb-ink);
-  font-size: 0.9375rem;
-}
 .root :global(.wb-detail-category) {
   padding: 0.12rem 0.5rem;
   border-radius: 0.25rem;
-  background: var(--wb-astra-info);
+  background: var(--wb-astra-cover);
   color: var(--wb-astra-cream);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
 }
 .root :global(.wb-detail-heading) {
   position: relative;
   isolation: isolate;
-  margin-block: 0.65rem 0.75rem;
+  margin-block: 0.65rem 1.25rem;
 }
 .detailStamp {
   position: absolute;
@@ -1086,7 +1160,7 @@
 }
 .root :global(.wb-detail-heading) h2 {
   margin: 0 0 0.62rem;
-  font-size: clamp(1.42rem, 3.48cqi, 2.22rem);
+  font-size: clamp(1.42rem, 4.25cqi, 2.125rem);
   font-weight: 700;
   line-height: 1.32;
 }
@@ -1130,11 +1204,8 @@
 }
 .root :global(.wb-discussion) {
   display: grid;
-  gap: 0.65rem;
+  gap: 1rem;
   min-inline-size: 0;
-  margin-block-start: 0.9rem;
-  padding-block-start: 0.65rem;
-  border-block-start: 1px solid var(--wb-detail-reply-line);
 }
 .root :global(.wb-discussion-count) {
   color: var(--wb-detail-muted);
@@ -1150,32 +1221,73 @@
 .root :global(.wb-discussion) [data-guide='reply'],
 .root :global(.wb-discussion) [data-input-placeholder],
 .root :global(.wb-discussion) :global(.inline-sticker-editable) {
-  border: 0;
-  border-block-end: 1px solid var(--wb-detail-muted);
-  border-radius: 0;
-  padding-inline: 0.25rem;
-  background: transparent;
+  border: 1px solid var(--wb-detail-reply-line);
+  border-radius: 1rem;
+  padding: 0.85rem 1rem;
+  background: var(--wb-detail-reply-fill);
   color: var(--wb-ink);
   caret-color: currentColor;
 }
 .root :global(.wb-discussion) [data-guide='reply'] {
   color: var(--wb-detail-muted);
+  min-height: 3.5rem;
 }
 .root :global(.wb-discussion) [data-guide='reply']:hover,
 .root :global(.wb-discussion) :global(.inline-sticker-editable:focus) {
-  color: var(--wb-ink);
-  border-block-end-color: currentColor;
+  border-color: var(--wb-astra-cover);
+  background: var(--wb-astra-cream);
 }
 .root :global(.wb-discussion) [data-located] {
   border-inline-start: 2px solid var(--wb-wood);
   padding-inline-start: 0.6rem;
 }
 .root :global(.wb-reply-item) {
-  margin-inline-start: calc(var(--wb-reply-depth) * 0.65rem);
+  --post-avatar-size: 2.5rem;
+  display: flex;
+  gap: 0.8rem;
+  align-items: start;
+  padding-block: 0.35rem;
 }
-.root :global(.wb-reply-item) + :global(.wb-reply-item) {
-  padding-block-start: 0.45rem;
+.root :global(.wb-reply-item)[data-nested] {
+  margin-inline-start: clamp(0.35rem, 2.75cqi, 1.35rem);
+  padding-inline-start: clamp(0.5rem, 3cqi, 1.75rem);
+  border-inline-start: 2px solid var(--wb-detail-reply-line);
+}
+.root :global(.wb-reply-item) + :global(.wb-reply-item):not([data-nested]) {
+  padding-block-start: 1rem;
   border-block-start: 1px solid var(--wb-detail-reply-line);
+}
+@container (width < 38rem) {
+  .root :global(.wb-board) > [data-detail-layer] {
+    padding-inline: 0.25rem;
+  }
+  .root :global(.wb-reply-item) {
+    --post-avatar-size: 2rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .root :global(.wb-reply-item) > * {
+    grid-area: 1/1;
+  }
+  .root :global(.wb-reply-item) > * + :global(.wb-reply-copy) :global(.wb-reply-header) {
+    padding-inline-start: 2.55rem;
+    min-height: 2rem;
+  }
+}
+.root :global(.wb-reply-target) {
+  color: var(--wb-detail-muted);
+  font-size: 0.875rem;
+}
+.root [data-detail] :global(.wb-interest) {
+  min-block-size: 2.625rem;
+  padding-inline: 1.15rem;
+}
+.root [data-detail] :global(.wb-interest) svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.root [data-detail] :global(.wb-interest)[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--wb-astra-cover) 17%, var(--wb-astra-cream));
 }
 .root :global(.wb-reply-action) {
   justify-self: start;
@@ -1201,7 +1313,9 @@
 }
 .root :global(.wb-reply-copy) {
   display: grid;
-  gap: 0.13rem;
+  gap: 0.35rem;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
 }
 .root :global(.wb-reply-byline) {
@@ -1215,12 +1329,12 @@
 }
 .root :global(.wb-reply-byline) time {
   color: var(--wb-detail-muted);
-  font-size: 0.875rem;
+  font-size: clamp(0.75rem, 2cqi, 0.875rem);
 }
 .root :global(.wb-reply-copy) p {
   white-space: pre-wrap;
 }
-.root :global(.wb-reply-copy) img {
+.root :global(.wb-reply-copy) picture img {
   inline-size: min(100%, 8rem);
   border-radius: 0.5rem;
 }
@@ -1244,7 +1358,7 @@
   }
 }
 @media (pointer: coarse) {
-  .root :is(:global(.wb-interest), :global(.wb-back)) {
+  .root [data-detail] :global(.wb-interest) {
     min-block-size: 44px;
   }
 }
@@ -1273,10 +1387,6 @@
 }
 .root :global(.wb-compose-aside) {
   align-content: start;
-}
-.root :global(.wb-back) {
-  border: 0;
-  background: transparent;
 }
 .root :global(.wb-note) h2 {
   margin: 0;

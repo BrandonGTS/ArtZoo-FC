@@ -152,7 +152,7 @@ async function replies(tx: Tx, { query, actor }: Context) {
     select: {
       id: true,
       version: true,
-      author: { select: author },
+      author: { select: { ...author, avatar: !!actor } },
       body: true,
       createdAt: true,
       images: true,
@@ -164,6 +164,7 @@ async function replies(tx: Tx, { query, actor }: Context) {
       id: r.id,
       version: r.version,
       ...authorFields(r.author, actor),
+      ...(actor && !r.author.disabledAt ? { avatar: r.author.avatar } : {}),
       text: r.body,
       images: r.images,
       createdAt: r.createdAt.toISOString(),

@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode
-} from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { mergeReplies } from '../app/preview/daily/daily-feed-client';
 import StickerText from './stickers/sticker-text';
 import { errorDetail } from '../app/preview/client';
@@ -14,6 +6,7 @@ import type { DailyPreviewSubmission } from '../app/preview/daily/daily-publish'
 import DailyPreviewComposer from '../app/preview/daily/daily-preview-composer';
 import DailyPreviewEditor from '../app/preview/daily/daily-preview-editor';
 import { formatPreviewDateTime } from '../app/preview/preview-format';
+import AuthorAvatar from '../app/preview/members/author-avatar';
 import PreviewImage from '../app/preview/preview-image';
 import { usePreviewIdentity } from '../app/preview/profile/preview-identity';
 import { readDiscussion, replyToWish, type Cursor } from '../app/preview/wishes/wish-discussion-client';
@@ -149,8 +142,9 @@ export function Discussion({
             data-reply-id={reply.id}
             data-located={located === reply.id || undefined}
             className="wb-reply-item"
-            style={{ '--wb-reply-depth': reply.parentId ? 1 : 0 } as CSSProperties}
+            data-nested={reply.parentId ? true : undefined}
           >
+            {reply.avatar && <AuthorAvatar id={reply.authorId} name={reply.author} src={reply.avatar} />}
             <div className="wb-reply-copy">
               <div className={'wb-reply-header ' + control.menu}>
                 <div className="wb-reply-byline">
@@ -161,7 +155,7 @@ export function Discussion({
               </div>
               {(reply.text || reply.replyTo) && (
                 <p>
-                  {reply.replyTo && '回复 ' + reply.replyTo + '：'}
+                  {reply.replyTo && <span className="wb-reply-target">回复 {reply.replyTo}：</span>}
                   <StickerText text={reply.text} />
                 </p>
               )}

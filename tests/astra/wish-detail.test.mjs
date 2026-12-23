@@ -164,6 +164,18 @@ test('reply 236 is located in one read, earlier and later batches merge without 
   assert.deepEqual(result.items, replies);
 });
 
+test('reply avatars are optional but must be image references when present', async () => {
+  const page = batch(0);
+  const cursor = { direction: 'locate' };
+  globalThis.fetch = async () => ok(page);
+  page.items[0] = { ...page.items[0], avatar: '/avatar' };
+  const result = await readDiscussion(id, cursor, signal());
+  assert.equal(result.items[0].avatar, '/avatar');
+  assert.equal(result.items[1].avatar, undefined);
+  page.items[0].avatar = 42;
+  await assert.rejects(readDiscussion(id, cursor, signal()), invalid);
+});
+
 test('missing targets preserve other replies while malformed pages cannot claim successful location', async () => {
   const target = { direction: 'locate', id: uuid() };
   globalThis.fetch = async () => ok({ ...batch(0), missing: true });

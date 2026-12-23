@@ -20,6 +20,7 @@ export type WishReply = {
   id: string;
   version: number;
   text: string;
+  avatar?: string;
   author: string;
   authorId?: string;
   mine: boolean;

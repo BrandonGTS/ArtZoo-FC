@@ -28,7 +28,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
         open
         title={current?.title ?? '心愿详情'}
         footer={null}
-        width="40rem"
+        width="50rem"
         closable={false}
         onCancel={close}
         className={home.previewDialog + ' ' + styles.root}
