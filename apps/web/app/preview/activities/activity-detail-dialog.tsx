@@ -218,7 +218,13 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
           if (shouldClose && event.currentTarget.open) event.currentTarget.close();
         }}
       >
-        <div className={styles.coverBackdrop} ref={coverRef} style={artworkStyle} aria-hidden="true" />
+        <div
+          className={styles.coverBackdrop}
+          ref={coverRef}
+          hidden={!activity.artwork}
+          style={artworkStyle}
+          aria-hidden="true"
+        />
         <div
           className={styles.scrollPane}
           ref={scrollPaneRef}

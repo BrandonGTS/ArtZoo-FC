@@ -108,7 +108,9 @@ export default function Ticket(props: Props) {
   const limited = !visitor && !access.canEnterLottery(row.audience);
   const active = mine.state === 'ACTIVE';
   const [shine, setShine] = useState<'hover'>();
-  const [initiallyActive] = useState(active);
+  // Suppress the tear only for the uninterrupted participation loaded on mount.
+  const [skipInitialTear, setSkipInitialTear] = useState(active);
+  if (skipInitialTear && !active) setSkipInitialTear(false);
   const draw = personalDraw(row, access.signed);
   const played = !!(draw.sealed || draw.revealed);
   const hidden = played && !(revealed && draw.revealed);
@@ -141,7 +143,7 @@ export default function Ticket(props: Props) {
       : '撕票参加';
   const progress = minDays && `${mine.count ?? 0} / ${minDays}`;
   const status = progress && state === 'OPEN' && !waiting ? progress + ' · ' + control.label : control.label;
-  const tearing = joined && !initiallyActive;
+  const tearing = joined && !skipInitialTear;
   const roster = row.result && !hidden && (
     <button className={styles.roster} onClick={() => open('winners')}>
       公开结果

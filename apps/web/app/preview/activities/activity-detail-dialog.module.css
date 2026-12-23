@@ -176,6 +176,14 @@
   padding: var(--detail-fade) var(--detail-inset) var(--detail-inset);
 }
 
+.header:not([data-has-artwork]) .heading {
+  padding-block-start: var(--detail-inset);
+}
+
+.header:not([data-has-artwork]) .headingTags {
+  padding-inline-end: 5.75rem;
+}
+
 .heading h2 {
   color: inherit;
   font-size: clamp(1.25rem, 3.35vw, 2rem);
