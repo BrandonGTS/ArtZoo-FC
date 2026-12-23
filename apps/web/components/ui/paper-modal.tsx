@@ -1,12 +1,15 @@
 'use client';
 
 import { useLayoutEffect, useState, type ComponentPropsWithRef } from 'react';
-import Image from 'next/image';
 import { Modal, type ModalProps } from 'antd';
 import s from './paper-modal.module.css';
 
 function CloseIcon() {
-  return <Image className={s.icon} src="/artzoo/albums/close.svg" alt="" width={20} height={20} />;
+  return (
+    <svg className={s.icon} viewBox="0 0 20 20" aria-hidden="true" fill="none">
+      <path d="M15 5 5 15M5 5l10 10" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+    </svg>
+  );
 }
 
 type CloseProps = Omit<ComponentPropsWithRef<'button'>, 'children' | 'className'> & { 'aria-label': string };

@@ -10,7 +10,7 @@
   --paper: var(--artzoo-page);
   --activities-paper: #fffef5;
   --cream: #f8f6ec;
-  --ink: #163c30;
+  --ink: var(--artzoo-ink);
   --highlight: #dcedaa;
   --wish: #e1e8bf;
   --cover: #496958;
