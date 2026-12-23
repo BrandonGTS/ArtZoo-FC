@@ -27,6 +27,7 @@ export type WishReply = {
   createdAt: string;
   parentId?: string;
   depth?: 1 | 2;
+  replyCount: number;
   replyTo?: string;
   images: string[];
 };

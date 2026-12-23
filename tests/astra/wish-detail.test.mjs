@@ -47,6 +47,7 @@ const replies = Array.from({ length: 240 }, (_, i) => ({
   author: '同名成员',
   mine: false,
   images: [],
+  replyCount: 0,
   createdAt: new Date().toISOString()
 }));
 const batch = (earlier) => ({
@@ -162,6 +163,18 @@ test('reply 236 is located in one read, earlier and later batches merge without 
     result = mergeReplies(result, next, 'after');
   }
   assert.deepEqual(result.items, replies);
+});
+
+test('reply totals include direct replies outside the current window and reject negative counts', async () => {
+  const page = batch(0);
+  page.items[0] = { ...page.items[0], replyCount: 35 };
+  globalThis.fetch = async () => ok(page);
+  const cursor = { direction: 'locate' };
+  const rows = await readDiscussion(id, cursor, signal());
+  assert.equal(rows.items[0].replyCount, 35);
+  assert.equal(rows.items[1].replyCount, 0);
+  page.items[0].replyCount = -1;
+  await assert.rejects(readDiscussion(id, cursor, signal()), invalid);
 });
 
 test('reply avatars are optional but must be image references when present', async () => {

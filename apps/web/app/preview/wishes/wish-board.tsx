@@ -26,7 +26,7 @@ import { artzooTheme } from '../../../components/astra-theme';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
 import WishComposer, { WishEdit } from './wish-composer';
-import WishDetail from './wish-detail';
+import WishDetail, { measureWishPane } from './wish-detail';
 import type { Wish } from './wish-session';
 import styles from './wish-board.module.css';
 
@@ -213,7 +213,11 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
           tabIndex={-1}
           aria-label="心愿详情"
         >
-          <div className="wb-detail-scroll" data-detail-scroll>
+          <div
+            ref={measureWishPane}
+            className={'wb-detail-scroll ' + home.previewScrollbar}
+            data-detail-scroll
+          >
             <div data-detail-content>
               {selected && (
                 <WishDetail

@@ -8,7 +8,7 @@ import { artzooTheme } from '../../../components/astra-theme';
 import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
 import { inboxPath } from '../profile/preview-account';
-import WishDetail from './wish-detail';
+import WishDetail, { measureWishPane } from './wish-detail';
 import type { Wish } from './wish-session';
 import styles from './wish-board.module.css';
 
@@ -42,7 +42,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
           data-pause-page-wheel=""
           style={{ '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties}
         >
-          <div className="wb-detail-scroll">
+          <div ref={measureWishPane} className={'wb-detail-scroll ' + home.previewScrollbar}>
             <WishDetail
               id={id}
               replyId={replyId}

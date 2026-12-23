@@ -75,6 +75,7 @@ export async function readDiscussion(wishId: string, cursor: Cursor, signal: Abo
       (item) =>
         validId(item?.id) &&
         count(item.version) &&
+        count(item.replyCount) &&
         typeof item.text === 'string' &&
         typeof item.mine === 'boolean' &&
         typeof item.author === 'string' &&

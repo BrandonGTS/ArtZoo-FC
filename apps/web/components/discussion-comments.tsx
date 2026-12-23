@@ -24,10 +24,11 @@ import type { WishReply } from '../app/preview/wishes/wish-session';
 import control from '../app/preview/preview-icon-controls.module.css';
 
 type Thread = Awaited<ReturnType<typeof readDiscussion>>;
-type Result = { request?: Cursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
+type RequestCursor = Cursor & { background?: boolean; published?: boolean };
+type Result = { request?: RequestCursor; rows?: Thread; error?: string; reset?: boolean; focus?: string };
 
 export function useDiscussion(id: string, locate: string | undefined, enabled: boolean, revision: number) {
-  const [request, select] = useState<Cursor & { background?: boolean }>({ direction: 'locate', id: locate });
+  const [request, select] = useState<RequestCursor>({ direction: 'locate', id: locate });
   const [result, display] = useState<Result>({});
   const { rows } = result;
   const loading = request !== result.request;
@@ -83,7 +84,14 @@ export function useDiscussion(id: string, locate: string | undefined, enabled: b
     const cursor = rows?.items.at(direction === 'before' ? 0 : -1)?.id;
     if (cursor && !loading) select({ direction, id: cursor });
   }
-  return { result, loading, more, retry, reload, show: (id: string) => select({ direction: 'locate', id }) };
+  return {
+    result,
+    loading,
+    more,
+    retry,
+    reload,
+    show: (id: string) => select({ direction: 'locate', id, published: true })
+  };
 }
 
 export function Discussion({
@@ -116,9 +124,9 @@ export function Discussion({
     if (!target) return;
     const frame = requestAnimationFrame(() => {
       moved.current = request;
-      target.focus({ preventScroll: true });
+      if (!request.published) target.focus({ preventScroll: true });
       target.scrollIntoView({ block: request.direction === 'locate' ? 'center' : 'nearest' });
-      if (request.direction === 'locate') highlight(focus);
+      if (request.direction === 'locate') highlight(request.published ? undefined : focus);
     });
     return () => cancelAnimationFrame(frame);
   }, [ready, loading, request, focus]);
@@ -186,12 +194,12 @@ export function Discussion({
                     ref={target === reply.id ? replyButton : undefined}
                     type="button"
                     className={daily.cardAction}
-                    aria-label={'回复 ' + reply.author}
+                    aria-label={'回复 ' + reply.author + '，' + reply.replyCount + ' 条回复'}
                     aria-expanded={target === reply.id}
                     onClick={() => replyTo(target === reply.id ? undefined : reply.id)}
                   >
                     <DailyActionIcon kind="reply" active={target === reply.id} />
-                    回复
+                    {reply.replyCount}
                   </button>
                 </div>
               )}

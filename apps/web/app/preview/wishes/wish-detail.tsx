@@ -3,11 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { DialogCloseButton } from '../../../components/ui/paper-modal';
-import { ListPagination } from '../../../components/collection-controls';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { sessionInvalid, useAstra } from '../client';
 import { openDetail } from '../list-navigation';
-import { MemberProfileButton } from '../members/author-avatar';
 import PreviewImage from '../preview-image';
 import { PreviewDeleteDialog, PreviewManagementMenu } from '../../../components/content-moderation-dialog';
 import MenuIcon from '../profile/menu-icon';
@@ -24,11 +22,9 @@ import styles from './wish-board.module.css';
 
 function InterestList({ wishId, count }: { wishId: string; count: number }) {
   const { viewer, refresh: verify } = usePreviewIdentity();
-  const [expanded, toggle] = useState(false);
-  const [page, change] = useState(1);
   const [blocked, deny] = useState(false);
   const { data, error, loading, refresh } = useAstra(
-    blocked ? null : 'wishes/interested?id=' + wishId + '&page=' + page,
+    blocked ? null : 'wishes/interested?id=' + wishId,
     viewer,
     0,
     readInterested
@@ -44,68 +40,33 @@ function InterestList({ wishId, count }: { wishId: string; count: number }) {
     refresh();
   }
   return (
-    <>
-      <button
-        type="button"
-        className="wb-count"
-        aria-expanded={expanded}
-        onClick={() => {
-          if (expanded) change(1);
-          toggle(!expanded);
-        }}
-      >
-        {!blocked && !expanded && data?.items.length ? (
-          <span className={styles.faces} aria-hidden="true">
-            {data.items.slice(0, 4).map((person) => (
-              <PreviewImage key={person.id} avatarSize={30} src={person.avatar} alt="" />
-            ))}
-            {count > 4 && <span>+{count - 4}</span>}
-          </span>
-        ) : null}
-        <span aria-live="polite">{count} 人感兴趣</span>
-        <MenuIcon name="down" />
-      </button>
-      {expanded && (
-        <div className={styles.roster}>
-          {blocked || !data ? (
-            loading ? (
-              <p role="status">正在加载名单…</p>
-            ) : (
-              <p role="alert">
-                {error ?? '暂时无法确认查看权限。'}{' '}
-                <button type="button" className="wb-cancel" onClick={retry}>
-                  重试
-                </button>
-              </p>
-            )
-          ) : !data.total ? (
-            <p role="status">还没有人感兴趣。</p>
-          ) : (
-            <>
-              <div role="group" aria-label="感兴趣的成员" className={styles.interests}>
-                {data.items.map((person) => (
-                  <MemberProfileButton key={person.id} member={person}>
-                    <PreviewImage avatarSize={36} alt="" src={person.avatar} />
-                    <span>
-                      {person.name}
-                      <small>{person.location.join(' · ')}</small>
-                    </span>
-                  </MemberProfileButton>
-                ))}
-              </div>
-              <ListPagination
-                label="感兴趣的成员分页"
-                page={data.page}
-                totalPages={data.totalPages}
-                getScrollContainer={(node) => node.closest('.wb-detail-scroll')}
-                onPageChange={change}
-              />
-            </>
-          )}
-        </div>
+    <div className="wb-count" aria-busy={loading}>
+      {!blocked && data?.items.length ? (
+        <span className={styles.faces}>
+          {data.items.map((person) => (
+            <PreviewImage key={person.id} avatarSize={32} src={person.avatar} alt={person.name} />
+          ))}
+          {count > data.items.length && <span aria-hidden="true">+{count - data.items.length}</span>}
+        </span>
+      ) : null}
+      <span aria-live="polite">{count} 人感兴趣</span>
+      {(blocked || error) && !loading && (
+        <button type="button" className="wb-cancel" onClick={retry}>
+          重试加载头像
+        </button>
       )}
-    </>
+    </div>
   );
+}
+
+// Only measure the native track. The browser owns all scrolling, including dragging.
+export function measureWishPane(pane: HTMLDivElement | null) {
+  if (!pane) return;
+  const observer = new ResizeObserver(() => {
+    pane.style.setProperty('--wish-pane-height', pane.clientHeight + 'px');
+  });
+  observer.observe(pane);
+  return () => observer.disconnect();
 }
 
 export default function WishDetail(props: DetailProps) {

@@ -156,6 +156,7 @@ async function replies(tx: Tx, { query, actor }: Context) {
       body: true,
       createdAt: true,
       images: true,
+      _count: { select: { children: { where: { deletedAt: null } } } },
       parent: { select: { id: true, parentId: true, deletedAt: true, author: { select: author } } }
     }
   });
@@ -165,6 +166,7 @@ async function replies(tx: Tx, { query, actor }: Context) {
       version: r.version,
       ...authorFields(r.author, actor),
       ...(actor && !r.author.disabledAt ? { avatar: r.author.avatar } : {}),
+      replyCount: r._count.children,
       text: r.body,
       images: r.images,
       createdAt: r.createdAt.toISOString(),
