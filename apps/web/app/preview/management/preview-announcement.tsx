@@ -2,7 +2,7 @@
 
 import { useRefreshFrame } from '../use-list-transition';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
 import home from '../home/home-preview.module.css';
 
@@ -59,7 +59,11 @@ export default function PreviewAnnouncement() {
           </svg>
         </span>
       </button>
-      {trigger && <Reading item={current} close={close} />}
+      {trigger && (
+        <Suspense fallback={null}>
+          <Reading item={current} close={close} />
+        </Suspense>
+      )}
     </>
   );
 }

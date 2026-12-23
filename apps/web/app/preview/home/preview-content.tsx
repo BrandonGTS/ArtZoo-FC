@@ -6,15 +6,7 @@ import EventPreview from '../../../components/home-activities';
 import styles from './home-preview.module.css';
 import LotteryPreview from './lottery-preview';
 
-export default function PreviewContent({
-  empty,
-  incoming,
-  children
-}: {
-  empty?: string;
-  incoming?: boolean;
-  children?: ReactNode;
-}) {
+export default function PreviewContent({ empty, children }: { empty?: string; children?: ReactNode }) {
   return (
     <>
       <div className={styles.content} inert={!!children}>
@@ -42,7 +34,7 @@ export default function PreviewContent({
               <EventPreview empty={empty === '1' || empty === 'activity'} />
             </FeatureBoundary>
             <FeatureBoundary label="公会抽奖">
-              <LotteryPreview incoming={incoming} empty={empty === '1' || empty === 'lottery'} />
+              <LotteryPreview empty={empty === '1' || empty === 'lottery'} />
             </FeatureBoundary>
           </div>
         </section>

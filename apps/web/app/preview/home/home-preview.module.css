@@ -1231,7 +1231,7 @@
 
 @media (width < 24.5rem) {
   /* Match the two-line notice space on the daily page at narrow widths. */
-  .previewScreen:is([data-preview-page='home'], [data-incoming='home']) .announcement dd {
+  .previewScreen:is([data-preview-page='home'], [data-outgoing='home']) .announcement dd {
     min-block-size: 2lh;
   }
 }

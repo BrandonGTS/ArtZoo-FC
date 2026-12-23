@@ -2,28 +2,15 @@ import PreviewAccountDialog from './account/preview-account-dialog';
 import { PreviewIdentityProvider } from './profile/preview-identity';
 import { PreviewAccountProvider } from './profile/preview-account';
 import type { ReactNode } from 'react';
-import ActivitiesPreviewContent from './activities/activities-preview-content';
 import { PreviewActivityPlanningProvider } from './activities/preview-activity-planning';
 import { PreviewAlbums } from './album/preview-albums';
-import AlbumPreviewContent from './album/album-preview-content';
-import DailyPreviewContent from './daily/daily-preview-content';
 import { TicketProvider } from './lotteries/preview-tickets';
-import PreviewContent from './home/preview-content';
 import PreviewNavigation from './home/preview-navigation';
 
 export default function AstraShell({ children }: { children: ReactNode }) {
   const preview = (
     <PreviewActivityPlanningProvider>
-      <PreviewNavigation
-        placeholder={<PreviewContent incoming />}
-        pagePreviews={{
-          daily: <DailyPreviewContent />,
-          activities: <ActivitiesPreviewContent />,
-          album: <AlbumPreviewContent />
-        }}
-      >
-        {children}
-      </PreviewNavigation>
+      <PreviewNavigation>{children}</PreviewNavigation>
     </PreviewActivityPlanningProvider>
   );
   return (
