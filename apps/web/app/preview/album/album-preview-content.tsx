@@ -29,7 +29,7 @@ export default function AlbumPreviewContent() {
   const path = usePathname();
   const [category, setCategory] = useListState('category', '全部');
   const [query, setQuery] = useListState('query', '');
-  const [appliedQuery, setAppliedQuery] = useListState('appliedQuery', '');
+  const appliedQuery = query.trim();
   const params = useSearchParams();
   const [page, turn] = useListState('albumPage', 1);
   const { access } = usePreviewAccount();
@@ -57,7 +57,6 @@ export default function AlbumPreviewContent() {
   function reset() {
     setCategory('全部');
     setQuery('');
-    setAppliedQuery('');
     turn(1);
   }
   function saved(id: string) {
@@ -133,24 +132,16 @@ export default function AlbumPreviewContent() {
                   }}
                 />
               </div>
-              <search
-                className={daily.shareSearch + ' ' + styles.tools}
-                aria-label="相册"
-                onKeyDownCapture={(event) => {
-                  if (event.key === 'Enter' && event.nativeEvent.keyCode === 229) event.stopPropagation();
-                }}
-              >
+              <search className={daily.shareSearch + ' ' + styles.tools} aria-label="相册">
                 <CollectionSearch
                   className={daily.searchField}
                   query={query}
-                  onQueryChange={setQuery}
                   onSearch={(value) => {
-                    setAppliedQuery(value.trim());
+                    setQuery(value);
                     turn(1);
                   }}
                   onClear={() => {
                     setQuery('');
-                    setAppliedQuery('');
                     turn(1);
                   }}
                   searchLabel="搜索相册"

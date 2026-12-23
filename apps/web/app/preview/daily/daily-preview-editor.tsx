@@ -16,6 +16,7 @@ import { mentionOptions, type DailyMember } from './daily-session';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import type { InlineStickerInputRef } from '../../../components/stickers/inline-sticker-input';
 import StickerPicker from '../../../components/stickers/sticker-picker';
+import { profileDialog } from '../profile/profile-dialog';
 import PaperModal from '../../../components/ui/paper-modal';
 import styles from './daily-preview.module.css';
 
@@ -35,10 +36,6 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
   const [query, setQuery] = useState('');
   const [page, change] = useState(1);
   const [term, search] = useState('');
-  useEffect(() => {
-    const timer = window.setTimeout(() => search(query.trim()), 180);
-    return () => window.clearTimeout(timer);
-  }, [query]);
   function type(value: string) {
     setQuery(value);
     change(1);
@@ -58,53 +55,58 @@ function MemberPicker({ choose }: { choose: (id: string, label: string) => void 
   );
   const options = mentionOptions((result.data?.items ?? []).map((item) => ({ ...item, active: true })));
   return (
-    <div data-pause-page-wheel="">
+    <div className={styles.mentionPicker} data-pause-page-wheel="">
       <CollectionSearch
+        autoFocus
         className={styles.searchField}
         searchLabel="搜索要提及的成员"
         placeholder="搜索昵称或服务器"
         maxLength={80}
         query={query}
         onQueryChange={type}
-        onSearch={(value) => {
-          type(value);
-          search(value.trim());
+        onSearch={(value) => search(value.trim())}
+        onClear={() => {
+          type('');
+          search('');
         }}
-        onClear={() => type('')}
       />
-      <ul key={path} className={styles.mentionList}>
-        {options.map((p) => (
-          <li key={p.id}>
-            <button type="button" onClick={() => choose(p.id, p.label)}>
-              <PreviewImage avatarSize={36} src={p.avatar} alt="" />
-              <span>
-                {p.name}
-                <small>{p.location}</small>
-              </span>
+      <div className={styles.mentionResults} key={path}>
+        <ul className={styles.mentionList}>
+          {options.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => choose(p.id, p.label)}>
+                <PreviewImage avatarSize={44} src={p.avatar} alt="" />
+                <span>
+                  <strong>{p.name}</strong>
+                  <small>{p.location}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {result.error ? (
+          <p role="alert">
+            无法读取成员。
+            <button type="button" onClick={result.refresh}>
+              重试
             </button>
-          </li>
-        ))}
-      </ul>
-      {result.error ? (
-        <p role="alert">
-          无法读取成员。
-          <button type="button" onClick={result.refresh}>
-            重试
-          </button>
-        </p>
-      ) : result.loading || delaying ? (
-        <p role="status">正在查找成员…</p>
-      ) : (
-        !options.length && <p role="status">没有找到匹配的成员</p>
-      )}
-      {result.data && (
-        <ListPagination
-          label="提及成员分页"
-          page={result.data.page}
-          totalPages={result.data.totalPages}
-          onPageChange={change}
-        />
-      )}
+          </p>
+        ) : result.loading || delaying ? (
+          <p role="status">正在查找成员…</p>
+        ) : (
+          !options.length && <p role="status">没有找到匹配的成员</p>
+        )}
+      </div>
+      <div className={styles.mentionPages}>
+        {result.data && (
+          <ListPagination
+            label="提及成员分页"
+            page={result.data.page}
+            totalPages={result.data.totalPages}
+            onPageChange={change}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -359,8 +361,13 @@ export default function DailyPreviewEditor({
       </div>
 
       <PaperModal
-        title="选择要 @ 的成员"
-        width={400}
+        {...profileDialog}
+        title={
+          <span className={styles.mentionTitle}>
+            <span aria-hidden="true">@</span> 选择成员
+          </span>
+        }
+        width={480}
         destroyOnHidden
         open={mentionOpen && active}
         footer={null}

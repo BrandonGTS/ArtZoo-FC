@@ -125,7 +125,6 @@ function Winners({ result }: { result: NonNullable<ReturnType<typeof publicDraw>
         <CollectionSearch
           className={daily.searchField}
           query={query}
-          onQueryChange={setQuery}
           onSearch={setQuery}
           onClear={() => setQuery('')}
           searchLabel="查找本场匿名序号或奖品"

@@ -699,20 +699,15 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
           <p className={homeStyles.subtitle + ' ' + styles.subtitle} aria-hidden="true">
             公会日常
           </p>
-          <search
-            className={styles.shareSearch}
-            aria-label="日常分享"
-            onKeyDownCapture={(event) => {
-              // Safari can deliver the confirming Enter after compositionend.
-              if (event.key === 'Enter' && event.nativeEvent.keyCode === 229) event.stopPropagation();
-            }}
-          >
+          <search className={styles.shareSearch} aria-label="日常分享">
             <ConfigProvider theme={artzooTheme}>
               <CollectionSearch
                 className={styles.searchField}
                 query={query}
-                onQueryChange={setQuery}
-                onSearch={search}
+                onSearch={(value) => {
+                  setQuery(value);
+                  search(value);
+                }}
                 onClear={clearSearch}
                 maxLength={200}
                 searchLabel="搜索分享"

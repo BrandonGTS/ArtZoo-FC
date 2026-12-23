@@ -10,7 +10,7 @@ import { ConfigProvider } from 'antd';
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import Link from 'next/link';
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CollectionFilters, ListPagination } from '../../../components/collection-controls';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import HomeCardSurface from '../../../components/home-card-surface';
@@ -118,12 +118,6 @@ export default function MembersPage() {
     accountId
   );
   const { data, filtered } = display;
-
-  useEffect(() => {
-    if (path) return;
-    const timer = window.setTimeout(() => apply(query.trim()), 220);
-    return () => window.clearTimeout(timer);
-  }, [path, query]);
 
   useLayoutEffect(() => {
     const el = root.current;

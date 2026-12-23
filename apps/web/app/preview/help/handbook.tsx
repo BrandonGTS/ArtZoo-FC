@@ -66,7 +66,6 @@ export default function Handbook({ current, close }: { current?: string; close()
             <CollectionSearch
               className={daily.searchField}
               query={query}
-              onQueryChange={filter}
               onClear={() => filter('')}
               onSearch={filter}
               placeholder="搜索教程"
