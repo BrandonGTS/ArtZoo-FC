@@ -133,7 +133,7 @@ export function exerciseRetention(context) {
     refuseLowSpace(context, command, command === 'restore' ? ['--backup', snapshot] : []);
   }
   // Apparent bytes must account for sparse files that tar would materialize.
-  const sparse = join(root, 'media/original/space-probe');
+  const sparse = join(root, 'media/astra/space-probe');
   writeFileSync(sparse, '');
   truncateSync(sparse, 24 * 1024 * 1024);
   const low = pass('status', ['--backup-dir', process.env.ARTZOO_LOW_SPACE_DIR]);

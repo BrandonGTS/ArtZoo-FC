@@ -14,7 +14,6 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadInvitationCipher } from '../../apps/web/server/auth/invitation-cipher.ts';
 
 const repository = fileURLToPath(new URL('../../', import.meta.url));
 const marker = 'SecretMustNeverAppear';
@@ -23,15 +22,7 @@ function fixture(t) {
   mkdirSync(scratch, { recursive: true, mode: 0o700 });
   const root = mkdtempSync(join(scratch, 'config-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const name of [
-    'secrets',
-    'media',
-    'media/original',
-    'media/derived',
-    'media/avatars',
-    'bundle',
-    'bin'
-  ])
+  for (const name of ['secrets', 'media', 'media/astra', 'bundle', 'bin'])
     mkdirSync(join(root, name), { mode: 0o700 });
   const bundle = join(root, 'bundle');
   for (const [directory, names] of [
@@ -96,8 +87,9 @@ source "$1" "\${@:2}"
     ARTZOO_MEDIA_ROOT: `${root}/media`,
     ARTZOO_PUBLIC_ORIGIN: 'https://localhost',
     POSTGRES_PASSWORD: 'a'.repeat(64),
-    ARTZOO_INVITATION_KEY: Buffer.alloc(32, 7).toString('base64'),
-    ARTZOO_MEDIA_BUDGET_ENABLED: '0'
+    ASTRA_INVITATION_KEY: 'a'.repeat(64),
+    ASTRA_SIGNING_KEY: 'b'.repeat(64),
+    ASTRA_PHONE_KEY: 'c'.repeat(64)
   };
   const config = join(root, 'secrets/compose.env');
   const run = (changes = {}, extra = '') => {
@@ -126,7 +118,7 @@ source "$1" "\${@:2}"
     );
     const output = result.stdout + result.stderr;
     assert.doesNotMatch(output, new RegExp(`${marker}|DOCKER_MUST_NOT_RUN|${base.POSTGRES_PASSWORD}`));
-    assert.ok(!output.includes(base.ARTZOO_INVITATION_KEY), 'invitation key must stay private');
+    assert.ok(!output.includes(base.ASTRA_INVITATION_KEY), 'invitation key must stay private');
     assert.deepEqual(readdirSync(join(root, 'secrets')), before);
     assert.equal(readFileSync(config, 'utf8'), content);
     return { status: result.status, output };
@@ -134,26 +126,26 @@ source "$1" "\${@:2}"
   return { run, seal, bundle };
 }
 const sms = {
-  ARTZOO_SMS_PROVIDER: 'aliyun-pnvs',
-  ARTZOO_SMS_ACCESS_KEY_ID: marker,
-  ARTZOO_SMS_ACCESS_KEY_SECRET: String.raw`'${marker}$#\x!\'"'`,
-  ARTZOO_SMS_SIGN_NAME: "'公会 测试'",
-  ARTZOO_SMS_REGISTER_TEMPLATE_CODE: '100001',
-  ARTZOO_SMS_RESET_TEMPLATE_CODE: '100003'
+  ASTRA_SMS_PROVIDER: 'aliyun-pnvs',
+  ASTRA_SMS_ACCESS_KEY_ID: marker,
+  ASTRA_SMS_ACCESS_KEY_SECRET: String.raw`'${marker}$#\x!\'"'`,
+  ASTRA_SMS_SIGN_NAME: "'公会 测试'",
+  ASTRA_SMS_REGISTER_TEMPLATE_CODE: '100001',
+  ASTRA_SMS_RESET_TEMPLATE_CODE: '100003'
 };
 test('config-check applies defaults, accepts complete SMS and quotas, never contacts Docker or writes files', (t) => {
   const f = fixture(t);
   for (const config of [
     {},
     sms,
-    { ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES: '3456789', ARTZOO_MEDIA_DAILY_LIMIT_BYTES: '1234567' },
+    { ASTRA_MEDIA_TOTAL_BYTES: '3456789', ASTRA_MEDIA_DAY_BYTES: '1234567' },
     {
-      ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES: '9223372036854775807',
-      ARTZOO_MEDIA_DAILY_LIMIT_BYTES: '9223372036854775807'
+      ASTRA_MEDIA_TOTAL_BYTES: '10000000000',
+      ASTRA_MEDIA_DAY_BYTES: '10000000000'
     },
     { ...sms, AUTH_SMS_DAILY_LIMIT: '10000' },
-    { ...sms, ARTZOO_SMS_SIGN_NAME: '中'.repeat(128) },
-    { ...sms, ARTZOO_SMS_SIGN_NAME: '😀'.repeat(64) }
+    { ...sms, ASTRA_SMS_SIGN_NAME: '中'.repeat(128) },
+    { ...sms, ASTRA_SMS_SIGN_NAME: '😀'.repeat(64) }
   ]) {
     const result = f.run(config);
     assert.equal(result.status, 0, result.output);
@@ -174,17 +166,17 @@ test('config-check rejects invalid quotas, SMS modes and fields, duplicate and u
   const f = fixture(t);
   const invalid = [
     ...['0', '-1', '01', '1.5', '1e3', '9223372036854775808', '999999999999999999999'].map((value) => [
-      'ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES',
+      'ASTRA_MEDIA_TOTAL_BYTES',
       value
     ]),
-    ['ARTZOO_MEDIA_DAILY_LIMIT_BYTES', '10000000001'],
-    ['ARTZOO_MEDIA_DAILY_LIMIT_BYTES', '0'],
+    ['ASTRA_MEDIA_DAY_BYTES', '10000000001'],
+    ['ASTRA_MEDIA_DAY_BYTES', '0'],
     ['AUTH_SMS_DAILY_LIMIT', '0'],
     ['AUTH_SMS_DAILY_LIMIT', '10001'],
-    ['ARTZOO_SMS_PROVIDER', 'unknown'],
-    ['ARTZOO_SMS_PROVIDER', 'unconfigured,aliyun-pnvs'],
-    ['ARTZOO_SMS_ACCESS_KEY_SECRET', marker],
-    ['ARTZOO_MEDIA_BUDGET_ENABLED', '0,1']
+    ['ASTRA_SMS_PROVIDER', 'unknown'],
+    ['ASTRA_SMS_PROVIDER', 'unconfigured,aliyun-pnvs'],
+    ['ASTRA_SMS_ACCESS_KEY_SECRET', marker],
+    ['ASTRA_QQ_MODE', 'unknown']
   ];
   for (const [key, value] of invalid) {
     const result = f.run({ [key]: value });
@@ -192,18 +184,18 @@ test('config-check rejects invalid quotas, SMS modes and fields, duplicate and u
     assert.ok(result.output.includes(key));
   }
   for (const [key, value] of [
-    ['ARTZOO_SMS_ACCESS_KEY_ID', undefined],
-    ['ARTZOO_SMS_REGISTER_TEMPLATE_CODE', 'SMS_100001'],
-    ['ARTZOO_SMS_RESET_TEMPLATE_CODE', '100001'],
-    ['ARTZOO_SMS_SIGN_NAME', `' ${marker}'`],
-    ['ARTZOO_SMS_SIGN_NAME', '中'.repeat(129)],
-    ['ARTZOO_SMS_SIGN_NAME', '😀'.repeat(65)],
-    ['ARTZOO_SMS_SIGN_NAME', `'\u00a0${marker}'`],
-    ['ARTZOO_SMS_SIGN_NAME', `'${marker}\ufeff'`],
-    ['ARTZOO_SMS_ACCESS_KEY_SECRET', `"${marker}"`],
-    ['ARTZOO_SMS_ACCESS_KEY_SECRET', `$${marker}`],
-    ['ARTZOO_SMS_ACCESS_KEY_SECRET', String.raw`'${marker}\\\'"'`],
-    ['ARTZOO_SMS_ACCESS_KEY_SECRET', String.raw`'${marker}\'`]
+    ['ASTRA_SMS_ACCESS_KEY_ID', undefined],
+    ['ASTRA_SMS_REGISTER_TEMPLATE_CODE', 'SMS_100001'],
+    ['ASTRA_SMS_RESET_TEMPLATE_CODE', '100001'],
+    ['ASTRA_SMS_SIGN_NAME', `' ${marker}'`],
+    ['ASTRA_SMS_SIGN_NAME', '中'.repeat(129)],
+    ['ASTRA_SMS_SIGN_NAME', '😀'.repeat(65)],
+    ['ASTRA_SMS_SIGN_NAME', `'\u00a0${marker}'`],
+    ['ASTRA_SMS_SIGN_NAME', `'${marker}\ufeff'`],
+    ['ASTRA_SMS_ACCESS_KEY_SECRET', `"${marker}"`],
+    ['ASTRA_SMS_ACCESS_KEY_SECRET', `$${marker}`],
+    ['ASTRA_SMS_ACCESS_KEY_SECRET', String.raw`'${marker}\\\'"'`],
+    ['ASTRA_SMS_ACCESS_KEY_SECRET', String.raw`'${marker}\'`]
   ]) {
     const result = f.run({ ...sms, [key]: value });
     assert.equal(result.status, 1, key);
@@ -242,32 +234,21 @@ test('config manifest must be present, checksummed, unmodified and a regular fil
   }
 });
 
-test('configuration and invitation cipher agree on canonical 32-byte Base64 keys', (t) => {
+test('Astra rejects incomplete keys and incomplete official QQ configuration without exposing values', (t) => {
   const f = fixture(t);
-  const valid = Array.from({ length: 16 }, (_, last) => {
-    const bytes = Buffer.alloc(32, 255);
-    bytes[0] = 251;
-    bytes[31] = last;
-    return bytes.toString('base64');
-  });
-  const invalid = [
-    'b'.repeat(64),
-    Buffer.alloc(31).toString('base64'),
-    Buffer.alloc(33).toString('base64'),
-    Buffer.alloc(32, 255).toString('base64url'),
-    valid[0].slice(0, 42) + 'B=',
-    valid[0].slice(0, -1)
-  ];
-  for (const [keys, accepted] of [
-    [valid, true],
-    [invalid, false]
-  ]) {
-    for (const value of keys) {
-      assert.equal(!!loadInvitationCipher({ ARTZOO_INVITATION_KEY: value }), accepted);
-      const result = f.run({ ARTZOO_INVITATION_KEY: value });
-      assert.equal(result.status, accepted ? 0 : 1, result.output);
-      assert.ok(!result.output.includes(value), 'key must not appear in diagnostics');
-      if (!accepted) assert.match(result.output, /ARTZOO_INVITATION_KEY/);
-    }
+  for (const k of ['ASTRA_SIGNING_KEY', 'ASTRA_PHONE_KEY', 'ASTRA_INVITATION_KEY']) {
+    const result = f.run({ [k]: marker });
+    assert.equal(result.status, 1);
+    assert.ok(result.output.includes(k));
   }
+  assert.equal(f.run({ ASTRA_QQ_MODE: 'official' }).status, 1);
+  assert.equal(
+    f.run({
+      ASTRA_QQ_MODE: 'official',
+      ASTRA_QQ_APP_ID: 'app',
+      ASTRA_QQ_BOT_ID: 'bot',
+      ASTRA_QQ_BRIDGE_KEY: 'd'.repeat(64)
+    }).status,
+    0
+  );
 });

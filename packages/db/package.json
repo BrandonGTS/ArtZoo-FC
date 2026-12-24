@@ -20,7 +20,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "generate": "prisma generate && prisma generate --config ./astra.config.ts"
+    "generate": "prisma generate --config ./astra.config.ts"
   },
   "dependencies": {
     "@prisma/client": "7.10.1",

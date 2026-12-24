@@ -72,7 +72,9 @@ async function quota(tx: Tx, phoneHash: string) {
     { key: 'sms:day:' + phoneHash, limit: 10, seconds: 86400 }
   ]);
   try {
-    await chargeDailyIn(tx, 'sms:global', 200);
+    const cap = Number(process.env.AUTH_SMS_DAILY_LIMIT ?? 200);
+    if (!Number.isInteger(cap) || cap < 1 || cap > 10000) throw Error('SMS_CONFIGURATION');
+    await chargeDailyIn(tx, 'sms:global', cap);
   } catch (error) {
     if (error instanceof AccountError && error.status === 429) unavailable();
     throw error;

@@ -191,7 +191,7 @@ test('diagnostics require the complete checksummed group and reject tampering be
     'deployment-backup.sh',
     'artzoo-backup.service.example',
     'artzoo-backup.timer.example',
-    'deployment-media-identity.mjs',
+    'astra-media-identity.mjs',
     'deployment-resident.sh',
     'artzoo-resident.ps1'
   ];
@@ -208,7 +208,7 @@ test('diagnostics require the complete checksummed group and reject tampering be
     }
     writeFileSync(sums, content);
     if (variant === 'missing') rmSync(join(f.bundle, 'deployment-resident.sh'));
-    if (variant === 'tampered') writeFileSync(join(f.bundle, 'deployment-media-identity.mjs'), 'changed');
+    if (variant === 'tampered') writeFileSync(join(f.bundle, 'astra-media-identity.mjs'), 'changed');
     assert.equal(f.run('verify', f.bundle).status, variant === 'complete' ? 0 : 1, variant);
     assert.equal(f.calls(), '');
   }

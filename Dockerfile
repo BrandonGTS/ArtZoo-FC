@@ -63,10 +63,10 @@ RUN --mount=type=cache,id=artzoo-pnpm,target=/pnpm/store \
 FROM base AS runtime
 ENV NODE_ENV=production \
     ARTZOO_DEPLOYMENT_ENV=production \
-    ARTZOO_AVATAR_DIR=/app/storage/avatars
+    ASTRA_MEDIA_ROOT=/app/storage/astra
 RUN install -d -m 0755 /app/storage \
     && install -d -o node -g node -m 0700 \
-       /app/storage/original /app/storage/derived /app/storage/avatars
+       /app/storage/astra
 STOPSIGNAL SIGTERM
 
 FROM runtime AS worker
@@ -80,8 +80,8 @@ CMD ["--require-db"]
 # copy the Next build or original art assets into this image.
 FROM deps AS tools
 COPY --from=build /app/packages/ /app/packages/
-COPY --from=build /app/apps/web/server/auth/ /app/apps/web/server/auth/
-COPY scripts/auth-cli-loader.mjs scripts/media-baseline-cli.mjs scripts/media-reregister-cli.mjs /app/scripts/
+COPY --from=build /app/apps/web/server/astra/ /app/apps/web/server/astra/
+COPY scripts/auth-cli-loader.mjs scripts/astra-media-identity.mjs /app/scripts/
 ENV NODE_ENV=production
 USER node
 ENTRYPOINT []

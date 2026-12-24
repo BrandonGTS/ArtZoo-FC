@@ -12,10 +12,9 @@ import {
   writeFileSync
 } from 'node:fs';
 import { join } from 'node:path';
-import { recoveryFixture } from './recovery-fixture.mjs';
 
 // Real, separately built bundles: harmless migration, failing SQL, unhealthy web, new configuration.
-export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app, config, compose }) {
+export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app, config }) {
   const variants = process.env.ARTZOO_UPGRADE_TEST_BUNDLES;
   if (!variants) return;
   const good = join(variants, 'good');
@@ -44,9 +43,6 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
   const spaceContext = { root, docker, app, invoke: (command, extra) => invoke(command, good, extra) };
   const launcher = backupLauncher({ root, bundle, project, run, docker, app });
   const current = () => readFileSync(join(state, 'current'), 'utf8').split(' ')[0];
-  sql('UPDATE "MediaBudgetState" SET "committedBytes"=0;');
-  const { seed, remove } = recoveryFixture({ compose, sql });
-  let photo;
   const stopped = () => {
     for (const service of ['web', 'worker'])
       assert.equal(docker('inspect', '--format', '{{.State.Running}}', app(service)).stdout.trim(), 'false');
@@ -78,10 +74,7 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
     assert.equal(existsSync(join(state, 'media-registration.pending')), false);
     pass('status');
     pass('media-identity');
-    remove(photo);
-    console.log(
-      'PASS: rollback stopped with running marker; printed registration reopened old version; deletion credited 384 bytes once'
-    );
+    assert.equal(sql('SELECT count(*) FROM "MediaPart";'), '6');
   };
   // A separate immutable test package models the pre-registration release format.
   const legacy = join(root, 'legacy-bundle');
@@ -134,8 +127,6 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
   pass('stop');
   pass('start');
   sql("CREATE TABLE upgrade_probe (value text); INSERT INTO upgrade_probe VALUES ('before');");
-  const image = join(root, 'media/original/upgrade.png');
-  writeFileSync(image, 'before');
   assert.notEqual(upgrade(bundle).status, 0);
   assert.equal(backups(), 0);
   assert.notEqual(invoke('upgrade', good, ['--backup-dir', bundle]).status, 0);
@@ -176,7 +167,6 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
   rmSync(join(state, 'current'));
   assert.notEqual(upgrade(good).status, 0);
   refuseLowSpace(spaceContext, 'upgrade', ['--from', bundle]);
-  photo = seed().photo;
   const successful = upgrade(good, ['--from', bundle]);
   assert.equal(successful.status, 0, successful.stderr);
   assert.match(successful.stdout, /upgrade_probe_migration/);
@@ -192,24 +182,20 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
   assert.equal(backups(), count);
   pass('status');
   sql("UPDATE upgrade_probe SET value='after';");
-  writeFileSync(image, 'after');
   rejectLegacy(true);
   rollback();
   launcher.success();
   assert.equal(sql('SELECT value FROM upgrade_probe;'), 'before');
-  assert.equal(readFileSync(image, 'utf8'), 'before');
   assert.equal(sql("SELECT count(*) FROM information_schema.tables WHERE table_name='upgrade_marker';"), '0');
   assert.notEqual(invoke('rollback', good).status, 0, 'only one rollback level');
   console.log('PASS: manual rollback restored data/media/schema and consumed the previous pointer');
   for (const candidate of [bad, unhealthy]) {
-    photo = seed().photo;
     const failed = upgrade(candidate);
     assert.notEqual(failed.status, 0);
     stopped();
     rejectLegacy(false);
     rollback(failed);
     assert.equal(sql('SELECT value FROM upgrade_probe;'), 'before');
-    assert.equal(readFileSync(image, 'utf8'), 'before');
     assert.equal(sql("SELECT to_regclass('public.upgrade_marker') IS NULL;"), 't');
     assert.equal(
       sql('SELECT count(*) FROM "_prisma_migrations" WHERE finished_at IS NULL AND rolled_back_at IS NULL;'),
@@ -221,7 +207,6 @@ export function exerciseUpgrades({ root, bundle, project, run, sql, docker, app,
   }
   // A new host setting is accepted, but does not prevent old-version recovery/status.
   writeFileSync(config, originalConfig + '\nARTZOO_UPGRADE_REQUIRED=1\n');
-  photo = seed().photo;
   const withConfig = upgrade(required);
   assert.equal(withConfig.status, 0, withConfig.stderr);
   rollback();

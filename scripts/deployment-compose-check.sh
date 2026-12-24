@@ -40,12 +40,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 printf '【危险：仅新建临时项目 %s】迁移、写入、重建并删除测试库和媒体；不接触家庭运行目录。\n' "$project"
 install -d -m 0700 "$temporary/media"
-"${root_cmd[@]}" install -d -o 1000 -g 1000 -m 0700 "$temporary/media/"{original,derived,avatars}
+"${root_cmd[@]}" install -d -o 1000 -g 1000 -m 0700 "$temporary/media/astra"
 umask 077
 password=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-key=$(head -c 32 /dev/urandom | base64 -w 0)
-printf 'COMPOSE_PROJECT_NAME=%s\nARTZOO_MEDIA_ROOT=%s/media\nARTZOO_HTTP_PORT=0\nARTZOO_PUBLIC_ORIGIN=https://localhost\nPOSTGRES_PASSWORD=%s\nARTZOO_INVITATION_KEY=%s\n' \
-  "$project" "$temporary" "$password" "$key" > "$temporary/test.env"
+key=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+printf 'COMPOSE_PROJECT_NAME=%s\nARTZOO_MEDIA_ROOT=%s/media\nARTZOO_HTTP_PORT=0\nARTZOO_PUBLIC_ORIGIN=https://localhost\nPOSTGRES_PASSWORD=%s\nASTRA_SIGNING_KEY=%s\nASTRA_PHONE_KEY=%s\nASTRA_INVITATION_KEY=%s\n' \
+  "$project" "$temporary" "$password" "$key" "$key" "$key" > "$temporary/test.env"
 # Preserve the real network topology; external integrations remain disabled.
 cat > "$temporary/override.yaml" <<'YAML'
 services:
@@ -59,7 +59,7 @@ YAML
 compose=(env -i "PATH=$PATH" "HOME=$HOME" "${docker_cmd[@]}" compose --project-name "$project" --env-file "$bundle/images.env" --env-file "$temporary/test.env" -f "$bundle/compose.yaml" -f "$temporary/override.yaml")
 c() { "${compose[@]}" "$@"; }
 c config --quiet
-if (unset POSTGRES_PASSWORD ARTZOO_PUBLIC_ORIGIN ARTZOO_INVITATION_KEY; "${docker_cmd[@]}" compose --env-file "$bundle/images.env" --env-file "$bundle/.env.example" -f "$bundle/compose.yaml" config --quiet) >/dev/null 2>&1; then
+if (unset POSTGRES_PASSWORD ARTZOO_PUBLIC_ORIGIN ASTRA_INVITATION_KEY; "${docker_cmd[@]}" compose --env-file "$bundle/images.env" --env-file "$bundle/.env.example" -f "$bundle/compose.yaml" config --quiet) >/dev/null 2>&1; then
   echo 'Unfilled environment template was accepted' >&2; exit 1
 fi
 c up -d --wait --wait-timeout 90 postgres
@@ -84,7 +84,7 @@ endpoint=$(c port web 3100)
 test "${endpoint%:*}" == 127.0.0.1
 curl --fail --silent --show-error --max-time 10 --noproxy '*' "http://$endpoint/api/health" | grep -q '"ok":true'
 test "$(c run --rm --no-deps -T --interactive=false tools)" == 'ArtZoo maintenance image: specify an explicit command. Nothing was changed.'
-sql() { c exec -T postgres psql -X -v ON_ERROR_STOP=1 -U artzoo -d artzoo -At; }
+sql() { c exec -T postgres psql -X -v ON_ERROR_STOP=1 -U artzoo -d astra_artzoo -At; }
 sql <<'SQL'
 CREATE TABLE compose_probe (value text NOT NULL);
 INSERT INTO compose_probe VALUES ('persisted');
@@ -95,18 +95,18 @@ import assert from 'node:assert/strict';
 import { statSync, writeFileSync } from 'node:fs';
 assert.equal(process.getuid(), 1000);
 assert.equal(process.getgid(), 1000);
-for (const dir of ['/', '/app', '/app/storage', ...['original','derived','avatars'].map(x=>`/app/storage/${x}`)]) {
+for (const dir of ['/', '/app', '/app/storage', ...['astra'].map(x=>`/app/storage/${x}`)]) {
   const stat = statSync(dir);
   assert.ok([0,1000].includes(stat.uid));
   assert.equal(stat.mode & 0o022, 0);
 }
-for (const dir of ['original','derived','avatars']) writeFileSync(`/app/storage/${dir}/compose-probe`, 'web', {mode:0o600});
+for (const dir of ['astra']) writeFileSync(`/app/storage/${dir}/compose-probe`, 'web', {mode:0o600});
 JS
 c exec -T worker node --input-type=module - <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync, appendFileSync } from 'node:fs';
 assert.equal(process.getuid(), 1000);
-for (const dir of ['original','derived','avatars']) {
+for (const dir of ['astra']) {
   const path = `/app/storage/${dir}/compose-probe`;
   assert.equal(readFileSync(path, 'utf8'), 'web');
   appendFileSync(path, '+worker');
@@ -119,22 +119,22 @@ for service in web worker; do
   c exec -T "$service" node --input-type=module - <<'JS'
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-for (const dir of ['original','derived','avatars']) assert.equal(readFileSync(`/app/storage/${dir}/compose-probe`, 'utf8'), 'web+worker');
+for (const dir of ['astra']) assert.equal(readFileSync(`/app/storage/${dir}/compose-probe`, 'utf8'), 'web+worker');
 JS
 done
 # A missing bind source must be refused, never silently created as root.
 c stop worker
 c rm -f worker
-"${root_cmd[@]}" mv -- "$temporary/media/avatars" "$temporary/media/saved-avatars"
+"${root_cmd[@]}" mv -- "$temporary/media/astra" "$temporary/media/saved-astra"
 if c run --rm --no-deps -T --interactive=false --entrypoint node worker -e 'process.exit(0)' >/dev/null 2>&1; then
   echo 'Missing media directory was silently accepted' >&2; exit 1
 fi
-test ! -e "$temporary/media/avatars"
-"${root_cmd[@]}" mv -- "$temporary/media/saved-avatars" "$temporary/media/avatars"
+test ! -e "$temporary/media/astra"
+"${root_cmd[@]}" mv -- "$temporary/media/saved-astra" "$temporary/media/astra"
 # Wrong ownership/mode must not be repaired by the unprivileged application.
-"${root_cmd[@]}" chmod 0500 "$temporary/media/avatars"
-if c run --rm --no-deps -T --interactive=false --entrypoint node worker -e 'require("node:fs").writeFileSync("/app/storage/avatars/forbidden", "no")' >/dev/null 2>&1; then
+"${root_cmd[@]}" chmod 0500 "$temporary/media/astra"
+if c run --rm --no-deps -T --interactive=false --entrypoint node worker -e 'require("node:fs").writeFileSync("/app/storage/astra/forbidden", "no")' >/dev/null 2>&1; then
   echo 'Read-only media permissions were bypassed' >&2; exit 1
 fi
-"${root_cmd[@]}" chmod 0700 "$temporary/media/avatars"
+"${root_cmd[@]}" chmod 0700 "$temporary/media/astra"
 printf 'PASS: Compose loopback, private database, opt-in tools, shared media, recreation persistence and rejection checks.\n'

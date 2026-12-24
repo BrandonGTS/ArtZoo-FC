@@ -54,7 +54,7 @@ verify_snapshot() {
     esac
     count=$((count + 1))
   done < "$directory/manifest"
-  [[ "$count" == 7 && "${seen[format]:-}" == 1 && "${seen[project]:-}" == "$project" && "${seen[postgres]:-}" == "$pg_image" && -v 'seen[database.dump]' && -v 'seen[media.tar]' && -v 'seen[migrations.txt]' ]] || fail '备份清单不完整，或项目/PostgreSQL 镜像不匹配。'
+  [[ "$count" == 7 && "${seen[format]:-}" == astra && "${seen[project]:-}" == "$project" && "${seen[postgres]:-}" == "$pg_image" && -v 'seen[database.dump]' && -v 'seen[media.tar]' && -v 'seen[migrations.txt]' ]] || fail '备份清单不完整，或项目/PostgreSQL 镜像不匹配。'
   [[ "${seen[release]:-}" =~ ^(git|dev)-[0-9a-f]{12}-[0-9]{14}-[0-9]+$ ]] || fail '备份版本格式不符。'
   [[ "$matching" == 0 || "${seen[release]:-}" == "$release" ]] || fail '备份发布版本不一致；请先切换到清单 release 对应的完整发布包和镜像。'
   [[ "$(find "$directory" -mindepth 1 -maxdepth 1 -printf x | wc -c)" == 4 ]] || fail '备份含额外内容。'
@@ -63,14 +63,14 @@ verify_snapshot() {
   actual=$(LC_ALL=C tar --list --verbose --numeric-owner --quoting-style=escape --file "$directory/media.tar" 2>/dev/null) || fail '媒体归档不可读。'
   seen=()
   while read -r mode owner size date time name; do
-    [[ "$mode" =~ ^[-d][rwx-]{9}$ && "$owner" == 1000/1000 && "$name" =~ ^(original|derived|avatars)(/[a-zA-Z0-9_.-]+)*/?$ && "/$name/" != */../* && "/$name/" != */./* ]] || fail '媒体归档包含不安全的类型、属主、权限或路径。'
+    [[ "$mode" =~ ^[-d][rwx-]{9}$ && "$owner" == 1000/1000 && ( ( "$mode" == drwx------ && "$name" == astra/ ) || ( "$mode" == -rw------- && "$name" =~ ^astra/[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ) ) ]] || fail '媒体归档包含不安全的类型、属主、权限或路径。'
     expected=${name%/}
     [[ ! -v "paths[$expected]" ]] || fail '媒体归档路径重复。'; paths[$expected]=1
-    if [[ "$name" == original/ || "$name" == derived/ || "$name" == avatars/ ]]; then
+    if [[ "$name" == astra/ ]]; then
       [[ "$mode" == drwx------ ]] || fail '媒体根目录权限不符。'; seen[$name]=1
     fi
   done <<< "$actual"
-  [[ ${#seen[@]} == 3 ]] || fail '媒体归档缺少三个根目录。'
+  [[ ${#seen[@]} == 1 ]] || fail '媒体归档缺少 Astra 根目录。'
   io run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --entrypoint pg_restore "$pg_image" --list < "$directory/database.dump" >/dev/null 2>&1 || fail '数据库备份不可读。'
 }
 stopped_writers() {
@@ -90,11 +90,11 @@ stopped_writers() {
 create_snapshot() {
   local file hash
   snapshot=$(mktemp -d "$backup_dir/.partial.XXXXXXXX")
-  io exec "$postgres" pg_dump -w -U artzoo -d artzoo --format=custom > "$snapshot/database.dump" 2>/dev/null || fail '数据库备份失败。'
+  io exec "$postgres" pg_dump -w -U artzoo -d astra_artzoo --format=custom > "$snapshot/database.dump" 2>/dev/null || fail '数据库备份失败。'
   sql "$migrations_query" > "$snapshot/migrations.txt" || fail '迁移清单读取失败。'
-  tar --create --numeric-owner --one-file-system --file "$snapshot/media.tar" --directory "$root/media" original derived avatars 2>/dev/null || fail '媒体备份失败。'
+  tar --create --numeric-owner --one-file-system --file "$snapshot/media.tar" --directory "$root/media" astra 2>/dev/null || fail '媒体备份失败。'
   {
-    printf 'format 1\nrelease %s\npostgres %s\nproject %s\n' "$release" "$pg_image" "$project"
+    printf 'format astra\nrelease %s\npostgres %s\nproject %s\n' "$release" "$pg_image" "$project"
     for file in database.dump media.tar migrations.txt; do
       hash=$(sha256sum -- "$snapshot/$file")
       printf 'file %s %s %s\n' "${hash%% *}" "$(stat -c %s "$snapshot/$file")" "$file"
@@ -111,7 +111,7 @@ publish_snapshot() {
 backup_estimate() {
   local database media
   database=$(sql 'SELECT pg_database_size(current_database());') || fail '无法估算数据库大小。'
-  media=$(du --apparent-size --block-size=1 --summarize --total -- "$root/media/"{original,derived,avatars}) || fail '无法估算媒体大小。'
+  media=$(du --apparent-size --block-size=1 --summarize --total -- "$root/media/astra") || fail '无法估算媒体大小。'
   media=${media##*$'\n'}; media=${media%%$'\t'*}
   [[ "$database" =~ ^[0-9]{1,16}$ && "$media" =~ ^[0-9]{1,16}$ ]] || fail '备份估算值不符。'
   estimate=$((database + media))
@@ -227,6 +227,7 @@ backup_main() {
   [[ "$previous" != running ]] || resume_apps=1
   dc stop --timeout 60 web worker >/dev/null 2>&1 || fail '停止应用失败。'
   stopped_writers
+  if [[ "$command" == backup ]]; then media_identity; fi
   create_snapshot
   if [[ "$command" == backup ]]; then
     backup_reason=restart-failed
@@ -240,7 +241,7 @@ backup_main() {
   # Rescue snapshots are retained until a later successful maintenance operation.
   publish_snapshot rescue
   verify_snapshot "$backup_source"
-  printf '【危险】覆盖项目 %s 的数据库和三个媒体目录。\n' "$project"
+  printf '【危险】覆盖项目 %s 的Astra 数据库和媒体目录。\n' "$project"
   resume_apps=0; destructive_restore=1
   [[ "$keep_stopped" != true ]] || previous=stopped
   [[ -d "$state" ]] || mkdir -m 700 -- "$state"
@@ -259,9 +260,9 @@ restore_snapshot() {
   restore_sql=$(mktemp "$backup_dir/.restore.XXXXXXXX.sql")
   printf 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public AUTHORIZATION artzoo;\n' > "$restore_sql"
   io run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --entrypoint pg_restore "$pg_image" --file=- < "$backup_source/database.dump" >> "$restore_sql" 2>/dev/null || fail '无法生成恢复 SQL。'
-  io exec -i "$postgres" psql -X -w -U artzoo -d artzoo --single-transaction -v ON_ERROR_STOP=1 -f - < "$restore_sql" >/dev/null 2>&1 || fail '数据库恢复失败，数据库事务已回滚。'
+  io exec -i "$postgres" psql -X -w -U artzoo -d astra_artzoo --single-transaction -v ON_ERROR_STOP=1 -f - < "$restore_sql" >/dev/null 2>&1 || fail '数据库恢复失败，数据库事务已回滚。'
   [[ "$(sql "$migrations_query")" == "$(cat "$backup_source/migrations.txt")" ]] || fail '恢复后的迁移列表不符。'
-  for file in original derived avatars; do
+  for file in astra; do
     private_directory "$root/media/$file"
     find "$root/media/$file" -xdev -mindepth 1 -delete || fail '清空媒体失败。'
   done

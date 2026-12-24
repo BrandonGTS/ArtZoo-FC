@@ -1,3 +1,4 @@
+import { isOfflineTool } from '@artzoo/db/astra';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { AccountError, GAME_SERVER_REGIONS, validateGameNickname, validatePassword } from '@artzoo/domain';
@@ -18,14 +19,16 @@ export function requireOwnerTerminal({ argv, stdinTTY, stdoutTTY, environment: e
     argv.length ||
     !stdinTTY ||
     !stdoutTTY ||
-    env.ARTZOO_DEPLOYMENT_ENV !== 'local' ||
     env.SSH_CLIENT ||
     env.SSH_CONNECTION ||
     env.SSH_TTY ||
     !url ||
-    url.protocol !== 'http:' ||
     url.origin !== origin ||
-    !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+    !(isOfflineTool(env)
+      ? url.protocol === 'https:'
+      : env.ARTZOO_DEPLOYMENT_ENV === 'local' &&
+        url.protocol === 'http:' &&
+        ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
   )
     throw new AccountError('LOCAL_TERMINAL_REQUIRED', '仅允许在本机交互终端初始化。', 403);
   return url.origin;
@@ -84,7 +87,7 @@ export function ownerFailure(error: unknown) {
   if (error instanceof AccountError) {
     switch (error.code) {
       case 'LOCAL_TERMINAL_REQUIRED':
-        return '请在本机交互终端无参数运行，并核对 local 环境与本机 HTTP 地址。不支持 SSH。';
+        return '请在本机交互终端无参数运行，并核对运行环境与站点地址。不支持 SSH。';
       case 'CONFLICT':
         return '已有账号或审计记录，初始化已拒绝。未覆盖账号或更改权限。';
       case 'VALIDATION_ERROR':

@@ -4,34 +4,20 @@ x-app-environment: &app-environment
   ARTZOO_DEPLOYMENT_ENV: production
   ARTZOO_PUBLIC_ORIGIN: ${ARTZOO_PUBLIC_ORIGIN:?Set the exact HTTPS origin}
   ARTZOO_TRUSTED_PROXY: ${ARTZOO_TRUSTED_PROXY:-}
-  ARTZOO_AVATAR_DIR: /app/storage/avatars
-  ARTZOO_MEDIA_BUDGET_ENABLED: ${ARTZOO_MEDIA_BUDGET_ENABLED:-0}
-  ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES: ${ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES:-10000000000}
-  ARTZOO_MEDIA_DAILY_LIMIT_BYTES: ${ARTZOO_MEDIA_DAILY_LIMIT_BYTES:-2000000000}
-  ARTZOO_MEDIA_CLEANUP_EXECUTE: '0'
-  ARTZOO_OFFICIAL_SYNC_ENABLED: '0'
-  ARTZOO_QQ_MODE: ''
-  ARTZOO_SMS_PROVIDER: unconfigured
-  PGHOST: postgres
-  PGPORT: '5432'
-  PGUSER: artzoo
-  PGDATABASE: artzoo
-  PGPASSWORD: ${POSTGRES_PASSWORD:?Set a random hexadecimal database password}
+  ASTRA_MEDIA_ROOT: /app/storage/astra
+  ASTRA_MEDIA_TOTAL_BYTES: ${ASTRA_MEDIA_TOTAL_BYTES:-10000000000}
+  ASTRA_MEDIA_DAY_BYTES: ${ASTRA_MEDIA_DAY_BYTES:-2000000000}
+  ASTRA_DATABASE_URL: postgresql://artzoo:${POSTGRES_PASSWORD:?Set a random hexadecimal database password}@postgres:5432/astra_artzoo
+  ASTRA_SIGNING_KEY: ${ASTRA_SIGNING_KEY:?Missing signing key}
+  ASTRA_QQ_MODE: ${ASTRA_QQ_MODE:-off}
+  ASTRA_QQ_APP_ID: ${ASTRA_QQ_APP_ID:-}
+  ASTRA_QQ_BOT_ID: ${ASTRA_QQ_BOT_ID:-}
+  ASTRA_QQ_BRIDGE_KEY: ${ASTRA_QQ_BRIDGE_KEY:-}
 
 x-media: &media
   - type: bind
-    source: ${ARTZOO_MEDIA_ROOT:?Set an absolute media directory}/original
-    target: /app/storage/original
-    bind:
-      create_host_path: false
-  - type: bind
-    source: ${ARTZOO_MEDIA_ROOT:?Set an absolute media directory}/derived
-    target: /app/storage/derived
-    bind:
-      create_host_path: false
-  - type: bind
-    source: ${ARTZOO_MEDIA_ROOT:?Set an absolute media directory}/avatars
-    target: /app/storage/avatars
+    source: ${ARTZOO_MEDIA_ROOT:?Set an absolute media directory}/astra
+    target: /app/storage/astra
     bind:
       create_host_path: false
 
@@ -61,13 +47,13 @@ services:
     stop_grace_period: 60s
     environment:
       POSTGRES_USER: artzoo
-      POSTGRES_DB: artzoo
+      POSTGRES_DB: astra_artzoo
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a random hexadecimal database password}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     networks: [backend]
     healthcheck:
-      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U artzoo -d artzoo']
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -U artzoo -d astra_artzoo']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -78,16 +64,16 @@ services:
     image: ${ARTZOO_WEB_IMAGE:?Load images.env from the verified release}
     environment:
       <<: *app-environment
-      ARTZOO_SMS_PROVIDER: ${ARTZOO_SMS_PROVIDER:-unconfigured}
-      ARTZOO_SMS_ACCESS_KEY_ID: ${ARTZOO_SMS_ACCESS_KEY_ID:-}
-      ARTZOO_SMS_ACCESS_KEY_SECRET: ${ARTZOO_SMS_ACCESS_KEY_SECRET:-}
-      ARTZOO_SMS_SIGN_NAME: ${ARTZOO_SMS_SIGN_NAME:-}
-      ARTZOO_SMS_REGISTER_TEMPLATE_CODE: ${ARTZOO_SMS_REGISTER_TEMPLATE_CODE:-}
-      ARTZOO_SMS_RESET_TEMPLATE_CODE: ${ARTZOO_SMS_RESET_TEMPLATE_CODE:-}
+      ASTRA_SMS_PROVIDER: ${ASTRA_SMS_PROVIDER:-unconfigured}
+      ASTRA_SMS_ACCESS_KEY_ID: ${ASTRA_SMS_ACCESS_KEY_ID:-}
+      ASTRA_SMS_ACCESS_KEY_SECRET: ${ASTRA_SMS_ACCESS_KEY_SECRET:-}
+      ASTRA_SMS_SIGN_NAME: ${ASTRA_SMS_SIGN_NAME:-}
+      ASTRA_SMS_REGISTER_TEMPLATE_CODE: ${ASTRA_SMS_REGISTER_TEMPLATE_CODE:-}
+      ASTRA_SMS_RESET_TEMPLATE_CODE: ${ASTRA_SMS_RESET_TEMPLATE_CODE:-}
       AUTH_SMS_DAILY_LIMIT: ${AUTH_SMS_DAILY_LIMIT:-200}
-      ARTZOO_INVITATION_KEY: ${ARTZOO_INVITATION_KEY:?Set a random invitation signing key}
-      ARTZOO_SECURITY_CLEANUP_ENABLED: '0'
-      PG_POOL_MAX: '10'
+      ASTRA_PHONE_KEY: ${ASTRA_PHONE_KEY:?Missing phone key}
+      ASTRA_INVITATION_KEY: ${ASTRA_INVITATION_KEY:?Missing invitation key}
+      ASTRA_POOL_MAX: '10'
     ports:
       - target: 3100
         published: ${ARTZOO_HTTP_PORT:-13100}
@@ -111,20 +97,26 @@ services:
     image: ${ARTZOO_WORKER_IMAGE:?Load images.env from the verified release}
     environment:
       <<: *app-environment
-      ARTZOO_SECURITY_CLEANUP_ENABLED: '1'
-      PG_POOL_MAX: '3'
+      ASTRA_POOL_MAX: '3'
 
   tools:
     <<: *app
     image: ${ARTZOO_TOOLS_IMAGE:?Load images.env from the verified release}
     profiles: [maintenance]
+    volumes:
+      - type: bind
+        source: ${ARTZOO_MEDIA_ROOT:?Set an absolute media directory}/astra
+        target: /app/storage/astra
+        read_only: true
+        bind:
+          create_host_path: false
     restart: 'no'
     logging:
       driver: none
     environment:
       <<: *app-environment
-      ARTZOO_SECURITY_CLEANUP_ENABLED: '0'
-      DATABASE_URL: postgresql://artzoo:${POSTGRES_PASSWORD:?Set a random hexadecimal database password}@postgres:5432/artzoo?schema=public
+      ASTRA_PHONE_KEY: ${ASTRA_PHONE_KEY:?Missing phone key}
+      ASTRA_MAINTENANCE: offline
 
 volumes:
   postgres-data:

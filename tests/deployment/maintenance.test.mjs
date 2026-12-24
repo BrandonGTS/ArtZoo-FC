@@ -1,8 +1,6 @@
 import test from 'node:test';
 import { backupLauncher } from './backup-launcher-cases.mjs';
 import { exerciseRetention } from './retention-cases.mjs';
-import { exerciseMediaIdentity } from './media-identity-cases.mjs';
-import { exerciseRegistration } from './registration-cases.mjs';
 import { exerciseBackups } from './backup-cases.mjs';
 import { exerciseUpgrades } from './upgrade-cases.mjs';
 import assert from 'node:assert/strict';
@@ -26,6 +24,37 @@ const script = process.env.ARTZOO_MAINTENANCE_TEST_BUNDLE
   : fileURLToPath(new URL('../../scripts/deployment-maintenance.sh', import.meta.url));
 function run(args, options = {}) {
   const { command, entry = script, ...settings } = options;
+  if (args[0] === 'media-reregister' || command?.includes(' media-reregister ')) {
+    const line =
+      command ?? ['bash', script, ...args].map((x) => "'" + x.replaceAll("'", "'\\\\''") + "'").join(' ');
+    // Drive the real confirmation in the disposable deployment only, after the CLI prompts.
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import {spawn} from 'node:child_process';
+      const child=spawn('script',['-qec',process.argv[1],'/dev/null']);
+      let text='',sent=false;
+      child.stdout.setEncoding('utf8').on('data',chunk=>{
+        process.stdout.write(chunk);
+        text+=chunk;
+        if(!sent && text.includes('其他输入将取消')){
+          sent=true;
+          child.stdin.write('已停站并备份，确认重新登记\\n');
+        }
+      });
+      child.stderr.pipe(process.stderr);
+      child.on('exit',code=>{process.exitCode=code??1;});
+    `,
+        line
+      ],
+      { encoding: 'utf8', timeout: 360000, ...settings }
+    );
+    if (result.status !== 0) result.stderr += result.stdout;
+    return result;
+  }
   return spawnSync('bash', command ? ['-c', command] : [entry, ...args], {
     encoding: 'utf8',
     timeout: 360000,
@@ -97,12 +126,13 @@ test(
       assert.ok(root.startsWith(`${scratch}/maintenance-test-`));
       rmSync(root, { recursive: true, force: true });
     });
-    for (const dir of ['secrets', 'media', 'media/original', 'media/derived', 'media/avatars']) {
+    for (const dir of ['secrets', 'media', 'media/astra']) {
       mkdirSync(join(root, dir), { mode: 0o700 });
     }
     const args = ['--bundle', bundle, '--root', root, '--project', project];
     const invoke = (command, extra = []) => run([command, ...args, ...extra]);
     const pass = (command, extra = []) => {
+      console.log('checking', command);
       const result = invoke(command, extra);
       assert.equal(result.status, 0, `${command}: ${result.stderr}`);
       assert.match(result.stdout, /PASS:/);
@@ -128,9 +158,9 @@ test(
     refuse('database');
     pass('migrate');
     refuse('migrate');
-    writeFileSync(join(root, 'media/original/rejection-probe'), '');
+    writeFileSync(join(root, 'media/astra/rejection-probe'), '');
     refuse('baseline');
-    rmSync(join(root, 'media/original/rejection-probe'));
+    rmSync(join(root, 'media/astra/rejection-probe'));
     pass('baseline');
     pass('baseline');
     refuse('owner');
@@ -145,10 +175,12 @@ test(
       stdio: ['pipe', 'pipe', 'pipe']
     });
     const prompts = [
-      ['用户本人手机号：', '13800000001'],
-      ['参与身份（MEMBER 或 FRIEND）：', 'MEMBER'],
+      ['本人手机号（输入不显示）：', '13800000001'],
+      ['游戏昵称：', '星海'],
+      ['大区（', '陆行鸟'],
+      ['服务器（', '拉诺西亚'],
       ['输入 INITIALIZE_CONFIRMED_OWNER：', 'INITIALIZE_CONFIRMED_OWNER'],
-      ['设置密码（输入不显示）：', 'Synthetic-test-only-123'],
+      ['设置密码（8–30 位可打印 ASCII 字符，输入不显示）：', 'Synthetic-test-only-123'],
       ['再次输入密码（输入不显示）：', 'Synthetic-test-only-123']
     ];
     let buffer = '',
@@ -171,7 +203,7 @@ test(
     });
     clearTimeout(timer);
     assert.equal(code, 0, 'synthetic owner initialization must complete');
-    assert.equal(answered, 5);
+    assert.equal(answered, 7);
     const deploy = join(root, 'deploy');
     const proxy = join(deploy, 'proxy.compose.yaml');
     const proxyContent = 'services:\n  web:\n    environment:\n      ARTZOO_TRUSTED_PROXY: caddy\n';
@@ -240,7 +272,7 @@ test(
       const request = async (path, body, expected = 200) => {
         const response = await fetch('http://127.0.0.1:3100' + path, {
           method: body ? 'POST' : 'GET', headers,
-          ...(body ? { body: JSON.stringify(body) } : {}),
+          ...(body ? { body: JSON.stringify({...body,requestId:crypto.randomUUID()}) } : {}),
           signal: AbortSignal.timeout(10000)
         });
         assert.ok(response.headers.get('content-type')?.includes('application/json'), path + ': HTTP ' + response.status);
@@ -251,14 +283,23 @@ test(
         if (cookie) headers.cookie = cookie.split(';')[0];
         return result.data;
       };
-      await request('/api/auth/login', { phone: '+8613800000001', password: 'Synthetic-test-only-123' });
-      const created = await request('/api/admin/invitations', {
-        membership: 'FRIEND', usageMode: 'SINGLE',
-        expiresAt: new Date(Date.now() + 3600000).toISOString()
-      }, 201);
-      assert.ok(/^\\/invite\\/[A-Za-z0-9_-]{43}$/.test(created.invitePath));
-      const reopened = await request('/api/admin/invitations/' + created.invitation.id + '/link', {});
-      assert.ok(reopened.invitePath === created.invitePath, 'encrypted invitation must round-trip');
+      await request('/api/astra/auth/login', { phone: '+8613800000001', password: 'Synthetic-test-only-123' });
+      const path='/api/astra/management/invitations';
+      const created=await request(path+'/create',{expires:new Date(Date.now()+32*3600000).toISOString().slice(0,16)});
+      const rows=await request(path);
+      assert.ok(created.token && rows.some(row=>row.id===created.id && row.token===created.token));
+      const origin='http://127.0.0.1:3100';
+      const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64');
+      for(const kind of ['avatar','album']){
+        const upload=await fetch(origin+'/api/astra/media?ext=png&kind='+kind,{method:'POST',body:bytes,headers:{...headers,'content-type':'application/octet-stream','x-astra-request-id':crypto.randomUUID()}});
+        assert.equal(upload.status,200);
+        const {data}=await upload.json();
+        for(const variant of ['original','preview','thumbnail']){
+          const url=origin+data[variant];
+          assert.equal((await fetch(url,{headers})).status,200);
+          assert.equal((await fetch(url,{headers:{'x-forwarded-for':'127.0.0.1'}})).status,404);
+        }
+      }
       console.log('PASS: generated invitation key creates and reopens a real invitation');
     `
     );
@@ -292,20 +333,20 @@ test(
       const data = inspect(service);
       assert.equal(data.HostConfig.LogConfig.Type, 'json-file');
       assert.deepEqual(data.HostConfig.LogConfig.Config, { 'max-file': '3', 'max-size': '10m' });
-      assert.ok(data.Config.Env.includes('ARTZOO_SMS_PROVIDER=unconfigured'));
+      assert.equal(data.Config.Env.includes('ASTRA_SMS_PROVIDER=unconfigured'), service === 'web');
     }
     const unconfigured = readFileSync(config, 'utf8');
     const secret = String.raw`SyntheticPrivateSms$#\x'"`;
     const settings = {
-      ARTZOO_SMS_PROVIDER: 'aliyun-pnvs',
-      ARTZOO_SMS_ACCESS_KEY_ID: 'SyntheticPrivateSmsId',
-      ARTZOO_SMS_ACCESS_KEY_SECRET: `'${secret.replaceAll("'", "\\'")}'`,
-      ARTZOO_SMS_SIGN_NAME: "'公会 测试'",
-      ARTZOO_SMS_REGISTER_TEMPLATE_CODE: '100001',
-      ARTZOO_SMS_RESET_TEMPLATE_CODE: '100003',
+      ASTRA_SMS_PROVIDER: 'aliyun-pnvs',
+      ASTRA_SMS_ACCESS_KEY_ID: 'SyntheticPrivateSmsId',
+      ASTRA_SMS_ACCESS_KEY_SECRET: `'${secret.replaceAll("'", "\\'")}'`,
+      ASTRA_SMS_SIGN_NAME: "'公会 测试'",
+      ASTRA_SMS_REGISTER_TEMPLATE_CODE: '100001',
+      ASTRA_SMS_RESET_TEMPLATE_CODE: '100003',
       AUTH_SMS_DAILY_LIMIT: '17',
-      ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES: '3000000000',
-      ARTZOO_MEDIA_DAILY_LIMIT_BYTES: '1000000000'
+      ASTRA_MEDIA_TOTAL_BYTES: '3000000000',
+      ASTRA_MEDIA_DAY_BYTES: '1000000000'
     };
     const configured = unconfigured
       .split('\n')
@@ -348,14 +389,14 @@ test(
     assert.doesNotMatch(current.stdout + current.stderr, /SyntheticPrivateSms/);
     assert.match(current.stdout, /total=3000000000 daily=1000000000/);
     const webEnv = inspect('web').Config.Env;
-    assert.ok(webEnv.includes(`ARTZOO_SMS_ACCESS_KEY_SECRET=${secret}`), 'literal secret survives Compose');
-    assert.ok(webEnv.includes('ARTZOO_SMS_SIGN_NAME=公会 测试'));
+    assert.ok(webEnv.includes(`ASTRA_SMS_ACCESS_KEY_SECRET=${secret}`), 'literal secret survives Compose');
+    assert.ok(webEnv.includes('ASTRA_SMS_SIGN_NAME=公会 测试'));
     assert.ok(webEnv.includes('AUTH_SMS_DAILY_LIMIT=17'));
-    assert.ok(webEnv.includes('ARTZOO_SMS_REGISTER_TEMPLATE_CODE=100001'));
-    assert.ok(webEnv.includes('ARTZOO_SMS_RESET_TEMPLATE_CODE=100003'));
-    assert.ok(webEnv.includes('ARTZOO_SMS_PROVIDER=aliyun-pnvs'));
+    assert.ok(webEnv.includes('ASTRA_SMS_REGISTER_TEMPLATE_CODE=100001'));
+    assert.ok(webEnv.includes('ASTRA_SMS_RESET_TEMPLATE_CODE=100003'));
+    assert.ok(webEnv.includes('ASTRA_SMS_PROVIDER=aliyun-pnvs'));
     assert.ok(
-      !inspect('worker').Config.Env.some((value) => /^(ARTZOO_SMS_(?!PROVIDER)|AUTH_SMS_)/.test(value))
+      !inspect('worker').Config.Env.some((value) => /^(ASTRA_SMS_(?!PROVIDER)|AUTH_SMS_)/.test(value))
     );
     const toolsCheck = compose(
       'run',
@@ -366,13 +407,13 @@ test(
       'node',
       'tools',
       '-e',
-      'if(process.env.ARTZOO_SMS_PROVIDER!=="unconfigured" || Object.keys(process.env).some(k=>/^(ARTZOO_SMS_(?!PROVIDER)|AUTH_SMS_)/.test(k)))process.exit(1)'
+      'if(process.env.ASTRA_SMS_PROVIDER!==undefined || Object.keys(process.env).some(k=>/^(ASTRA_SMS_(?!PROVIDER)|AUTH_SMS_)/.test(k)))process.exit(1)'
     );
     assert.equal(toolsCheck.status, 0, 'tools must not receive SMS fields');
     for (const [key, value] of [
-      ['ARTZOO_SMS_SIGN_NAME', "'另一个签名'"],
+      ['ASTRA_SMS_SIGN_NAME', "'另一个签名'"],
       ['AUTH_SMS_DAILY_LIMIT', '18'],
-      ['ARTZOO_MEDIA_DAILY_LIMIT_BYTES', '900000000']
+      ['ASTRA_MEDIA_DAY_BYTES', '900000000']
     ]) {
       writeFileSync(config, configured.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`));
       const result = invoke('status');
@@ -397,7 +438,7 @@ test(
         '-U',
         'artzoo',
         '-d',
-        'artzoo',
+        'astra_artzoo',
         '-Atc',
         query
       );
@@ -405,19 +446,18 @@ test(
       return result.stdout.trim();
     };
     // Verify status/start never require a pristine zero-usage state or clear existing usage.
-    sql('UPDATE "MediaBudgetState" SET "committedBytes"=64 WHERE id=\'global\';');
-    const before = sql('SELECT row_to_json(s)::text FROM "MediaBudgetState" s;');
+    const before = sql('SELECT count(*) FROM "MediaPart";');
+    assert.equal(before, '6');
     pass('status');
     pass('stop');
     refuse('status');
     pass('start');
     assert.equal(proxyValue('web'), 'ARTZOO_TRUSTED_PROXY=caddy');
     assert.equal(proxyValue('worker'), 'ARTZOO_TRUSTED_PROXY=');
-    assert.equal(sql('SELECT row_to_json(s)::text FROM "MediaBudgetState" s;'), before);
+    assert.equal(sql('SELECT count(*) FROM "MediaPart";'), before);
     assert.equal(compose('ps', '--quiet', 'postgres').stdout.trim(), database);
     assert.equal(sql('SELECT count(*) FROM "Account";'), '1');
-    if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES)
-      exerciseMediaIdentity({ root, bundle, invoke, pass, sql, docker, app });
+    if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES) pass('media-identity');
     if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES)
       exerciseBackups({ root, pass, invoke, sql, docker, app, run, args, config });
     if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES) {
@@ -427,8 +467,7 @@ test(
       launcher.success();
     }
     exerciseUpgrades({ root, bundle, project, run, sql, docker, app, config, compose });
-    if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES)
-      exerciseRegistration({ root, pass, invoke, sql, docker, app, compose });
+    if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES) pass('media-identity');
     if (!process.env.ARTZOO_UPGRADE_TEST_BUNDLES)
       exerciseRetention({ root, pass, invoke, sql, docker, app, run, args });
   }

@@ -8,6 +8,11 @@
 
 ## 0. 开始之前
 
+本手册只适用于 Astra。首次切换按第 5 节从空库开始，使用独立空站点目录、未使用的 Compose 项目和新卷，先保留旧站备份和配置。不要在旧站卷上执行迁移或混用旧发布包。下文以项目名 artzoo 为例，若已占用，请先停下核对。后续仅在 Astra 版本之间执行第 2 节的升级与回退。
+
+PostgreSQL 只用一个业务库 `astra_artzoo`，Compose 自动提供 `ASTRA_DATABASE_URL`。宿主机 `ARTZOO_MEDIA_ROOT` 下的 `astra/` 挂载至容器 `ASTRA_MEDIA_ROOT=/app/storage/astra`。全部原图和派生图独立存为 UUID 文件，切勿自行建子目录或放入其他文件。
+
+
 ### 0.1 三个地方
 
 | 名称 | 是什么 | 在这里做什么 |
@@ -26,7 +31,7 @@ Server 上没有源码，也不需要 Node、pnpm、Python，只需要 Docker、
 |---|---|
 | `/srv/artzoo/releases/<版本>/` | 各版本的发布包。保留旧版本，不修改里面的文件 |
 | `/srv/artzoo/secrets/compose.env` | 运行配置，含数据库密码、邀请密钥、短信凭证。权限 0600；不在备份里，要另外离线保存一份 |
-| `/srv/artzoo/media/{original,derived,avatars}` | 上传的原图、缩略图和预览图、头像 |
+| `/srv/artzoo/media/astra` | 上传的原图、缩略图和预览图、头像 |
 | `/srv/artzoo/backups/` | 备份（默认位置） |
 | `/srv/artzoo/deploy/` | 部署记录：`current`（当前版本）、`previous`（可回退的上一版）、`history.log`、`backup-last` 等，见 7.2 |
 | Docker 卷 `artzoo_postgres-data` | 数据库 |
@@ -410,7 +415,7 @@ sudo systemctl start caddy                                      # 【危险】�
 
 ### 3.3 手动备份 【危险：短暂停站】
 
-备份时网站会停一小会儿：脚本停止 web、worker（数据库继续运行），导出数据库、打包三个媒体目录并校验，然后重新启动应用、检查健康，最后才把备份放进备份目录，并清理超出份数的旧备份。
+备份时网站会停一小会儿：脚本停止 web、worker（数据库继续运行），导出数据库、打包 Astra 媒体目录并校验，然后重新启动应用、检查健康，最后才把备份放进备份目录，并清理超出份数的旧备份。
 
 ```bash
 bash "$bundle/deployment-maintenance.sh" backup --root "$root" --backup-dir "$backups"
@@ -471,7 +476,7 @@ bash "$bundle/deployment-maintenance.sh" backup-verify --bundle "$bundle" --root
 bash "$bundle/deployment-maintenance.sh" restore --bundle "$bundle" --root "$root" --backup-dir "$backups" --backup "$snapshot"
 ```
 
-脚本会：重新核对备份（校验和、版本、数据库镜像、项目，不符就在停站前拒绝）→ 停止 web、worker → 另存 `rescue-*` 备份 → 写入登记标记 → 在一个事务里重建数据库 → 清空并解包三个媒体目录 → 保持停站。
+脚本会：重新核对备份（校验和、版本、数据库镜像、项目，不符就在停站前拒绝）→ 停止 web、worker → 另存 `rescue-*` 备份 → 写入登记标记 → 在一个事务里重建数据库 → 清空并解包 Astra 媒体目录 → 保持停站。
 
 成功时看到 `PASS: restore；保持停站，登记成功后应恢复状态=running`（恢复前网站是停着的则为 `=stopped`），下面打印一条【危险】`media-reregister` 命令。记下输出里 `备份已保存：` 后面的 `rescue-*` 路径。
 
@@ -510,6 +515,13 @@ bash "$bundle/deployment-maintenance.sh" media-reregister --root "$root" --backu
 
 ### 5.1 准备主机
 
+先在目标机器检查 Compose 版本和命令支持情况。以下命令只读，不更改服务，无需回退。使用独立版时把 `docker compose` 换成 `docker-compose`。确认帮助里同时有 `--wait` 和 `--wait-timeout` 才能继续。开发演练中 Compose 2.40.3 的 start 不支持这些参数，5.7.1 支持。若缺少参数，先停止部署，保留现有版本和数据。
+
+```bash
+docker compose version
+docker compose start --help
+```
+
 使用 Ubuntu + systemd，有一个 UID 和 GID 都是 1000 的运行用户，装好 Docker 和 Docker Compose（已经有就跳过）。然后创建发布包目录，再按 2.2 把发布包复制进去：
 
 ```bash
@@ -536,11 +548,11 @@ bash "$bundle/deployment-images.sh" check "$bundle"
 **第 1 步：创建目录并生成配置**（只在新站执行）。
 
 ```bash
-sudo install -d -o 1000 -g 1000 -m 700 "$root/secrets" "$root/media" "$root/media/"{original,derived,avatars}
+sudo install -d -o 1000 -g 1000 -m 700 "$root/secrets" "$root/media" "$root/media/astra"
 bash "$bundle/deployment-maintenance.sh" prepare-env --bundle "$bundle" --root "$root" --origin "$origin"
 ```
 
-看到 `PASS: prepare-env；配置已创建，权限 0600，配额关闭。`。数据库密码和邀请密钥已经自动随机生成。
+看到 `PASS: prepare-env；配置已创建，权限 0600，Astra 配额默认开启。`。数据库密码、签名密钥、手机号密钥和邀请密钥独立生成。将 compose.env 另行离线安全保存。恢复必须配套使用相同密钥，不可重新生成。
 
 **第 2 步：填写短信等配置。**
 
@@ -548,8 +560,9 @@ bash "$bundle/deployment-maintenance.sh" prepare-env --bundle "$bundle" --root "
 editor "$root/secrets/compose.env"
 ```
 
-- 需要短信（邀请注册、找回密码都要用）：`ARTZOO_SMS_PROVIDER=aliyun-pnvs`，并填齐另外五项，模板编号必须是 `100001` 和 `100003`。不需要就保持 `unconfigured`，五项留空。
-- 需要时调整配额上限。**保持 `ARTZOO_MEDIA_BUDGET_ENABLED=0`**，后面由 `enable-budget` 打开。
+- 需要短信（邀请注册、找回密码都要用）：`ASTRA_SMS_PROVIDER=aliyun-pnvs`，并填齐另外五项，模板编号必须是 `100001` 和 `100003`。不需要就保持 `unconfigured`，五项留空。
+- 配额默认全站 10 GB，每人每天 2 GB。使用 `ASTRA_MEDIA_TOTAL_BYTES` 和 `ASTRA_MEDIA_DAY_BYTES` 调整，前者上限为 10000000000 字节。短信每日上限由 `AUTH_SMS_DAILY_LIMIT` 控制。
+- QQ 默认关闭。仅已启用时设置 `ASTRA_QQ_MODE=official`，同时配置 `ASTRA_QQ_APP_ID`、`ASTRA_QQ_BOT_ID` 和独立的 64 位小写十六进制 `ASTRA_QQ_BRIDGE_KEY`。
 - 写法见 7.5，各变量的含义见 ARCHITECTURE.md 第十一节。
 
 **第 3 步：检查配置。**
@@ -580,7 +593,7 @@ bash "$bundle/deployment-maintenance.sh" migrate --bundle "$bundle" --root "$roo
 
 成功：`PASS: migrate；项目 artzoo。`
 
-**第 3 步：【危险：写入媒体基线】** 上传配额必须先有基线。
+**第 3 步：核对空媒体目录**。保留 baseline 命令，仅核对空库媒体记录和空目录。第一次上传会自动登记身份。
 
 ```bash
 bash "$bundle/deployment-maintenance.sh" baseline --bundle "$bundle" --root "$root"
@@ -588,7 +601,7 @@ bash "$bundle/deployment-maintenance.sh" baseline --bundle "$bundle" --root "$ro
 
 成功：`PASS: baseline；项目 artzoo。`
 
-**第 4 步：【危险：创建首位超管】** 必须在 Server 本机的真实终端执行，不能通过 SSH。按提示输入本人手机号、参与身份、确认语和两遍密码；密码不会出现在命令行或日志里。
+**第 4 步：【危险：创建首位超管】** 必须在 Server 本机的真实终端执行，不能通过 SSH。按提示输入本人手机号、游戏昵称、大区、服务器、确认语和两遍密码；密码不会出现在命令行或日志里。
 
 ```bash
 bash "$bundle/deployment-maintenance.sh" owner --bundle "$bundle" --root "$root"
@@ -596,11 +609,13 @@ bash "$bundle/deployment-maintenance.sh" owner --bundle "$bundle" --root "$root"
 
 成功：`PASS: owner；项目 artzoo。`
 
-**第 5 步：【危险：启用配额并启动网站】**
+**第 5 步：【危险：核对配额并启动网站】**
 
 ```bash
 bash "$bundle/deployment-maintenance.sh" enable-budget --bundle "$bundle" --root "$root"
 ```
+
+沿用 `enable-budget` 命令名。Astra 配额始终生效，命令不再改写配置。
 
 成功：看到 `PASS: web health` 和 `PASS: enable-budget；项目 artzoo。`。这时 `deploy/current` 已记录初始版本。再确认一次：
 
@@ -873,9 +888,9 @@ Copy-Item -LiteralPath $source -Destination $control
 bash "$bundle/deployment-maintenance.sh" media-identity --root "$root"; echo "退出码=$?"
 ```
 
-这个检查是只读的：数据库只用只读查询，检查容器不联网、媒体只读挂载；不改身份、不删图、不动配额。检查期间不要上传或删除图片，也不要直接改动宿主机上的媒体文件，否则可能出现暂时的"无法检查"。
+维护工具通过内部网络执行只读数据库查询，核对每个文件的身份、大小和哈希。输出核对摘要或空目录提示。检查期间暂停图片写入。空目录通过不代表图片上传验证通过。
 
-输出是一行 JSON：`consistent` 一致，`inconsistent` 不一致，`unchecked` 无法检查。`baseline` 是三个媒体根目录的整体基线，`components` 是全部文件，`directories` 按子目录分别统计。`skippedCredited`（已删除并退还配额的历史记录）、`skippedAggregate`（基线汇总记录）、`skippedDatabase`（存在数据库里的快捷入口图标）不参与磁盘比较。`components` 全是 0 只说明还没有上传过图片，不能当作图片验证通过。
+所有 `media-reregister` 操作均需在本机真实交互终端核对停站、备份及只读挂载后手动确认。仅在已知恢复或迁移导致物理身份变化，且内容验证通过时登记。缺失、多余、损坏文件或未完成写入需先查明原因，保持停站，禁止强行启动。
 
 | 退出码 | 意思 | 怎么做 |
 |---|---|---|
@@ -940,7 +955,7 @@ bash "$bundle/deployment-maintenance.sh" media-reregister --root "$root" --backu
 
 ### 7.3 备份
 
-**内容**：PostgreSQL 导出（custom 格式）、三个媒体目录的 tar 包、已完成的迁移列表，以及清单（版本、PostgreSQL 镜像 ID、项目、各文件大小和 SHA-256）。媒体保留数字属主和权限；遇到链接、特殊文件、路径穿越或嵌套挂载会拒绝。`compose.env` 不在备份里。备份目录含全部站点数据，按私有数据保管。
+**内容**：仅接受清单标识为 `format astra` 的备份。日常备份和升级会先停写并核对媒体身份。备份包括 PostgreSQL 导出（custom 格式）、Astra 媒体目录的 tar 包、已完成的迁移列表，以及清单（版本、PostgreSQL 镜像 ID、项目、各文件大小和 SHA-256）。媒体保留数字属主和权限；遇到链接、特殊文件、路径穿越或嵌套挂载会拒绝。`compose.env` 不在备份里。备份目录含全部站点数据，按私有数据保管。
 
 **分类和默认保留份数**（名字里的时间是 UTC）：
 
@@ -955,7 +970,7 @@ bash "$bundle/deployment-maintenance.sh" media-reregister --root "$root" --backu
 
 > 建议一直用默认份数（日常 7、其他每类 3）。会清理备份的命令都按 `--keep` 和 `--keep-maintenance` 执行，没写就用默认值；脚本打印的回退、登记命令也不带这两个参数。如果把定时备份改成了别的份数，手动执行 `backup`、`upgrade`、`rollback`、`media-reregister` 时都要自己加上同样的参数，否则会按默认值清理。
 
-**空间**：停站前要求备份所在文件系统的剩余空间 ≥（数据库大小 + 三个媒体目录的内容字节数）× 1.5 + 1 GB，不够就在停站前拒绝。`backup`、`upgrade`、`rollback`、`media-reregister`，以及 `restore` 另存现场时都会检查。按默认份数，同时会有 16 份左右的全量备份（日常 7 份，另外三类各 3 份）。媒体按上限 10 GB 估算，16 份约 160 GB，再加上每次备份前的空间检查（`status` 在剩余空间不到下次备份估算值的 2 倍时就会警告），备份盘建议准备 200 GB 左右。
+**空间**：停站前要求备份所在文件系统的剩余空间 ≥（数据库大小 + Astra 媒体目录的内容字节数）× 1.5 + 1 GB，不够就在停站前拒绝。`backup`、`upgrade`、`rollback`、`media-reregister`，以及 `restore` 另存现场时都会检查。按默认份数，同时会有 16 份左右的全量备份（日常 7 份，另外三类各 3 份）。媒体按上限 10 GB 估算，16 份约 160 GB，再加上每次备份前的空间检查（`status` 在剩余空间不到下次备份估算值的 2 倍时就会警告），备份盘建议准备 200 GB 左右。
 
 **备份目录的要求**：绝对路径，不含空格和链接；属于 UID/GID 1000、权限 0700，上级目录不能被组或其他用户写入；不能放在 Windows 挂载的盘上；不要几个站点共用一个目录。换目录以后，旧目录里的备份不会被自动清理。
 
@@ -983,7 +998,7 @@ bash "$bundle/deployment-maintenance.sh" media-reregister --root "$root" --backu
 - 只能写**当前运行版本**的 `runtime-config.manifest` 里声明的变量。多写、缺必填项或格式不对，`config-check` 都会指出（只列变量名）；`status`、备份等日常命令也会因此拒绝。升级时例外：升级会同时接受新旧两个版本声明的变量（见 2.3 第 5 步）。
 - 普通值写成 `NAME=value`。值里有 `$`、`#`、引号或反斜杠时，用单引号包起来，值里的单引号写成 `\'`。
 - 不支持：双引号、变量插值、行尾注释、多行值、首尾空格、以反斜杠结尾的值、反斜杠紧挨着单引号。
-- 可选项留空就用默认值。短信的五项在 `ARTZOO_SMS_PROVIDER=aliyun-pnvs` 时必须全部填写，`unconfigured` 时必须全部留空。
+- 可选项留空就用默认值。短信的五项在 `ASTRA_SMS_PROVIDER=aliyun-pnvs` 时必须全部填写，`unconfigured` 时必须全部留空。
 - 各变量的含义和默认值见 ARCHITECTURE.md 第十一节。
 - 站点建好后不要再改 `POSTGRES_PASSWORD`：改它不会改变数据库里的实际密码，容器重建后反而连不上数据库。
 - **改了已有变量的值，正在运行的容器不会自动更新。** 非秘密的值（例如配额上限、短信签名、`AUTH_SMS_DAILY_LIMIT`）改了以后，维护脚本会发现容器里的值对不上，`status`、`start`、备份（含定时备份）、`restore`、`media-identity`、`media-reregister` 和 `upgrade` 都会以"容器非秘密配置不一致"拒绝；秘密的值（例如短信凭证）不会报错，但在容器重建前不会生效。目前没有专门重建容器的维护命令，所以**改配置前先让 AI 给出具体步骤**，不要先改了再说。

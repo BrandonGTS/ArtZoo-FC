@@ -1,4 +1,4 @@
-import { lock, transaction, type Tx } from '@artzoo/db/astra';
+import { isOfflineTool, lock, transaction, type Tx } from '@artzoo/db/astra';
 import { accountData } from '../auth/password';
 import { conflict, forbidden, reject } from '../contract';
 import { secret } from '../service';
@@ -12,8 +12,8 @@ export type OwnerInput = {
   membership: 'MEMBER';
 };
 
-function requireLocal() {
-  if (process.env.ARTZOO_DEPLOYMENT_ENV !== 'local') forbidden();
+function requireConsole() {
+  if (process.env.ARTZOO_DEPLOYMENT_ENV !== 'local' && !isOfflineTool()) forbidden();
 }
 
 async function requireNewDatabase(tx: Tx) {
@@ -26,7 +26,7 @@ async function requireNewDatabase(tx: Tx) {
 
 // Detect missing migrations or configuration before asking for any personal information.
 export async function checkOwnerSetup() {
-  requireLocal();
+  requireConsole();
   secret('ASTRA_SIGNING_KEY');
   secret('ASTRA_PHONE_KEY');
   await transaction(requireNewDatabase);
@@ -34,7 +34,7 @@ export async function checkOwnerSetup() {
 
 // Local console only. Always recheck under the lock, even after a successful preflight.
 export async function initializeOwner(input: OwnerInput) {
-  requireLocal();
+  requireConsole();
   if (input.membership !== 'MEMBER')
     reject('VALIDATION_ERROR', '超级管理员必须是正式成员。', 400, 'membership');
   const data = await accountData(input);
