@@ -1,0 +1,13 @@
+:global(html[data-theme='dark']) .panel {
+  box-shadow: var(--artzoo-dialog-edge);
+}
+
+:global(html[data-theme='dark']) .panel :global(.sticker-picker-option):is(:hover, :focus-visible) {
+  background: var(--artzoo-field);
+  box-shadow: inset 0 0 0 1px var(--artzoo-border);
+}
+
+:global(html[data-theme='dark']) .panel :global(.sticker-picker-option):active {
+  background: var(--artzoo-fill);
+  box-shadow: inset 0 0 0 1px var(--artzoo-primary);
+}

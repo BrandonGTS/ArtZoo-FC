@@ -7,6 +7,7 @@ import Image from 'next/image';
 import { stickers } from './sticker-codec';
 import DailyToolbarIcon from '../daily/daily-toolbar-icon';
 import './stickers.css';
+import styles from './sticker-picker.module.css';
 
 export function useStickerInput(disabled: boolean) {
   const ref = useRef<InlineStickerInputRef>(null);
@@ -69,6 +70,7 @@ export default function StickerPicker({
       </Button>
       <PaperModal
         title="插入表情"
+        classNames={{ container: styles.panel }}
         zIndex={zIndex}
         open={open && !disabled}
         footer={null}
@@ -78,7 +80,7 @@ export default function StickerPicker({
         afterClose={onClosed}
         onCancel={close}
         styles={{
-          container: { background: '#fff' },
+          container: { background: 'var(--artzoo-dialog, #fff)' },
           header: { paddingInlineEnd: 'var(--artzoo-dialog-close-size)' },
           body: { maxHeight: 'min(70vh, 36rem)', overflowY: 'auto' }
         }}
