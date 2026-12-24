@@ -283,7 +283,6 @@ export default function QqSettings({
               <label htmlFor="qq-choice">选择目标群</label>
               <Select
                 id="qq-choice"
-                data-guide="group"
                 placeholder="请选择 QQ 群"
                 value={selected?.id}
                 disabled={busy}
@@ -300,7 +299,6 @@ export default function QqSettings({
               </p>
               <Button
                 type="primary"
-                data-guide="issue"
                 disabled={blocked || !selected}
                 loading={busy}
                 onClick={() =>

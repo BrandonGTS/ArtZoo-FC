@@ -124,7 +124,7 @@ export default function DailyPreviewComposer({
         <div className={styles.publisherPanelContent}>
           <button
             className={styles.publisherPrompt}
-            data-guide={isReply ? 'reply' : 'post'}
+            data-reply-prompt={isReply ? '' : undefined}
             type="button"
             aria-controls={editorId}
             aria-expanded={expanded}

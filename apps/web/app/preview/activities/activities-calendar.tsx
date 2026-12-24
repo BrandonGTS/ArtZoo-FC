@@ -113,7 +113,6 @@ function ActivityEntry({
       {date && canHost && (
         <button
           className={styles.createActivityButton}
-          data-guide="create"
           type="button"
           aria-haspopup="dialog"
           onClick={onCreate}
