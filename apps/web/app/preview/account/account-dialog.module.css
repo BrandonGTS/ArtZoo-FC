@@ -20,7 +20,7 @@
   overflow-wrap: anywhere;
 }
 .mask:global(.ant-modal-mask) {
-  background: color-mix(in srgb, var(--ink) 53%, transparent);
+  background: color-mix(in srgb, var(--artzoo-shadow) 53%, transparent);
   backdrop-filter: blur(3px);
 }
 .dialog:global(.ant-modal) {

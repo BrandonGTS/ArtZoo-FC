@@ -24,6 +24,11 @@ SOFTWARE.
 import { previewIcons } from '../home/preview-sidebar';
 const shield = 'M12 22c5-2 8-5 8-10V5c-3 0-6-1-8-3-2 2-5 3-8 3v7c0 5 3 8 8 10Z';
 const paths = {
+  system: 'M3 4h18v13H3zM12 17v3m-5 0h10',
+  light:
+    'M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+  dark: 'M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z',
+
   shield: shield + 'M9 12l2 2 4-4',
   restricted: shield + 'M12 8v4m0 4h.01',
   rules:

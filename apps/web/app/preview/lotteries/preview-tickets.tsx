@@ -7,7 +7,6 @@ import { ConfigProvider } from 'antd';
 import { usePreviewAccount } from '../profile/preview-account';
 import { Checkin, SignInCalendar } from './checkin';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
-import { artzooTheme } from '../../../components/astra-theme';
 import { apiRead, errorDetail, useAstra } from '../client';
 import { useOffline } from '../use-offline';
 import { checkinPath, checkinWriter, readCheckins, nextMidnight } from './checkin-client';
@@ -24,7 +23,7 @@ import { invalidateTickets, useTicketChannel, useLotteryRefresh } from './lotter
 import type { ticketPins } from './reveal-client';
 import styles from './tickets.module.css';
 
-export const lotteryTheme = { ...artzooTheme, cssVar: { key: styles.palette } };
+export const lotteryTheme = { cssVar: { key: styles.palette } };
 
 function useSubmission(scope: string) {
   const [sending, setSending] = useState<string>();

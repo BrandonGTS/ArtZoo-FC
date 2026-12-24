@@ -1,3 +1,17 @@
+:global(html[data-theme='dark']) .root {
+  --wb-astra-paper: var(--paper);
+  --wb-astra-muted: var(--artzoo-secondary);
+  --wb-astra-info: var(--artzoo-info);
+  --wb-muted: var(--artzoo-secondary);
+  --wb-pale: var(--paper);
+  --wb-cream: var(--cream);
+}
+:global(html[data-theme='dark']) .root :global(.wb-note) {
+  --wb-ink: #163c30;
+  --wb-muted: #48594a;
+  --wb-red-ink: #a34335;
+  color: var(--wb-ink);
+}
 .root {
   --wb-ink: var(--ink);
   --wb-astra-line: var(--line);
@@ -1695,4 +1709,16 @@
 
 .root [data-detail][role='dialog']:focus-visible {
   outline-width: 0;
+}
+
+:global(html[data-theme='dark']) .root :is([data-detail], :global(.wb-compose-paper), :global(.wb-sheet)) {
+  background:
+    linear-gradient(135deg, #20332bf5, #1a2b25f7),
+    var(--wb-surface-art, var(--wb-art-vellum)) center/cover;
+  color: var(--wb-ink);
+  border-color: var(--line);
+}
+:global(html[data-theme='dark']) .root :is(.boardActions, .sign) {
+  --wb-astra-paper: #faf2df;
+  --wb-ink: #163c30;
 }

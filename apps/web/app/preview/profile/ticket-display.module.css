@@ -107,7 +107,7 @@
 .action[aria-pressed='true'],
 .box[data-target] .action {
   box-shadow:
-    0 0 0 2px var(--ink),
+    0 0 0 2px var(--artzoo-shadow),
     0 0 0 6px var(--wish);
 }
 .action:focus-visible {

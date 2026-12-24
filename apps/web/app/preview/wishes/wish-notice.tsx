@@ -4,7 +4,6 @@ import { ConfigProvider } from 'antd';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useState, type CSSProperties } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import { artzooTheme } from '../../../components/astra-theme';
 import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
 import { inboxPath } from '../profile/preview-account';
@@ -23,7 +22,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
   const current = paper?.id === id ? paper : undefined;
   if (!hydrated) return <p role="status">正在加载心愿…</p>;
   return (
-    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider button={{ autoInsertSpace: false }}>
       <DetailModal
         open
         title={current?.title ?? '心愿详情'}
@@ -40,7 +39,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
           data-detail
           data-surface={current?.surface}
           data-pause-page-wheel=""
-          style={{ '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties}
+          style={{ '--wb-red-ink': 'var(--artzoo-error)' } as CSSProperties}
         >
           <div ref={measureWishPane} className={'wb-detail-scroll ' + home.previewScrollbar}>
             <WishDetail

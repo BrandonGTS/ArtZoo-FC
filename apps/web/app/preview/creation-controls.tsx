@@ -1,13 +1,15 @@
+import { artzooTheme } from '../../components/astra-theme';
 import { useId, type ReactNode } from 'react';
 import { DialogCloseButton } from '../../components/ui/paper-modal';
-import { artzooTheme } from '../../components/astra-theme';
 import controlStyles from './preview-icon-controls.module.css';
 import homeStyles from './home/home-preview.module.css';
 import styles from './activities/create-activity-dialog.module.css';
 
 export const controlTheme = {
-  ...artzooTheme,
-  token: { ...artzooTheme.token, fontFamily: 'var(--artzoo-body-font, system-ui, sans-serif)' }
+  token: {
+    controlHeight: artzooTheme.token?.controlHeight,
+    fontFamily: 'var(--artzoo-body-font, system-ui, sans-serif)'
+  }
 };
 
 export const creationDialog = {

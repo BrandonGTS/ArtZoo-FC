@@ -1,12 +1,11 @@
 import type { CSSProperties, ReactNode } from 'react';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/astra-theme';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
 const palette = {
-  '--menu-error': artzooTheme.token?.colorError,
-  '--menu-warning': artzooTheme.token?.colorWarning
+  '--menu-error': 'var(--artzoo-error)',
+  '--menu-warning': 'var(--artzoo-warning)'
 } as CSSProperties;
 
 type Props = {

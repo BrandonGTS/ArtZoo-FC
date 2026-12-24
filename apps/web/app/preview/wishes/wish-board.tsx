@@ -22,7 +22,6 @@ import {
   type CSSProperties,
   type ReactElement
 } from 'react';
-import { artzooTheme } from '../../../components/astra-theme';
 import home from '../home/home-preview.module.css';
 import PreviewHeader from '../preview-header';
 import WishComposer, { WishEdit } from './wish-composer';
@@ -173,7 +172,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
     followPath();
   }, [path, onBoard, root, viewer, access.canPublishWish]);
 
-  const ink = { '--wb-red-ink': artzooTheme.token?.colorError } as CSSProperties;
+  const ink = { '--wb-red-ink': 'var(--artzoo-error)' } as CSSProperties;
   const papers = (
     <div
       className={page ? 'wb-papers' : styles.cards}
@@ -237,7 +236,7 @@ function Papers({ page, cardTemplate, memberId }: PaperView) {
     </>
   );
   return (
-    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider button={{ autoInsertSpace: false }}>
       <div ref={setRoot} className={page ? styles.root : styles.root + ' ' + styles.profile}>
         {page ? (
           <>

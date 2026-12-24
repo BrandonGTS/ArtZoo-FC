@@ -337,7 +337,7 @@
   opacity: 0;
 }
 .cover[data-filled='true'] .coverUpload:is(:hover, :focus-within) {
-  background: color-mix(in srgb, var(--ink) 65%, transparent);
+  background: color-mix(in srgb, var(--artzoo-shadow) 65%, transparent);
 }
 .cover[data-filled='true'] .coverUpload:is(:hover, :focus-within) .coverAction {
   opacity: 1;

@@ -79,7 +79,7 @@
     ),
     var(--wb-art-vellum) center / 100% 100%;
   box-shadow:
-    0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent),
+    0 1px 2px color-mix(in srgb, var(--artzoo-shadow) 7%, transparent),
     0 0.4rem 1.15rem color-mix(in srgb, var(--ink) 6.3%, transparent);
 }
 .face::before {

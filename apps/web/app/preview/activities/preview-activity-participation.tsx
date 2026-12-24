@@ -8,7 +8,6 @@ import { usePreviewActivityPlanning } from './preview-activity-planning';
 import { usePreviewAccount } from '../profile/preview-account';
 import { useLoginHint } from '../profile/preview-identity';
 import { RequirementIcon, requirementLabel } from '../../../components/activities/activity-ui';
-import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivity, PreviewRegistration } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 import {
@@ -354,7 +353,7 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
 export default function PreviewActivityParticipation({ activity }: { activity: PreviewActivity }) {
   const { access } = usePreviewAccount();
   return (
-    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider button={{ autoInsertSpace: false }}>
       <ActivityParticipation key={access.accountId} activity={activity} />
     </ConfigProvider>
   );

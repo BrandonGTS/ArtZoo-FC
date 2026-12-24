@@ -1,5 +1,5 @@
 :global(html):has(.preview) {
-  --artzoo-page: #f2f2e8;
+  --artzoo-page: var(--preview-page, #f2f2e8);
   --artzoo-body-font: system-ui, 'Microsoft YaHei', sans-serif;
 
   scrollbar-gutter: auto;
@@ -20,6 +20,30 @@
   --activity-participation-surface: color-mix(in oklab, var(--line) 24%, var(--activities-paper));
 }
 
+:global(html[data-theme='dark']):has(.preview) {
+  --preview-page: #121d19;
+}
+:global(html[data-theme='dark']) :is(.preview, .previewDialog) {
+  --activities-paper: var(--artzoo-surface);
+  --cream: #1e3028;
+  --highlight: #3b5940;
+  --wish: #2e4433;
+  --cover: #adc9b8;
+  --photo: #799486;
+  --line: var(--artzoo-line);
+}
+:global(html[data-theme='dark']) :is(.sidebar, .event, .manageFeatures, .albumDots) {
+  --ink: #0b1713;
+  --cream: #e1efdf;
+  --highlight: #bbdf9d;
+  --cover: #628771;
+}
+:global(html[data-theme='dark']) .event {
+  --ink: #284737;
+}
+:global(html[data-theme='dark']) .topActions .login {
+  background: var(--artzoo-primary);
+}
 .preview {
   --rail-width: clamp(3.25rem, 6.8vw, 6.125rem);
   --page-inset: clamp(0.75rem, 3vw, 2.625rem);

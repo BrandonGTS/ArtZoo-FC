@@ -3,7 +3,6 @@
 import { Button, Input, Select, ConfigProvider } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
-import { artzooTheme } from '../../../components/astra-theme';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -267,7 +266,7 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
   if (!hydrated) return <p role="status">正在加载心愿…</p>;
   const ready = data?.mine && !error;
   return (
-    <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+    <ConfigProvider button={{ autoInsertSpace: false }}>
       <PaperModal
         open
         title="编辑心愿单"

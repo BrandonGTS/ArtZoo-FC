@@ -461,7 +461,7 @@
 }
 
 .registrationDialog::backdrop {
-  background: color-mix(in oklab, var(--ink) 45%, transparent);
+  background: color-mix(in oklab, var(--artzoo-shadow) 45%, transparent);
 }
 
 .registrationForm {

@@ -4,7 +4,6 @@ import { useId, useState } from 'react';
 import { usePreviewAccount } from '../app/preview/profile/preview-account';
 import OperationMenu from './operation-menu';
 import PaperModal from './ui/paper-modal';
-import { artzooTheme } from './astra-theme';
 import PreviewOperationIcon from '../app/preview/preview-operation-icon';
 import homeStyles from '../app/preview/home/home-preview.module.css';
 import styles from '../app/preview/daily/daily-preview.module.css';
@@ -35,7 +34,6 @@ export function PreviewManagementMenu({
   if (!access.signed || (!canDelete && !moderate)) return null;
   return (
     <ConfigProvider
-      theme={artzooTheme}
       button={{ autoInsertSpace: false }}
       getPopupContainer={(trigger) => trigger?.closest<HTMLElement>('.ant-modal-container') ?? document.body}
     >

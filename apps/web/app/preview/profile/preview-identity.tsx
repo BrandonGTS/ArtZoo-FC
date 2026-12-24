@@ -14,7 +14,6 @@ import {
 import type { AdminRole } from '@artzoo/domain';
 import type { DirectoryMember } from '../members/directory';
 import { apiRead, apiWrite, bindPageViewer, sessionInvalid } from '../client';
-import { artzooTheme } from '../../../components/astra-theme';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { shareDraft } from '../daily/share-draft';
 import { safeDestination } from '../routes';
@@ -267,7 +266,7 @@ function useIdentity() {
 export function useLoginHint(getContainer?: () => HTMLElement) {
   const { notify, contextHolder } = useFeedbackMessage({
     compact: true,
-    infoColor: artzooTheme.token?.colorInfo,
+    infoColor: 'var(--artzoo-info)',
     getContainer
   });
   return {

@@ -8,7 +8,6 @@ import PreviewImage from '../preview-image';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
-import { artzooTheme } from '../../../components/astra-theme';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { isMemberId } from '@artzoo/domain';
@@ -99,7 +98,7 @@ export default function AlbumPreviewContent() {
         <FeaturedManager close={() => closeDetail('/album')} />
       )}
       <div hidden={album !== undefined}>
-        <ConfigProvider theme={artzooTheme}>
+        <ConfigProvider>
           <PreviewHeader>
             <div
               className={
@@ -230,7 +229,7 @@ export default function AlbumPreviewContent() {
         )}
       </div>
       {album && (
-        <ConfigProvider theme={artzooTheme}>
+        <ConfigProvider>
           {selected.error && (
             <p role="alert">
               {selected.error}{' '}

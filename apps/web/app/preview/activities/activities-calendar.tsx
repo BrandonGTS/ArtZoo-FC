@@ -16,7 +16,6 @@ import {
   useRef,
   useState
 } from 'react';
-import { artzooTheme } from '../../../components/astra-theme';
 import CardCarousel from '../home/card-carousel';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
@@ -306,7 +305,7 @@ export default function ActivitiesCalendar({ children }: { children?(form: Calen
     <div className={styles.activityLayout}>
       <section
         className={styles.calendar}
-        style={{ '--calendar-theme-error': artzooTheme.token?.colorError } as CSSProperties}
+        style={{ '--calendar-theme-error': 'var(--artzoo-error)' } as CSSProperties}
       >
         <div className={styles.calendarHeader}>
           <h2>
