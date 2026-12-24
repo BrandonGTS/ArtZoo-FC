@@ -71,3 +71,26 @@ export async function lockShared(tx: Tx, key: string) {
 export async function lockAll(tx: Tx, keys: readonly string[]) {
   for (const key of [...new Set(keys)].sort()) await lock(tx, key);
 }
+
+// Only the deployment tools service gets this marker. No public route can opt in.
+export function isOfflineTool(env: NodeJS.ProcessEnv = process.env) {
+  if (
+    env.ARTZOO_DEPLOYMENT_ENV !== 'production' ||
+    env.ASTRA_MAINTENANCE !== 'offline' ||
+    env.ARTZOO_PROCESS_ROLE ||
+    env.SSH_CLIENT ||
+    env.SSH_CONNECTION ||
+    env.SSH_TTY ||
+    env.ASTRA_MEDIA_ROOT !== '/app/storage/astra'
+  )
+    return false;
+  const db = URL.parse(env.ASTRA_DATABASE_URL ?? '');
+  return (
+    db?.protocol === 'postgresql:' &&
+    db.username === 'artzoo' &&
+    db.host === 'postgres:5432' &&
+    db.pathname === '/astra_artzoo' &&
+    !db.search &&
+    !db.hash
+  );
+}

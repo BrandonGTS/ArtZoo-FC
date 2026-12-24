@@ -10,9 +10,9 @@ usage() {
   prepare-env     核对空媒体目录并新建秘密配置（必须提供 --origin）
   database        首次创建空数据库卷；拒绝已有卷或项目容器
   migrate         仅迁移首次空库；失败保留现场，不自动重置或重试
-  baseline        停写状态下初始化媒体基线；不清零既有用量
+  baseline        停写状态下核对 Astra 空媒体目录和账本
   owner           本机真实 TTY 初始化首位超管；不接受账号或密码参数
-  enable-budget   首次启用配置中的媒体配额并创建应用容器
+  enable-budget   核对配额配置并首次创建应用容器
   config-check    只读核对配置清单；仅报告变量名，不连接 Docker
   backup          【危险：短暂停站】备份数据库和媒体，成功后保留最近 N 份
   backup-verify   只读校验 --backup 指定的备份（含临时容器检查）
@@ -20,7 +20,7 @@ usage() {
   upgrade         【危险：停服升级】--bundle 新包；首次用 --from 当前包登记
   rollback        【危险：丢弃升级后数据】恢复上一级镜像和升级前备份
   media-reregister 【危险：停写】备份、全量校验并原子登记；失败保持停站
-  media-identity  只读比较媒体身份；JSON 计数，0=一致、2=不一致或无法检查、1=失败
+  media-identity  只读比较媒体身份；核对摘要，0=一致、2=不一致或无法检查、1=失败
   status          只读核对现有服务、配额、挂载、健康；不要求用量为零
   start           启动已初始化的现有容器；不建库、迁移、初始化或升级
   stop            先停止应用，再停止数据库；保留容器、卷和媒体
@@ -31,7 +31,7 @@ restore/rollback 恢复后保持停站，必须执行输出的 media-reregister 
 restore 默认登记成功后恢复原运行状态；--keep-stopped true 强制登记后仍停站，再单独 start。
 status/start/stop/backup 可省略 --bundle，读取 deploy/current；rollback 使用升级控制包。
 默认只显示帮助。项目名默认 artzoo，跨版本必须保持不变。
-root 下预先准备 secrets 和 media/{original,derived,avatars}，UID/GID 1000、0700。
+root 下预先准备 secrets 和 media/astra，UID/GID 1000、0700。
 秘密文件固定为 root/secrets/compose.env（0600）；不 source、不打印配置。
 可选代理覆盖固定为 root/deploy/proxy.compose.yaml，仅允许以下四行（可加空行或独立注释）：
 services:
@@ -113,7 +113,7 @@ if [[ "$command" == prepare-env ]]; then
 else
   [[ -z "$origin" ]] || fail '--origin 仅用于新建配置；现有配置不自动改写来源。'
 fi
-for dir in "$root/secrets" "$root/media" "$root/media/"{original,derived,avatars}; do
+for dir in "$root/secrets" "$root/media" "$root/media/astra"; do
   trusted_path "$dir"
   [[ "$(stat -c '%u:%g:%a' "$dir")" == 1000:1000:700 ]] || fail '秘密和媒体目录需要 UID/GID 1000、0700。'
 done
@@ -366,12 +366,11 @@ database_target() {
   [[ "$(d inspect --format '{{len .HostConfig.PortBindings}}' "$postgres")" == 0 ]] || fail '数据库不应发布宿主端口。'
 }
 sql() {
-  d exec -e 'PGOPTIONS=-c statement_timeout=10000 -c lock_timeout=5000 -c default_transaction_read_only=on' -e PGCONNECT_TIMEOUT=5 "$postgres" psql -X -w -v ON_ERROR_STOP=1 -U artzoo -d artzoo -Atc "$1" 2>/dev/null
+  d exec -e 'PGOPTIONS=-c statement_timeout=10000 -c lock_timeout=5000 -c default_transaction_read_only=on' -e PGCONNECT_TIMEOUT=5 "$postgres" psql -X -w -v ON_ERROR_STOP=1 -U artzoo -d astra_artzoo -Atc "$1" 2>/dev/null
 }
-identity() { [[ "$(sql 'SELECT current_database(), current_user;')" == 'artzoo|artzoo' ]] || fail '实际目标数据库或用户不符。'; }
+identity() { [[ "$(sql 'SELECT current_database(), current_user;')" == 'astra_artzoo|artzoo' ]] || fail '实际目标数据库或用户不符。'; }
 offline() {
   local running id source mounts
-  [[ "${values[ARTZOO_MEDIA_BUDGET_ENABLED]}" == 0 ]] || fail '首次初始化要求配额尚未启用。'
   running=$(d ps --filter "label=com.docker.compose.project=$project" --format '{{.ID}}')
   [[ "$running" == "${postgres:0:12}" ]] || fail '请先停止本项目所有媒体写入者。'
   # Reject containers in other projects writing the same media tree as well.
@@ -383,9 +382,11 @@ offline() {
     done <<< "$mounts"
   done
 }
-baseline_query='SELECT id, "baselineBytes", "committedBytes", "reservedBytes", "creditedBytes", "baselineInitializedAt" IS NOT NULL, "baselineFingerprint" IS NOT NULL AND length("baselineFingerprint")=64 FROM "MediaBudgetState" ORDER BY id;'
-account_query=$'SELECT (SELECT count(*) FROM "Account"), (SELECT count(*) FROM "Account" WHERE "adminRole"=\x27SUPER_ADMIN\x27), (SELECT count(*) FROM "AccountAudit" a JOIN "Account" u ON u.id=a."actorId" WHERE a.action=\x27SUPER_ADMIN_INITIALIZED\x27 AND a."targetAccountId"=a."actorId" AND u."adminRole"=\x27SUPER_ADMIN\x27);'
-empty_baseline() { [[ "$(sql "$baseline_query")" == 'global|0|0|0|0|t|t' ]] || fail '媒体基线不符合首次初始化阶段。'; }
+account_query=$'SELECT (SELECT count(*) FROM "Account"), (SELECT count(*) FROM "Account" WHERE role=\x27SUPER_ADMIN\x27), (SELECT count(*) FROM "Audit" a JOIN "Account" u ON u.id=a."actorId" WHERE a.action=\x27OWNER_INITIALIZED\x27 AND a."targetId"=u.id AND u.role=\x27SUPER_ADMIN\x27);'
+empty_baseline() {
+  [[ "$(sql 'SELECT count(*) FROM "MediaAsset";')" == 0 && -z "$(find "$root/media/astra" -mindepth 1 -printf x -quit)" ]] || fail '首次初始化要求媒体为空。'
+  dc run --rm --no-deps -T --interactive=false tools node /app/scripts/astra-media-identity.mjs
+}
 prisma() {
   dc run --rm --no-deps -T --interactive=false --entrypoint node tools -e '
 const {spawnSync}=require("node:child_process");
@@ -397,7 +398,7 @@ console.log("PASS: prisma migrate "+process.argv[1]);' "$1"
 check_mounts() {
   local actual expected
   actual=$(d inspect --format '{{range .Mounts}}{{.Type}}|{{.Source}}|{{.Destination}}|{{.RW}}{{println}}{{end}}' "$1" | sed '/^$/d' | LC_ALL=C sort)
-  expected=$(for dir in avatars derived original; do printf 'bind|%s/media/%s|/app/storage/%s|true\n' "$root" "$dir" "$dir"; done)
+  expected=$(for dir in astra; do printf 'bind|%s/media/%s|/app/storage/%s|true\n' "$root" "$dir" "$dir"; done)
   [[ "$actual" == "$expected" ]] || fail '实际媒体挂载不符。'
 }
 check_app() {
@@ -424,55 +425,43 @@ check_app() {
 }
 status_check() {
   identity
-  [[ "${values[ARTZOO_MEDIA_BUDGET_ENABLED]}" == 1 ]] || fail '配额尚未启用。'
-  [[ "$(sql $'SELECT count(*) FROM "MediaBudgetState" WHERE id=\x27global\x27 AND "baselineInitializedAt" IS NOT NULL AND length("baselineFingerprint")=64;')" == 1 ]] || fail '媒体基线不存在。'
   for service in web worker; do
     check_app "$service"
     container=$(dc ps --quiet "$service")
     [[ -n "$container" && "$(d inspect --format '{{.State.Running}}' "$container")" == true ]] || fail '应用没有运行。'
-    printf '%s quota=1 total=%s daily=%s\n' "$service" "${values[ARTZOO_MEDIA_GLOBAL_LIMIT_BYTES]}" "${values[ARTZOO_MEDIA_DAILY_LIMIT_BYTES]}"
+    printf '%s quota=1 total=%s daily=%s\n' "$service" "${values[ASTRA_MEDIA_TOTAL_BYTES]}" "${values[ASTRA_MEDIA_DAY_BYTES]}"
   done
   container=$(dc ps --quiet web)
   [[ "$(d inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] || fail 'web 尚未健康。'
   d exec "$container" node -e 'fetch("http://127.0.0.1:3100/api/health",{signal:AbortSignal.timeout(5000)}).then(async r=>{if(!r.ok||(await r.json()).ok!==true)throw Error();console.log("PASS: web health")}).catch(()=>process.exit(1))'
 }
 media_identity() {
-    identity
-    check_app web; check_app worker
-    [[ -f "$bundle/deployment-media-identity.mjs" && ! -L "$bundle/deployment-media-identity.mjs" ]] || fail '发布包缺少媒体身份诊断。'
-    temporary=$(mktemp "$root/secrets/.identity.XXXXXXXX")
-    sql $'SELECT payload FROM (
-      SELECT 0 AS ordinal, jsonb_build_object(\x27type\x27,\x27baseline\x27,\x27fingerprint\x27,(SELECT "baselineFingerprint" FROM "MediaBudgetState" WHERE id=\x27global\x27)) AS payload
-      UNION ALL SELECT 1, to_jsonb(c) || jsonb_build_object(\x27type\x27,\x27component\x27,\x27chargedBytes\x27,c."chargedBytes"::text,\x27credited\x27,EXISTS(SELECT 1 FROM "MediaStorageCredit" cr WHERE cr."componentId"=c.id)) FROM "MediaStoredComponent" c
-      UNION ALL SELECT 2, jsonb_build_object(\x27type\x27,\x27end\x27)
-    ) snapshot ORDER BY ordinal;' > "$temporary" || fail '只读身份快照失败；数据库内容未输出。'
-    mounts=()
-    for dir in original derived avatars; do mounts+=(--mount "type=bind,src=$root/media/$dir,dst=/app/storage/$dir,readonly"); done
-    "${privilege[@]}" timeout --kill-after=5s 300s "$docker_path" --host unix:///var/run/docker.sock run --rm -i --network none --read-only --user 1000:1000 --cap-drop ALL --security-opt no-new-privileges --log-driver none \
-      "${mounts[@]}" --mount "type=bind,src=$bundle/deployment-media-identity.mjs,dst=/app/scripts/deployment-media-identity.mjs,readonly" \
-      --entrypoint node "${ids[tools]}" /app/scripts/deployment-media-identity.mjs < "$temporary"
+  identity
+  check_app web; check_app worker
+  dc run --rm --no-deps -T --interactive=false tools node /app/scripts/astra-media-identity.mjs
+  printf 'PASS: Astra 媒体身份一致。\n'
 }
 if [[ "$command" == prepare-env ]]; then
   [[ ! -e "$config" && ! -L "$config" ]] || fail '配置已存在，不覆盖。'
   no_project
-  for dir in "$root/media/"{original,derived,avatars}; do [[ -z "$(find "$dir" -mindepth 1 -printf x -quit)" ]] || fail '媒体非空，不初始化。'; done
+  for dir in "$root/media/astra"; do [[ -z "$(find "$dir" -mindepth 1 -printf x -quit)" ]] || fail '媒体非空，不初始化。'; done
   temporary=$(mktemp "$root/secrets/.compose.env.XXXXXXXX")
   password=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
-  invitation=$(head -c 32 /dev/urandom | base64 -w 0)
   while IFS= read -r line || [[ -n "$line" ]]; do
     case "$line" in
       COMPOSE_PROJECT_NAME=*) printf 'COMPOSE_PROJECT_NAME=%s\n' "$project";;
       ARTZOO_MEDIA_ROOT=*) printf 'ARTZOO_MEDIA_ROOT=%s/media\n' "$root";;
       ARTZOO_PUBLIC_ORIGIN=*) printf 'ARTZOO_PUBLIC_ORIGIN=%s\n' "$origin";;
       POSTGRES_PASSWORD=*) printf 'POSTGRES_PASSWORD=%s\n' "$password";;
-      ARTZOO_INVITATION_KEY=*) printf 'ARTZOO_INVITATION_KEY=%s\n' "$invitation";;
+      ASTRA_SIGNING_KEY=*|ASTRA_PHONE_KEY=*|ASTRA_INVITATION_KEY=*)
+        printf '%s=%s\n' "${line%%=*}" "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')";;
       *) printf '%s\n' "$line";;
     esac
   done < "$bundle/.env.example" > "$temporary"
-  unset password invitation
+  unset password
   ln -T -- "$temporary" "$config"
   configure
-  printf 'PASS: prepare-env；配置已创建，权限 0600，配额关闭。\n'
+  printf 'PASS: prepare-env；配置已创建，权限 0600，Astra 配额默认开启。\n'
   exit 0
 fi
 [[ -f "$controller/deployment-upgrade.sh" && ! -L "$controller/deployment-upgrade.sh" ]] || fail '升级组件缺失。'
@@ -486,7 +475,6 @@ upgrade_guard
 configure
 if [[ "$command" == database ]]; then
   no_project
-  [[ "${values[ARTZOO_MEDIA_BUDGET_ENABLED]}" == 0 ]] || fail '首次建库要求配额关闭。'
   printf '【危险】创建项目 %s 的数据库卷并启动 PostgreSQL；不迁移。\n' "$project"
   dc up -d --wait --wait-timeout 90 postgres
 fi
@@ -507,7 +495,7 @@ case "$command" in backup|backup-verify|restore)
 esac
 case "$command" in
   database)
-    [[ "$(sql "SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE');")" == 'artzoo|artzoo|0' ]] || fail '目标不是预期空库。'
+    [[ "$(sql "SELECT current_database(), current_user, (SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE');")" == 'astra_artzoo|artzoo|0' ]] || fail '目标不是预期空库。'
     ;;
   migrate)
     identity; offline
@@ -517,37 +505,25 @@ case "$command" in
     ;;
   baseline)
     identity; offline; prisma status
-    tool=$(dc run --rm --no-deps -T --interactive=false --detach tools node -e 'setInterval(()=>{},1000)')
-    [[ "$tool" =~ ^[0-9a-f]{64}$ ]] || fail '未获得维护容器 ID。'
-    check_mounts "$tool"
-    printf '【危险】写入媒体基线；请保持宿主媒体目录停写。\n'
-    "${privilege[@]}" timeout --kill-after=5s 90s "$docker_path" --host unix:///var/run/docker.sock exec "$tool" node /app/scripts/media-baseline-cli.mjs --offline --expect-database artzoo
     empty_baseline
     ;;
   owner)
     identity; offline; empty_baseline
-    [[ "$(sql 'SELECT count(*) FROM "Account";')" == 0 && "$(sql $'SELECT count(*) FROM "AccountAudit" WHERE action=\x27SUPER_ADMIN_INITIALIZED\x27;')" == 0 ]] || fail '已有账号或初始化审计，不覆盖。'
+    [[ "$(sql 'SELECT count(*) FROM "Account";')" == 0 && "$(sql $'SELECT count(*) FROM "Audit" WHERE action=\x27OWNER_INITIALIZED\x27;')" == 0 ]] || fail '已有账号或初始化审计，不覆盖。'
     printf '【危险】初始化本人首位超管；不记录或转发交互内容。\n'
-    "${privilege[@]}" env -i "PATH=$PATH" "HOME=$HOME" DOCKER_HOST=unix:///var/run/docker.sock "${compose[@]}" run --rm --no-deps --interactive=true -e ARTZOO_DEPLOYMENT_ENV=local -e ARTZOO_PUBLIC_ORIGIN=http://localhost:3100 tools node --import /app/scripts/auth-cli-loader.mjs /app/apps/web/server/auth/owner-init-cli.mjs
+    "${privilege[@]}" env -i "PATH=$PATH" "HOME=$HOME" DOCKER_HOST=unix:///var/run/docker.sock "${compose[@]}" run --rm --no-deps --interactive=true tools node --import /app/scripts/auth-cli-loader.mjs /app/apps/web/server/astra/owner/cli.mjs
     [[ "$(sql "$account_query")" == '1|1|1' ]] || fail '超管和本人审计计数不符。'
     ;;
   enable-budget)
     identity; offline; empty_baseline
+    [[ ! -e "$state/current" && ! -L "$state/current" ]] || fail '站点已经初始化。'
     [[ "$(sql "$account_query")" == '1|1|1' ]] || fail '首位超管和初始化审计不符。'
-    before=$(sql 'SELECT row_to_json(s)::text FROM "MediaBudgetState" s ORDER BY id;')
-    printf '【危险】启用配额并创建、启动 web/worker。\n'
-    temporary=$(mktemp "$root/secrets/.compose.env.XXXXXXXX")
-    sed 's/^ARTZOO_MEDIA_BUDGET_ENABLED=.*$/ARTZOO_MEDIA_BUDGET_ENABLED=1/' "$config" > "$temporary"
-    backup=$(mktemp "$root/secrets/compose.env.before-budget.XXXXXXXX")
-    cp --preserve=mode -- "$config" "$backup"
-    mv -T -- "$temporary" "$config"; temporary=''
-    read_config
+    printf '【危险】核对 Astra 配额并创建、启动 web/worker。\n'
     apps_touched=1
     dc up --no-start --no-deps --force-recreate web worker
     check_app web; check_app worker
     dc up -d --no-deps --wait --wait-timeout 120 web worker
     status_check
-    [[ "$(sql 'SELECT row_to_json(s)::text FROM "MediaBudgetState" s ORDER BY id;')" == "$before" ]] || fail '基线或用量发生变化。'
     [[ "$(sql "$account_query")" == '1|1|1' ]] || fail '初始化账号计数变化。'
     write_current "$bundle" "$bundle"
     apps_touched=0
@@ -558,13 +534,11 @@ case "$command" in
     (backup_status) || printf "警告：备份统计未完成；继续原有站点检查。\n"
     status_check;;
   start)
-    [[ "${values[ARTZOO_MEDIA_BUDGET_ENABLED]}" == 1 ]] || fail '未启用配额，不能作为已初始化站点启动。'
     check_app web; check_app worker
     printf '【危险】启动现有容器；不重建、不迁移、不初始化。\n'
     dc start --wait --wait-timeout 90 postgres
     identity
-    [[ "$(sql $'SELECT count(*) FROM "MediaBudgetState" WHERE id=\x27global\x27 AND "baselineInitializedAt" IS NOT NULL AND length("baselineFingerprint")=64;')" == 1 ]] || fail '基线未就绪。'
-    [[ "$(sql $'SELECT count(*) FROM "Account" WHERE "adminRole"=\x27SUPER_ADMIN\x27;')" != 0 ]] || fail '超管未就绪。'
+    [[ "$(sql $'SELECT count(*) FROM "Account" WHERE "role"=\x27SUPER_ADMIN\x27;')" != 0 ]] || fail '超管未就绪。'
     apps_touched=1
     dc start --wait --wait-timeout 120 web worker
     status_check

@@ -80,3 +80,6 @@ packages/db/src/generated
 **/__pycache__
 **/*.pyc
 **/.DS_Store
+
+# Historical migrations are retained only in source control.
+packages/db/prisma

@@ -4,13 +4,14 @@ import { constants } from 'node:fs';
 import { access } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 
+import { isOfflineTool } from '../packages/db/dist/astra.js';
 function localCommand() {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 1 || args[0] !== '--register-offline')) throw Error('USAGE');
   const env = process.env;
   if (
     process.platform !== 'linux' ||
-    env.ARTZOO_DEPLOYMENT_ENV !== 'local' ||
+    (env.ARTZOO_DEPLOYMENT_ENV !== 'local' && !isOfflineTool(env)) ||
     env.SSH_CLIENT ||
     env.SSH_CONNECTION ||
     env.SSH_TTY ||
@@ -95,7 +96,8 @@ try {
     await requireReadOnly();
     await confirm();
     await requireReadOnly();
-    const update = await registerRestoredMedia();
+    const initial = await checkRegistration();
+    const update = initial.status === 'empty' && isOfflineTool() ? initial : await registerRestoredMedia();
     await disconnect();
     console.log('本次更新 ' + update.changedParts + ' 个文件身份，正在使用独立连接复核。');
   }
@@ -111,7 +113,7 @@ try {
     );
     process.exitCode = 2;
   } else if (report.status === 'empty') {
-    if (register) throw Error('ASTRA_MEDIA_UNREGISTERED');
+    if (register && !isOfflineTool()) throw Error('ASTRA_MEDIA_UNREGISTERED');
     console.log('媒体记录与目录均为空，未建立基线。');
   } else {
     console.log(summary(report) + '目录与文件身份一致。');

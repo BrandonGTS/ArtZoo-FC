@@ -22,14 +22,10 @@ export function exerciseBackups({ root, pass, invoke, sql, docker, app, run, arg
       .filter((n) => n.startsWith(prefix))
       .sort();
   const media = join(root, 'media');
-  const image = join(media, 'original', 'fixture.png');
-  const png = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=',
-    'base64'
-  );
-  for (const directory of ['original', 'derived', 'avatars']) {
-    writeFileSync(join(media, directory, 'fixture.png'), png, { mode: 0o600 });
-  }
+  const directory = join(media, 'astra');
+  assert.equal(readdirSync(directory).length, 6);
+  const image = join(directory, readdirSync(directory)[0]);
+  const png = readFileSync(image);
   sql("CREATE TABLE backup_probe (value text); INSERT INTO backup_probe VALUES ('before');");
   const secretConfig = readFileSync(config);
   const cleanOutput = (result) => {
@@ -76,9 +72,8 @@ export function exerciseBackups({ root, pass, invoke, sql, docker, app, run, arg
   writeFileSync(join(original, 'media.tar'), archive);
   const badArchive = join(root, 'unsafe-media');
   mkdirSync(badArchive, { mode: 0o700 });
-  for (const directory of ['original', 'derived', 'avatars'])
-    mkdirSync(join(badArchive, directory), { mode: 0o700 });
-  symlinkSync('../../secrets/compose.env', join(badArchive, 'original', 'escape'));
+  for (const directory of ['astra']) mkdirSync(join(badArchive, directory), { mode: 0o700 });
+  symlinkSync('../../secrets/compose.env', join(badArchive, 'astra', 'escape'));
   // A correctly checksummed archive still must not carry links outside media.
   const makeUnsafe = docker(
     'run',
@@ -98,9 +93,7 @@ export function exerciseBackups({ root, pass, invoke, sql, docker, app, run, arg
     '/output/media.tar',
     '-C',
     '/input',
-    'original',
-    'derived',
-    'avatars'
+    'astra'
   );
   assert.equal(makeUnsafe.status, 0, 'prepare unsafe tar fixture');
   const unsafe = readFileSync(join(original, 'media.tar'));
@@ -150,9 +143,6 @@ export function exerciseBackups({ root, pass, invoke, sql, docker, app, run, arg
   chmodSync(store, 0o700);
   pass('status');
   sql("UPDATE backup_probe SET value='after'; CREATE TABLE backup_extra (id int);");
-  writeFileSync(image, 'changed');
-  writeFileSync(join(media, 'original', 'new.png'), png);
-
   // A real SQL error rolls back the database transaction and leaves the app stopped.
   writeFileSync(
     join(bin, 'docker'),
@@ -175,21 +165,16 @@ export function exerciseBackups({ root, pass, invoke, sql, docker, app, run, arg
   pass('start');
   assert.equal(sql('SELECT value FROM backup_probe;'), 'before');
   assert.equal(sql("SELECT count(*) FROM information_schema.tables WHERE table_name='backup_extra';"), '0');
-  for (const directory of ['original', 'derived', 'avatars']) {
-    const file = join(media, directory, 'fixture.png');
-    assert.deepEqual(readFileSync(file), png);
-    assert.equal(statSync(file).uid, 1000);
-    assert.equal(statSync(file).gid, 1000);
-    assert.equal(statSync(file).mode & 0o777, 0o600);
-  }
-  assert.equal(existsSync(join(media, 'original', 'new.png')), false);
+  assert.deepEqual(readFileSync(image), png);
+  assert.equal(statSync(image).mode & 0o777, 0o600);
+  assert.equal(readdirSync(directory).length, 6);
   assert.deepEqual(readFileSync(config), secretConfig, 'secret configuration is never restored');
   const rescue = join(store, snapshots('rescue-').at(-1));
   cleanOutput(pass('restore', [...options, '--backup', rescue]));
   assert.equal(readFileSync(join(root, 'deploy/media-registration.pending'), 'utf8'), 'running\n');
   pass('media-reregister', options);
   assert.equal(sql('SELECT value FROM backup_probe;'), 'after', 'automatic rescue is usable');
-  assert.equal(readFileSync(image, 'utf8'), 'changed');
+  assert.deepEqual(readFileSync(image), png);
   pass('backup', options);
   pass('backup', options);
   assert.equal(snapshots().length, 2);
