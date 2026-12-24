@@ -237,7 +237,7 @@
   position: relative;
   display: grid;
   min-width: 0;
-  --wash: color-mix(in srgb, var(--stock) 79%, transparent);
+  --wash: color-mix(in srgb, var(--stock) var(--preview-face-opacity, 79%), transparent);
   background:
     linear-gradient(var(--wash), var(--wash)),
     var(--texture) center/cover;
@@ -335,7 +335,7 @@
   font-size: max(0.8rem, 2.45cqi);
   border-radius: 0 1rem 1rem 0;
   border-left: 2px dashed var(--rule);
-  --wash: color-mix(in srgb, var(--tint) 80%, transparent);
+  --wash: color-mix(in srgb, var(--tint) var(--preview-end-opacity, 80%), transparent);
   --side: left;
   transform-origin: left bottom;
   transition: transform 0.25s;

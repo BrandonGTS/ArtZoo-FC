@@ -436,7 +436,7 @@
 }
 
 /* The calendar uses ink as a background. Here it is foreground text. */
-:global(html[data-theme='dark']) .activityForm {
+:global(html[data-theme='dark']) .grid {
   --selection: var(--artzoo-primary);
   --selection-ink: var(--artzoo-page);
 }
@@ -468,35 +468,49 @@
     background: var(--artzoo-scrim);
   }
 }
-:global(html[data-theme='dark']) .activityForm .choices label > span {
+:global(html[data-theme='dark']) .grid .choices label > span {
   background: var(--artzoo-field);
   border-color: var(--artzoo-border);
 }
-:global(html[data-theme='dark']) .activityForm .choices input:enabled:not(:checked) + span:hover {
+:global(html[data-theme='dark']) .grid .choices input:enabled:not(:checked) + span:hover {
   background: var(--artzoo-fill);
   border-color: var(--selection);
 }
-:global(html[data-theme='dark']) .activityForm .choices input:checked + span {
+:global(html[data-theme='dark']) .grid .choices input:checked + span {
   color: var(--selection-ink);
   background: var(--selection);
   border-color: var(--selection);
 }
-:global(html[data-theme='dark']) .activityForm .choices input:disabled + span {
+:global(html[data-theme='dark']) .grid .choices input:disabled + span {
   background: var(--artzoo-fill);
   color: var(--artzoo-secondary);
   border-color: var(--artzoo-dialog-line);
 }
-:global(html[data-theme='dark']) .activityForm .choices input:disabled:checked + span {
+:global(html[data-theme='dark']) .grid .choices input:disabled:checked + span {
   box-shadow: inset 0 0 0 2px var(--selection);
   color: var(--selection);
 }
 :global(html[data-theme='dark']) .activityForm .field :is(.selectSuffix, :global(.ant-picker-suffix)) {
   color: var(--artzoo-secondary);
 }
-:global(html[data-theme='dark']) .activityForm .publish {
-  background: var(--selection);
-  color: var(--selection-ink);
+
+/* List entry points and form actions share colors, not dimensions. */
+:global(html[data-theme='dark']) :is(.createTools > button, .grid .publish) {
+  background: var(--artzoo-primary);
+  color: var(--artzoo-page);
+  border-color: transparent;
 }
-:global(html[data-theme='dark']) .activityForm .publish:enabled:hover {
+:global(html[data-theme='dark']) :is(.createTools > button, .grid .publish):enabled:hover {
   background: var(--artzoo-ink);
+  color: var(--artzoo-page);
+}
+:global(html[data-theme='dark']) :is(.createTools > button, .grid .publish):enabled:active {
+  background: var(--cover);
+  color: var(--artzoo-page);
+}
+:global(html[data-theme='dark']) :is(.createTools > button, .grid .publish):disabled {
+  background: var(--artzoo-field);
+  color: var(--artzoo-secondary);
+  box-shadow: inset 0 0 0 1px var(--artzoo-dialog-line);
+  opacity: 1;
 }

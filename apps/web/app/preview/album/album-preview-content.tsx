@@ -12,6 +12,7 @@ import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import { isMemberId } from '@artzoo/domain';
 import daily from '../daily/daily-preview.module.css';
+import creation from '../activities/create-activity-dialog.module.css';
 import home from '../home/home-preview.module.css';
 import { NewButton } from '../management/controls';
 import PreviewHeader from '../preview-header';
@@ -131,7 +132,10 @@ export default function AlbumPreviewContent() {
                   }}
                 />
               </div>
-              <search className={daily.shareSearch + ' ' + styles.tools} aria-label="相册">
+              <search
+                className={daily.shareSearch + ' ' + styles.tools + ' ' + creation.createTools}
+                aria-label="相册"
+              >
                 <CollectionSearch
                   className={daily.searchField}
                   query={query}
