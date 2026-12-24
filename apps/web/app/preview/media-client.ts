@@ -1,7 +1,5 @@
 'use client';
 
-import { practice } from './help/practice';
-
 import { AVATAR_RULES, isMemberId as isUuid, type ApiResult } from '@artzoo/domain';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
 import { AccountApiError, errorDetail } from '../../components/account/api';
@@ -178,21 +176,6 @@ export async function uploadImage(
   const requestId = options.requestId ?? crypto.randomUUID();
   if (!isUuid(requestId)) invalid('上传编号无效，请重新选择图片。');
   const url = imageQuery(file, kind, options.crop);
-  if (practice) {
-    options.signal?.throwIfAborted();
-    const src = URL.createObjectURL(file);
-    options.onProgress?.(file.size);
-    return {
-      id: requestId,
-      kind,
-      preview: src,
-      thumbnail: src,
-      original: src,
-      width: 1,
-      height: 1,
-      frames: 1
-    };
-  }
   try {
     return await withUserOperation(() => sendImage(file, kind, url, requestId, options), {
       signal: options.signal

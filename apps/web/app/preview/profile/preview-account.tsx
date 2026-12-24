@@ -4,8 +4,7 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import dynamic from 'next/dynamic';
-import { usePracticeRouter as useRouter } from '../help/router';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { apiWrite, errorDetail } from '../client';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';
@@ -454,7 +453,6 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
               role="menuitem"
               tabIndex={-1}
               aria-haspopup="dialog"
-              data-guide="settings"
               onClick={() => {
                 close();
                 settings.show();

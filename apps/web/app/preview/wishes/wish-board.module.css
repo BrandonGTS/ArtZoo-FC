@@ -1115,7 +1115,7 @@
   padding: 0;
   list-style: none;
 }
-.root :global(.wb-discussion) [data-guide='reply'],
+.root :global(.wb-discussion) [data-reply-prompt],
 .root :global(.wb-discussion) [data-input-placeholder],
 .root :global(.wb-discussion) :global(.inline-sticker-editable) {
   border: 1px solid var(--wb-detail-reply-line);
@@ -1125,11 +1125,11 @@
   color: var(--wb-ink);
   caret-color: currentColor;
 }
-.root :global(.wb-discussion) [data-guide='reply'] {
+.root :global(.wb-discussion) [data-reply-prompt] {
   color: var(--wb-detail-muted);
   min-height: 3.5rem;
 }
-.root :global(.wb-discussion) [data-guide='reply']:hover,
+.root :global(.wb-discussion) [data-reply-prompt]:hover,
 .root :global(.wb-discussion) :global(.inline-sticker-editable:focus) {
   border-color: var(--wb-astra-cover);
   background: var(--wb-astra-cream);

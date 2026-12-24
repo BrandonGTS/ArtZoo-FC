@@ -878,7 +878,6 @@ export default function CreateActivityDialog({
                         {...control}
                         value={draft.title}
                         count={{ max: ACTIVITY_LIMITS.title, strategy: (value) => Array.from(value).length }}
-                        data-guide="title"
                         placeholder="例如 周末部队合照"
                         onChange={(event) => update('title', event.target.value)}
                       />

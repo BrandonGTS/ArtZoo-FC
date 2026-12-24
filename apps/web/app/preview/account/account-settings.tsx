@@ -65,7 +65,6 @@ function Overview({ show, query }: { show(view: View): void; query: ReturnType<t
         <strong>QQ 群身份</strong>
         <Button
           shape="round"
-          data-guide="groups"
           type={bound.length ? 'default' : 'primary'}
           onClick={() => show({ screen: 'groups' })}
         >

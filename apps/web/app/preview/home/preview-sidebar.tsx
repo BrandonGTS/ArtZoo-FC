@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import HelpButton from '../help/help-button';
 import { useLayoutEffect, type CSSProperties, type RefObject } from 'react';
 import { type PreviewPage, previewPages } from '../preview-pages';
 import styles from './home-preview.module.css';
@@ -87,7 +86,6 @@ export default function PreviewSidebar({
           ))}
         </ul>
       </nav>
-      <HelpButton />
     </aside>
   );
 }

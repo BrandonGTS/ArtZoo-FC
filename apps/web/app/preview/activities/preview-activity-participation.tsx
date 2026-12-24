@@ -198,7 +198,6 @@ function ActivityParticipation({ activity }: { activity: PreviewActivity }) {
           {withdrawalNotice && <p className={styles.withdrawalNotice}>{withdrawalNotice}</p>}
           <Button
             className={styles.withdrawRegistration}
-            data-guide="withdraw"
             htmlType="button"
             danger
             block
