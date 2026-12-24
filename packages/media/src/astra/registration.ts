@@ -1,5 +1,5 @@
 import { opendir } from 'node:fs/promises';
-import { getDatabase, lock, Prisma, type Tx } from '@artzoo/db/astra';
+import { isOfflineTool, getDatabase, lock, Prisma, type Tx } from '@artzoo/db/astra';
 import { inspectFilePart, rootIdentity, type FileProof } from './files.js';
 
 const kinds = new Set([
@@ -20,8 +20,9 @@ const timeout = 240_000;
 const pageSize = 128;
 const digest = (value: string | null): value is string => value !== null && /^[a-f0-9]{64}$/.test(value);
 
-function requireLocal() {
+function requireMaintenance() {
   const env = process.env;
+  if (isOfflineTool(env)) return;
   if (env.ARTZOO_DEPLOYMENT_ENV !== 'local' || env.SSH_CLIENT || env.SSH_CONNECTION || env.SSH_TTY)
     throw Error('ASTRA_MEDIA_LOCAL_ONLY');
 }
@@ -130,7 +131,7 @@ async function confirmDirectory(expected: string, parts: Map<string, FileProof>)
 }
 
 async function run(register: boolean) {
-  requireLocal();
+  requireMaintenance();
   return getDatabase().$transaction(
     async (tx) => {
       const deadline = performance.now() + timeout;

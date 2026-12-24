@@ -107,9 +107,9 @@ compare_migrations() {
   local name hash extra applied known pending='' count
   local -A available=()
   known=$(dc run --rm --no-deps -T --interactive=false --entrypoint node tools -e '
-const fs=require("node:fs"),crypto=require("node:crypto"),dir="/app/packages/db/prisma/migrations";
+const fs=require("node:fs"),crypto=require("node:crypto"),dir="/app/packages/db/astra/migrations";
 const {Client}=require("/app/packages/db/node_modules/pg");
-const c=new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,options:"-c default_transaction_read_only=on"});
+const c=new Client({connectionString:process.env.ASTRA_DATABASE_URL,connectionTimeoutMillis:5000,options:"-c default_transaction_read_only=on"});
 c.connect().then(()=>c.query("SELECT 1")).then(()=>c.end()).catch(()=>process.exit(1));
 for(const n of fs.readdirSync(dir).sort()){if(n==="migration_lock.toml")continue;
 if(!/^[a-zA-Z0-9_]+$/.test(n))process.exit(1);
@@ -168,7 +168,7 @@ upgrade_main() {
     printf '【危险】停止应用、强制备份后迁移；项目 %s。\n' "$project"
     upgrade_phase=before
     dc stop --timeout 60 web worker >/dev/null 2>&1 || fail '停止应用失败。'
-    stopped_writers; create_snapshot; publish_snapshot upgrade
+    stopped_writers; media_identity; create_snapshot; publish_snapshot upgrade
     rollback_snapshot=$saved_snapshot
     state_write previous "$old_bundle" "$release" "$rollback_snapshot" "$new_bundle"
     activate_bundle "$new_bundle"

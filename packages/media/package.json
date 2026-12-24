@@ -16,10 +16,6 @@
       "types": "./dist/photo-processor.d.ts",
       "import": "./dist/photo-processor.js"
     },
-    "./stock-retirement": {
-      "types": "./dist/stock-retirement.d.ts",
-      "import": "./dist/stock-retirement.js"
-    },
     "./astra/files": {
       "types": "./dist/astra/files.d.ts",
       "import": "./dist/astra/files.js"

@@ -183,3 +183,23 @@ test('CLI diagnostics never include the underlying error or a database detail', 
   ])
     assert.ok(!ownerFailure(error).includes(password));
 });
+
+test('部署工具只接受本机交互、指定 Astra 库和 HTTPS 站点', () => {
+  const settings = {
+    ARTZOO_DEPLOYMENT_ENV: 'production',
+    ARTZOO_PUBLIC_ORIGIN: 'https://localhost',
+    ASTRA_MAINTENANCE: 'offline',
+    ASTRA_MEDIA_ROOT: '/app/storage/astra',
+    ASTRA_DATABASE_URL: 'postgresql://artzoo@postgres:5432/astra_artzoo'
+  };
+  const check = (patch) => requireOwnerTerminal({ ...local, environment: { ...settings, ...patch } });
+  assert.equal(check({}), 'https://localhost');
+  for (const patch of [
+    { ASTRA_MAINTENANCE: '' },
+    { SSH_CONNECTION: 'present' },
+    { ARTZOO_PROCESS_ROLE: 'worker' },
+    { ARTZOO_PUBLIC_ORIGIN: 'http://localhost' },
+    { ASTRA_DATABASE_URL: 'postgresql://artzoo@postgres:5432/artzoo' }
+  ])
+    assert.throws(() => check(patch), { code: 'LOCAL_TERMINAL_REQUIRED' });
+});

@@ -17,7 +17,7 @@ manifest_file=runtime-config.manifest
 upgrade_file=deployment-upgrade.sh
 registration_file=deployment-media-reregister.sh
 launcher_file=artzoo-backup-launcher.sh
-diagnostic_files=(deployment-media-identity.mjs deployment-resident.sh artzoo-resident.ps1)
+diagnostic_files=(astra-media-identity.mjs deployment-resident.sh artzoo-resident.ps1)
 backup_files=(deployment-backup.sh artzoo-backup.service.example artzoo-backup.timer.example)
 https_files=(Caddyfile.lan.example Caddyfile.public.example proxy.compose.yaml.example wslconfig.example dev-docker.tmpfiles.conf.example dev-user-retry.conf.example dev-docker-proxy.conf.example deployment-https-check.mjs DEPLOYMENT.md)
 
@@ -92,7 +92,7 @@ load_bundle() {
     case "$name" in
       images.tsv|images.tar|source.txt|deployment-images.sh|deployment-image-check.mjs) ;;
       deployment-backup.sh|artzoo-backup.service.example|artzoo-backup.timer.example) backup_count=$((backup_count + 1)) ;;
-      deployment-media-identity.mjs|deployment-resident.sh|artzoo-resident.ps1) diagnostic_count=$((diagnostic_count + 1)) ;;
+      astra-media-identity.mjs|deployment-resident.sh|artzoo-resident.ps1) diagnostic_count=$((diagnostic_count + 1)) ;;
       artzoo-backup-launcher.sh) launcher_count=$((launcher_count + 1)) ;;
       deployment-media-reregister.sh) registration_count=$((registration_count + 1)) ;;
       deployment-upgrade.sh) upgrade_count=$((upgrade_count + 1)) ;;
@@ -239,17 +239,17 @@ basic_checks() {
       if output=$(d run --rm --network none --label "$scope_label" \
         --env ARTZOO_DEPLOYMENT_ENV=local --env ARTZOO_PUBLIC_ORIGIN=http://localhost:3100 \
         --entrypoint node "${refs[tools]}" --import ./scripts/auth-cli-loader.mjs \
-        ./apps/web/server/auth/owner-init-cli.mjs 2>&1); then
+        ./apps/web/server/astra/owner/cli.mjs 2>&1); then
         fail '超管初始化没有拒绝非交互调用。'
       else code=$?; fi
-      [[ "$code" == 1 && "$output" == '初始化未完成。请检查本地 TTY、无参数调用、local 来源、数据库迁移及连接；不要提交密码或诊断秘密。' ]] || fail '超管初始化保护检查异常。'
+      [[ "$code" == 1 && "$output" == '请在本机交互终端无参数运行，并核对运行环境与站点地址。不支持 SSH。' ]] || fail '超管初始化保护检查异常。'
     fi
   done
 }
 
 database_checks() {
   [[ -n "${refs[worker]:-}" && -n "${refs[tools]:-}" ]] || fail '--database 需要同时包含 worker 和 tools 的发布包。'
-  printf '【危险：仅临时测试库】将执行迁移和认证记录清理，结束后删除本次测试数据。\n'
+  printf '【危险：仅临时测试库】将执行Astra 迁移和 Worker 检查，结束后删除本次测试数据。\n'
   local network="$token-net" db="$token-db" password ready=0 output count
   local postgres=postgres:17.11-bookworm
   password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
@@ -257,58 +257,35 @@ database_checks() {
   d network create --internal --label "$scope_label" "$network" >/dev/null
   d run --detach --name "$db" --network "$network" --label "$scope_label" \
     --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=536870912 \
-    --env POSTGRES_USER=image_test --env POSTGRES_DB=artzoo_image_test \
+    --env POSTGRES_USER=image_test --env POSTGRES_DB=astra_image_test \
     --env POSTGRES_PASSWORD="$password" "$postgres" >/dev/null
   for ((attempt=0; attempt<40; attempt++)); do
-    if d exec "$db" pg_isready -h 127.0.0.1 -U image_test -d artzoo_image_test >/dev/null 2>&1; then ready=1; break; fi
+    if d exec "$db" pg_isready -h 127.0.0.1 -U image_test -d astra_image_test >/dev/null 2>&1; then ready=1; break; fi
     sleep 1
   done
   [[ "$ready" == 1 ]] || fail '临时 PostgreSQL 未就绪。'
-  sql() { d exec --interactive "$db" psql -X -v ON_ERROR_STOP=1 -U image_test -d artzoo_image_test -At; }
+  sql() { d exec --interactive "$db" psql -X -v ON_ERROR_STOP=1 -U image_test -d astra_image_test -At; }
   migrate() {
     d run --rm --network "$network" --label "$scope_label" --workdir /app/packages/db \
-      --env DATABASE_URL="postgresql://image_test:$password@$db:5432/artzoo_image_test?schema=public" \
+      --env ASTRA_DATABASE_URL="postgresql://image_test:$password@$db:5432/astra_image_test" \
       --entrypoint /app/packages/db/node_modules/.bin/prisma "${refs[tools]}" "$@" 2>&1 |
       sed "s/$password/[redacted]/g"
   }
   worker_once() {
     output=$(d run --rm --network "$network" --label "$scope_label" \
-      --env PGHOST="$db" --env PGPORT=5432 --env PGUSER=image_test --env PGDATABASE=artzoo_image_test \
-      --env PGPASSWORD="$password" --env ARTZOO_SECURITY_CLEANUP_ENABLED="$1" \
-      --env ARTZOO_MEDIA_BUDGET_ENABLED=0 --env ARTZOO_MEDIA_CLEANUP_EXECUTE=0 \
-      --env ARTZOO_OFFICIAL_SYNC_ENABLED=0 "${refs[worker]}" --once --require-db)
-    node_check worker worker-result "$output" "${2:-ok}"
+      --env ASTRA_DATABASE_URL="postgresql://image_test:$password@$db:5432/astra_image_test" \
+      "${refs[worker]}" --once --require-db)
+    node_check worker worker-result "$output" ok
   }
   count=$(sql <<< "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';")
   [[ "$count" == 0 ]] || fail '测试库不是空库。'
   migrate migrate deploy
   migrate migrate deploy
   migrate migrate status
-  migrate migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
-  # Three ephemeral media mounts survive all CLI subprocesses within this one tools container.
-  d run --rm --interactive --network "$network" --label "$scope_label" --entrypoint node \
-    --tmpfs /app/storage/original:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
-    --tmpfs /app/storage/derived:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
-    --tmpfs /app/storage/avatars:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
-    --env PGHOST="$db" --env PGPORT=5432 --env PGUSER=image_test --env PGDATABASE=artzoo_image_test \
-    --env PGPASSWORD="$password" --env ARTZOO_AVATAR_DIR=/app/storage/avatars \
-    "${refs[tools]}" --input-type=module - media-baseline < "$helper"
-  worker_once 0
-  sql <<'SQL'
-INSERT INTO "AccountRateEvent" ("id", "key", "createdAt") VALUES
-('image-test-expired', 'image-test-expired', now() - interval '2 days'),
-('image-test-current', 'image-test-current', now());
-SQL
-  worker_once 0
-  count=$(sql <<< 'SELECT count(*) FROM "AccountRateEvent";')
-  [[ "$count" == 2 ]] || fail '清理关闭时测试记录发生变化。'
-  worker_once 1 cleanup
-  count=$(sql <<< 'SELECT id FROM "AccountRateEvent";')
-  [[ "$count" == image-test-current ]] || fail '清理没有正确保留新记录。'
-  worker_once 1
-  count=$(sql <<< 'SELECT id FROM "AccountRateEvent";')
-  [[ "$count" == image-test-current ]] || fail '重复清理结果异常。'
-  printf 'PASS: 隔离空库迁移、重复迁移、结构对比、媒体基线及 worker 清理。\n'
+  migrate migrate diff --from-config-datasource --to-schema astra/schema.prisma --exit-code
+  worker_once
+  worker_once
+  printf 'PASS: Astra 隔离空库迁移、重复迁移、结构对比及 worker 运行。\n'
 }
 
 build_bundle() {
@@ -360,7 +337,7 @@ build_bundle() {
       *) cp -- "$root/deployment/$file" "$partial/" ;;
     esac
   done
-  cp -- "$root/scripts/deployment-media-identity.mjs" "$root/scripts/deployment-resident.sh" "$root/deployment/artzoo-resident.ps1" "$partial/"
+  cp -- "$root/scripts/astra-media-identity.mjs" "$root/scripts/deployment-resident.sh" "$root/deployment/artzoo-resident.ps1" "$partial/"
   roles=(web worker tools)
   [[ "$target" == all ]] || roles=("$target")
   for role in "${roles[@]}"; do
