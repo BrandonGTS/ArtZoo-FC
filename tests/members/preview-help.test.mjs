@@ -1,18 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  lessons,
-  examplePanel,
-  nextExample,
-  opensExample,
-  helpTopics,
-  searchLessons,
-  targets
-} from '../../apps/web/app/preview/help/lessons.ts';
+import { lessons, helpTopics, searchLessons } from '../../apps/web/app/preview/help/lessons.ts';
 import { getPreviewPage, getStandalonePage, previewPages } from '../../apps/web/app/preview/preview-pages.ts';
 
 const activity = lessons.find(({ id }) => id === 'activities');
-const binding = lessons.find(({ id }) => id === 'qq');
+import { guideTarget, sequence } from '../../apps/web/app/preview/help/spotlight.ts';
+import { simulate } from '../../apps/web/app/preview/help/simulate.ts';
 
 test('each main page has a tutorial and every lesson opens a known local example', () => {
   const ids = new Set(lessons.map(({ id }) => id));
@@ -22,7 +15,7 @@ test('each main page has a tutorial and every lesson opens a known local example
     const path = '/preview/' + page;
     assert.ok(getPreviewPage(path) || getStandalonePage(path));
     assert.ok(steps.length > 1);
-    for (const [target] of steps) assert.ok(targets[target]);
+    for (const [target] of steps) assert.ok(guideTarget(target), target);
   }
 });
 
@@ -80,57 +73,30 @@ test('show just six other topics by default, without duplicating the current rec
   assert.equal(helpTopics('unknown', '', false).featured.id, 'home');
 });
 
-test('search reaches folded topics, with no tutorials for routine sign-in or password tasks', () => {
-  const initial = helpTopics('home', '', false);
-  assert.ok(!initial.rows.includes(binding));
-  assert.deepEqual(helpTopics('home', '绑定 QQ', false).rows, [binding]);
-  assert.deepEqual(helpTopics('home', '  ', false), initial);
-  for (const query of ['登录', '注册', '怎么改密码', '忘记密码', '找回密码', '短信', '验证码']) {
-    assert.deepEqual(searchLessons(query), [], query);
-  }
-});
-
-test('rebuilding an example never clicks the highlighted control, even if it opens a menu', () => {
-  const home = lessons.find(({ id }) => id === 'home');
-  assert.equal(nextExample(home.steps, 0, home.steps.length - 1), -1);
-  assert.equal(nextExample(activity.steps, 0, 1), -1);
-  assert.equal(nextExample(activity.steps, 0, 4), 1);
-  assert.equal(nextExample(activity.steps, 2, 4), 3);
-  assert.equal(nextExample(activity.steps, 4, 4), -1);
-  assert.deepEqual(
-    binding.steps.filter(opensExample).map(([key]) => key),
-    ['menu', 'settings', 'groups']
-  );
-  for (const name of ['confirm', 'issue', 'submit', 'publish', 'pin', 'withdraw', 'like', 'code', 'wave']) {
-    assert.equal(opensExample([name]), false);
-  }
-});
-
-test('every guide can step forward and backward between local panels, with one current target', () => {
-  for (const { id, steps } of lessons) {
-    const indices = [...steps.keys()];
-    for (const index of [...indices, ...indices.reverse()]) {
-      const panel = examplePanel(steps, index);
-      assert.equal(panel.filter(([target]) => target === steps[index][0]).length, 1, id);
-      const start = steps.indexOf(panel[0]);
-      if (start) assert.ok(opensExample(steps[start - 1]), id);
-      assert.ok(!panel.slice(0, -1).some(opensExample), id);
+test('practice topics respect permissions and commands are never replayed by navigation', () => {
+  const all = (audience) => helpTopics('home', '', true, 'NONE', audience).rows.map((x) => x.id);
+  assert.ok(all('guest').includes('visitor'));
+  assert.ok(!all('guest').includes('qq'));
+  assert.ok(!all('friend').includes('host'));
+  assert.ok(all('friend').includes('activities'));
+  assert.ok(all('member').includes('draw'));
+  for (const lesson of lessons)
+    for (const index of lesson.steps.keys()) {
+      const chain = sequence(lesson, index);
+      assert.equal(chain.at(-1), lesson.steps[index][0]);
+      for (const key of chain.slice(0, -1))
+        assert.ok(!['publish', 'issue', 'confirm', 'withdraw', 'prizes', 'pin', 'like'].includes(key));
     }
-  }
-  assert.deepEqual(
-    examplePanel(activity.steps, 4).map(([key]) => key),
-    ['confirm']
-  );
-  assert.deepEqual(
-    examplePanel(activity.steps, 3).map(([key]) => key),
-    ['times', 'seat']
-  );
-  assert.deepEqual(
-    examplePanel(binding.steps, 4).map(([key]) => key),
-    ['group', 'issue']
-  );
-  assert.deepEqual(
-    examplePanel(binding.steps, 0).map(([key]) => key),
-    ['menu']
-  );
+});
+test('practice routes fail closed and only reserve available seats', () => {
+  const request = (path, body) => simulate('NONE', '/api/astra/' + path, body);
+  assert.throws(() => request('auth/code', {}));
+  assert.throws(() => request('management/tasks'));
+  assert.throws(() => simulate('FRIEND', '/api/astra/wishes/publish', {}));
+  const row = request('activities').items[0];
+  assert.throws(() => request('activities/register', { id: row.id, seatId: row.registrationSeats[0].id }));
+  const booked = request('activities/register', { id: row.id, seatId: row.registrationSeats[2].id });
+  assert.equal(booked.registration.seatNumber, 3);
+  assert.equal(request('activities/detail?id=' + row.id).registration.seatNumber, 3);
+  assert.equal(request('activities/withdraw', { id: row.id }).registration, undefined);
 });

@@ -1,5 +1,5 @@
 import { ConfigProvider } from 'antd';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CollectionSearch } from '../../../components/collection-controls';
 import PaperModal from '../../../components/ui/paper-modal';
 import { profileDialog } from '../profile/profile-dialog';
@@ -16,13 +16,23 @@ export default function Handbook({ current, close }: { current?: string; close()
   const [query, search] = useState('');
   const [expanded, expand] = useState(false);
   const [closing, hide] = useState(false);
-  const { role } = usePreviewAccount();
-  const { featured, rows } = helpTopics(helpTopicId(current ?? '/'), query, expanded, role);
+  const { role, access } = usePreviewAccount();
+  const { featured, rows, canExpand } = helpTopics(
+    helpTopicId(current ?? '/'),
+    query,
+    expanded,
+    role,
+    !access.signed ? 'guest' : access.canHost ? 'member' : 'friend'
+  );
+  const [starter, start] = useState(false);
+  const path = access.signed ? ['home', 'daily', 'activities', 'album'] : ['home', 'visitor'];
+  const next = starter && selection ? path[path.indexOf(selection.id) + 1] : undefined;
   const searching = !!query.trim();
 
-  function leave() {
+  const leave = useCallback(() => {
+    start(false);
     select(undefined);
-  }
+  }, []);
   function dismiss() {
     leave();
     hide(true);
@@ -57,18 +67,32 @@ export default function Handbook({ current, close }: { current?: string; close()
             <small>本页推荐</small>
             <strong>{featured.title}</strong>
             <span>
-              开始引导
+              开始练习
               <MenuIcon name="down" />
             </span>
           </button>
+          <p>
+            使用虚拟数据练习，操作不会影响你的账号。
+            <button
+              type="button"
+              onClick={() => {
+                start(true);
+                select(helpTopics('home', '', false, role, access.signed ? 'member' : 'guest').featured);
+              }}
+            >
+              新手入门
+            </button>
+          </p>
           <div className={s.tools}>
-            <strong aria-live="polite">{searching ? '搜索结果' : expanded ? '全部主题' : '常用主题'}</strong>
+            <strong aria-live="polite">
+              {searching ? '搜索结果' : expanded || !canExpand ? '全部主题' : '常用主题'}
+            </strong>
             <CollectionSearch
               className={daily.searchField}
               query={query}
               onClear={() => filter('')}
               onSearch={filter}
-              placeholder="搜索教程"
+              placeholder={access.signed ? '搜索操作，如「报名」' : '搜索操作，如「相册」'}
               searchLabel="搜索教程"
             />
           </div>
@@ -78,13 +102,14 @@ export default function Handbook({ current, close }: { current?: string; close()
                 <MenuIcon name={topic.icon} />
                 {topic.title}
                 <small>
+                  {topic.steps.length} 步
                   <MenuIcon name="down" />
                 </small>
               </button>
             ))}
           </div>
-          {!rows.length && <p role="status">没有找到相关教程，试试「报名」或「心愿」。</p>}
-          {!searching && (
+          {!rows.length && <p role="status">没有找到相关教程，试试「活动」或「心愿」。</p>}
+          {!searching && canExpand && (
             <button
               type="button"
               className={s.more}
@@ -100,7 +125,20 @@ export default function Handbook({ current, close }: { current?: string; close()
           )}
         </div>
       </PaperModal>
-      {selection && <Walkthrough key={selection.id} lesson={selection} back={leave} exit={dismiss} />}
+      {selection && (
+        <Walkthrough
+          key={selection.id}
+          role={selection.id === 'visitor' || !access.signed ? 'GUEST' : access.canHost ? role : 'FRIEND'}
+          lesson={selection}
+          onward={
+            next
+              ? () => select(helpTopics(next, '', false, role, access.signed ? 'member' : 'guest').featured)
+              : undefined
+          }
+          back={leave}
+          exit={dismiss}
+        />
+      )}
     </ConfigProvider>
   );
 }

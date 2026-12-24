@@ -4,7 +4,8 @@ import { createContext, useContext, useRef, useState, type ReactNode } from 'rea
 import Image from 'next/image';
 import PreviewImage from '../preview-image';
 import dynamic from 'next/dynamic';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePracticeRouter as useRouter } from '../help/router';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { apiWrite, errorDetail } from '../client';
 import { useReviews } from '../activity-penalties/use-reviews';
 import { useManagement } from '../management/use-management';

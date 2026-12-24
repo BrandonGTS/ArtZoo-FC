@@ -1,3 +1,4 @@
+import { practice } from '../help/practice';
 import { isMemberId, toBeijingPicker } from '@artzoo/domain';
 import { AccountApiError } from '../../../components/account/api';
 import { apiWrite } from '../client';
@@ -53,7 +54,11 @@ export function activityPayload(draft: PreviewActivityDraft, artwork = draft.art
   const schedule = draftSchedule(draft, draft.startsAt?.slice(0, 10) ?? '');
   if (schedule.error) invalid(schedule.error.message);
 
-  if (artwork && !isMemberId(/^\/api\/astra\/media\/([^/]+)\/preview$/.exec(artwork)?.[1] ?? ''))
+  if (
+    artwork &&
+    !(practice && artwork.startsWith('blob:')) &&
+    !isMemberId(/^\/api\/astra\/media\/([^/]+)\/preview$/.exec(artwork)?.[1] ?? '')
+  )
     invalid('封面地址无效，请重新选择图片。');
   const duty = draft.kind === 'duty';
   const offline = draft.kind === 'offline';

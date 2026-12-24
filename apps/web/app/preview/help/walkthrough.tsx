@@ -1,110 +1,103 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { Button } from 'antd';
-import { DialogCloseButton } from '../../../components/ui/paper-modal';
-import home from '../home/home-preview.module.css';
-import MenuIcon from '../profile/menu-icon';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Lesson } from './lessons';
-import Example from './example';
 import { follow } from './spotlight';
 import s from './walkthrough.module.css';
 
-type Props = {
-  lesson: Lesson;
-  back(): void;
-  exit(): void;
-};
-
-export default function Walkthrough({ lesson, back, exit }: Props) {
-  const instructions = useId();
-  const title = useId();
-  const stage = useRef<HTMLDialogElement>(null);
-  const card = useRef<HTMLElement>(null);
-  const next = useRef<HTMLButtonElement>(null);
-  const spot = useRef<HTMLButtonElement>(null);
-  const [index, display] = useState(0);
-  const [, heading, detail] = lesson.steps[index]!;
+type Props = { lesson: Lesson; role: string; back(): void; onward?(): void; exit(): void };
+export default function Walkthrough({ lesson, role, back, exit, onward }: Props) {
+  const stage = useRef<HTMLDialogElement>(null),
+    frame = useRef<HTMLIFrameElement>(null),
+    card = useRef<HTMLElement>(null),
+    ring = useRef<HTMLDivElement>(null);
+  const [index, set] = useState(0),
+    [round, restart] = useState(0),
+    [small, fold] = useState(false);
+  const [, heading, body] = lesson.steps[index]!;
   const last = index === lesson.steps.length - 1;
-
-  function move(direction: -1 | 1) {
-    if (last && direction === 1) return back();
-    display(Math.max(0, index + direction));
+  const src = lesson.page === 'home' ? '/' : '/' + lesson.page;
+  function move(delta: number) {
+    if (last && delta === 1) return (onward ?? back)();
+    if (delta < 0) restart((n) => n + 1);
+    set((i) => Math.max(0, i + delta));
+    fold(false);
   }
-
   useLayoutEffect(() => {
     const dialog = stage.current!;
-    const tip = card.current!;
     dialog.showModal();
-    // In older browsers the same card stays positioned inside the modal.
-    if ('popover' in HTMLElement.prototype) tip.showPopover();
+    function receive(e: MessageEvent) {
+      if (
+        e.source === frame.current?.contentWindow &&
+        e.origin === location.origin &&
+        e.data === 'astra:directory'
+      )
+        back();
+    }
+    window.addEventListener('message', receive);
     return () => {
-      if ('popover' in HTMLElement.prototype && tip.matches(':popover-open')) tip.hidePopover();
+      window.removeEventListener('message', receive);
       dialog.close();
     };
-  }, []);
-
+  }, [back]);
   useLayoutEffect(() => {
-    const tip = card.current!;
-    tip.scrollTop = 0;
-    const dispose = follow(stage.current!, spot.current!, tip);
-    next.current?.focus({ preventScroll: true });
-    return dispose;
-  }, [index]);
-
+    return follow(frame.current!, ring.current!, card.current!, lesson, index, () => set(index + 1), back);
+  }, [lesson, index, round, back]);
   return (
     <dialog
       ref={stage}
-      className={home.previewDialog + ' ' + s.stage}
-      aria-label={lesson.title + '引导'}
-      aria-describedby={instructions}
-      onCancel={(event) => {
-        event.preventDefault();
+      className={s.stage}
+      aria-label={lesson.title}
+      onCancel={(e) => {
+        e.preventDefault();
         back();
       }}
-      onKeyDown={(event) => {
-        if (event.altKey || event.metaKey || event.ctrlKey) return;
-        if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-        event.preventDefault();
-        move(event.key === 'ArrowRight' ? 1 : -1);
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft' && index > 0) move(-1);
+        if (e.key === 'ArrowRight') move(1);
       }}
     >
-      <span id={instructions} hidden>
-        使用左右方向键切换步骤，按 Esc 返回目录。演示不会提交任何操作。
-      </span>
-      <Example lesson={lesson} index={index} />
-      <button
-        ref={spot}
-        className={s.spot}
-        type="button"
-        tabIndex={-1}
-        onClick={() => move(1)}
-        title={last ? '返回目录' : '点高亮处继续'}
-        aria-label={last ? '返回目录' : '查看下一步'}
+      <iframe
+        key={round}
+        ref={frame}
+        title={'模拟操作 · ' + lesson.title}
+        data-astra-practice={role}
+        sandbox="allow-scripts allow-same-origin allow-forms"
+        src={src}
       />
-      <section ref={card} className={s.tip} popover="manual" role="dialog" aria-labelledby={title}>
+      <div ref={ring} hidden className={s.ring} />
+      <section ref={card} className={s.card} data-small={small}>
         <header>
-          <span>
-            演示 · {lesson.title}　{index + 1} / {lesson.steps.length}
-          </span>
-          <DialogCloseButton aria-label="退出引导" onClick={exit} />
-        </header>
-        <div aria-live="polite" aria-atomic="true">
-          <h2 id={title}>{heading}</h2>
-          <p>{detail}</p>
-        </div>
-        <footer>
-          <button type="button" onClick={back}>
-            <MenuIcon name="down" />
-            目录
+          <button onClick={() => fold(!small)} aria-expanded={!small}>
+            {small ? '展开' : '收起'}引导
           </button>
-          {index > 0 && (
-            <Button shape="round" onClick={() => move(-1)}>
+          <strong>
+            练习 · {index + 1} / {lesson.steps.length}
+          </strong>
+          <button onClick={exit}>退出</button>
+        </header>
+        <div hidden={small}>
+          <div aria-live="polite">
+            <h2>{heading}</h2>
+            <p>{body}</p>
+          </div>
+          <small>虚拟数据 · 操作仅在本次练习中生效</small>
+          <footer>
+            <button onClick={back}>目录</button>
+            <button
+              onClick={() => {
+                set(0);
+                restart((n) => n + 1);
+              }}
+            >
+              重来
+            </button>
+            <button disabled={!index} onClick={() => move(-1)}>
               上一步
-            </Button>
-          )}
-          <Button ref={next} shape="round" type="primary" onClick={() => move(1)}>
-            {last ? '知道了' : '下一步'}
-          </Button>
-        </footer>
+            </button>
+            <button className={s.primary} onClick={() => move(1)}>
+              {last ? (onward ? '下一课' : '完成') : '下一步'}
+            </button>
+          </footer>
+        </div>
       </section>
     </dialog>
   );

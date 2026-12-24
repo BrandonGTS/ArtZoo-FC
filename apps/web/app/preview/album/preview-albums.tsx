@@ -1,4 +1,5 @@
 'use client';
+import { practice } from '../help/practice';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { homeOverlay } from '../list-navigation';
@@ -29,7 +30,7 @@ const Albums = createContext<Catalog | null>(null);
 
 async function readFeatured(path: string, signal: AbortSignal) {
   const result = await apiRead<Featured>(path, signal);
-  if (!validFeatured(result)) throw new Error('精选照片暂时无法显示。');
+  if (!practice && !validFeatured(result)) throw new Error('精选照片暂时无法显示。');
   return result;
 }
 

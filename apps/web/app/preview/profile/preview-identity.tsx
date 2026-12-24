@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePracticeRouter as useRouter } from '../help/router';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   createContext,
   useCallback,

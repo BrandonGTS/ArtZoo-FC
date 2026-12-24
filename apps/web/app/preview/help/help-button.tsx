@@ -1,4 +1,5 @@
 'use client';
+import { practice } from './practice';
 
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
@@ -19,7 +20,9 @@ export default function HelpButton() {
         aria-label="帮助"
         aria-haspopup="dialog"
         aria-expanded={!!opened}
-        onClick={() => open(path)}
+        onClick={() =>
+          practice ? window.parent.postMessage('astra:directory', location.origin) : open(path)
+        }
       >
         ?
       </button>

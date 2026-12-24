@@ -1,3 +1,4 @@
+import { practice } from '../../app/preview/help/practice';
 import { markBackgroundRequest, withUserOperation } from '../user-operation';
 import type { ApiError, ApiResult } from '@artzoo/domain';
 
@@ -25,6 +26,11 @@ export async function accountRequest<T>(path: string, options: AccountRequestOpt
 }
 
 async function performAccountRequest<T>(path: string, options: AccountRequestOptions): Promise<T> {
+  if (practice) {
+    const { simulate } = await import('../../app/preview/help/simulate');
+    options.signal?.throwIfAborted();
+    return structuredClone(simulate(practice.role, path, options.body)) as T;
+  }
   let response: Response;
   try {
     const headers: Record<string, string> = {};

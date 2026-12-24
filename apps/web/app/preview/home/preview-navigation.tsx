@@ -2,7 +2,8 @@
 
 import dynamic from 'next/dynamic';
 import { homeOverlay } from '../list-navigation';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePracticeRouter as useRouter } from '../help/router';
+import { usePathname, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
   type ReactNode,
