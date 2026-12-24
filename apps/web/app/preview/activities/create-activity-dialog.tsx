@@ -812,7 +812,7 @@ export default function CreateActivityDialog({
         <form
           id={formId}
           ref={measureCard}
-          className={styles.grid}
+          className={styles.grid + ' ' + styles.activityForm}
           style={formTokens}
           onSubmit={publish}
           aria-busy={busy}
