@@ -389,3 +389,9 @@
   bottom: -0.55rem;
   transform: rotate(225deg);
 }
+
+:global(html[data-theme='dark']) .popup :is(.menu, .inbox) {
+  --activities-paper: var(--artzoo-dialog);
+  background: var(--artzoo-dialog);
+  box-shadow: var(--artzoo-dialog-edge);
+}

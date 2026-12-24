@@ -425,3 +425,12 @@
     grid-row: 2;
   }
 }
+
+:global(html[data-theme='dark']) .modal:global(.ant-modal) .frame {
+  --paper: var(--artzoo-dialog);
+  --activities-paper: var(--artzoo-field);
+}
+
+:global(html[data-theme='dark']) .modal .frame .choices legend {
+  color: var(--ink);
+}

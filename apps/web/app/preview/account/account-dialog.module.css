@@ -466,3 +466,22 @@
     font-size: 1rem;
   }
 }
+
+:global(html[data-theme='dark']) .art {
+  background-color: rgb(22 39 34 / 30%);
+  background-blend-mode: multiply;
+  mask-image: linear-gradient(to right, black 58%, rgb(0 0 0 / 80%) 85%, transparent);
+}
+:global(html[data-theme='dark']) :is(.control, .pair :global(.ant-select)) {
+  background: var(--artzoo-page);
+}
+:global(html[data-theme='dark']) .control input::placeholder,
+:global(html[data-theme='dark']) .pair :global(.ant-select-placeholder) {
+  color: var(--artzoo-secondary);
+}
+
+@media (width<=46.25rem) {
+  :global(html[data-theme='dark']) .art {
+    mask-image: linear-gradient(to bottom, black 40%, transparent);
+  }
+}

@@ -250,3 +250,8 @@
     width: 3.5rem;
   }
 }
+
+:global(html[data-theme='dark']) .page .heading {
+  background-color: var(--activities-paper);
+  background-blend-mode: normal, normal, soft-light;
+}

@@ -41,10 +41,22 @@ html[data-theme='dark'] {
   --artzoo-warning: #f6cd86;
   --artzoo-info: #a5dce6;
   --artzoo-shadow: #030b08;
+  --artzoo-dialog: #30443e;
+  --artzoo-field: #20332b;
+  --artzoo-photo-mask: rgb(2 8 6 / 90%);
+  --artzoo-dialog-line: #536b60;
+  --artzoo-scrim: rgb(2 9 7 / 76%);
+  --artzoo-dialog-edge:
+    0 0 0 1px rgb(192 225 206 / 29%), 0 8px 24px rgb(0 6 4 / 32%), 0 28px 80px rgb(0 6 4 / 47%);
+  --artzoo-art-fade: radial-gradient(ellipse closest-side, black 22%, rgb(0 0 0 / 86%) 48%, transparent 99%);
+
   --feedback-success: #1e392b;
   --feedback-error: #442c2b;
   --feedback-warning: #403623;
   --feedback-info: #20373b;
+}
+html[data-theme='dark'] .ant-modal-root .ant-modal-mask {
+  background-color: var(--artzoo-scrim);
 }
 * {
   box-sizing: border-box;

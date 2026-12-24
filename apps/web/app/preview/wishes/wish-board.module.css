@@ -1713,10 +1713,21 @@
 
 :global(html[data-theme='dark']) .root :is([data-detail], :global(.wb-compose-paper), :global(.wb-sheet)) {
   background:
-    linear-gradient(135deg, #20332bf5, #1a2b25f7),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--artzoo-dialog) 96%, transparent),
+      color-mix(in srgb, var(--artzoo-dialog) 91%, var(--artzoo-page))
+    ),
     var(--wb-surface-art, var(--wb-art-vellum)) center/cover;
   color: var(--wb-ink);
-  border-color: var(--line);
+  border-color: var(--artzoo-dialog-line);
+  box-shadow: var(--artzoo-dialog-edge);
+}
+:global(html[data-theme='dark'])
+  .root
+  :global(.wb-board):not([data-paper-motion='flight'])
+  :is(:global(.wb-detail-layer), :global(.wb-compose-layer)) {
+  background-color: rgb(6 15 12 / 58%);
 }
 :global(html[data-theme='dark']) .root :is(.boardActions, .sign) {
   --wb-astra-paper: #faf2df;

@@ -1183,3 +1183,26 @@
     min-block-size: 2lh;
   }
 }
+
+/* Keep the elevated palette on the portal, not its underlying page. */
+:global(html[data-theme='dark']) .previewDialog:global(.ant-modal) {
+  --artzoo-surface: var(--artzoo-dialog);
+  --activities-paper: var(--artzoo-dialog);
+  --line: var(--artzoo-dialog-line);
+}
+:global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-modal-container) {
+  box-shadow: var(--artzoo-dialog-edge);
+}
+
+:global(html[data-theme='dark'])
+  :is(.preview, .previewDialog)
+  img[src$='/artzoo/preview/profile/album.webp'] {
+  mask-image: var(--artzoo-art-fade);
+  filter: brightness(0.74) saturate(0.8);
+}
+
+:global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-input-show-count-suffix),
+:global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-input-data-count),
+:global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-form-item-extra) {
+  color: var(--artzoo-secondary);
+}

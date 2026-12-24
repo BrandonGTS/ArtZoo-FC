@@ -115,6 +115,7 @@ export const nightTheme: ThemeConfig = {
     colorTextHeading: '#ecf5df',
     colorTextSecondary: '#b6c7ba',
     colorTextDisabled: '#91a296',
+    colorTextPlaceholder: '#a6b9ae',
     colorBorder: '#789285',
     colorBorderSecondary: '#476054',
     colorSplit: '#476054',

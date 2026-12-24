@@ -630,3 +630,24 @@
 .dialog:focus-visible {
   outline-width: 0;
 }
+
+:global(html[data-theme='dark']) :is(.dialog, .registrationDialog) {
+  --activities-paper: var(--artzoo-dialog);
+  --line: var(--artzoo-dialog-line);
+  box-shadow: var(--artzoo-dialog-edge);
+}
+:global(html[data-theme='dark']) :is(.dialog, .registrationDialog)::backdrop {
+  background: var(--artzoo-scrim);
+}
+:global(html[data-theme='dark']) .dialog::after {
+  content: '';
+  position: absolute;
+  inset: var(--detail-clip-top) 0 0;
+  border-radius: var(--card-radius);
+  box-shadow: inset 0 0 0 1px var(--artzoo-dialog-line);
+  pointer-events: none;
+}
+:global(html[data-theme='dark']) .coverBackdrop {
+  background-color: var(--artzoo-dialog);
+  background-blend-mode: normal, normal, soft-light;
+}

@@ -331,3 +331,12 @@
     outline: 2px solid Highlight;
   }
 }
+
+:global(html[data-theme='dark']) .profile .cover {
+  mask-image: linear-gradient(90deg, transparent 46%, rgb(0 0 0 / 65%) 80%, rgb(0 0 0 / 33%));
+}
+@media (width < 30rem) {
+  :global(html[data-theme='dark']) .profile .cover {
+    mask-image: linear-gradient(90deg, transparent 58%, rgb(0 0 0 / 54%) 87%, rgb(0 0 0 / 30%));
+  }
+}
