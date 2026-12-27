@@ -1,3 +1,4 @@
+import { requestSignal } from '../shared/request-signal';
 import { markBackgroundRequest, withUserOperation } from '../user-operation';
 import type { ApiError, ApiResult } from '@artzoo/domain';
 
@@ -18,13 +19,24 @@ type AccountRequestOptions = {
 };
 
 export async function accountRequest<T>(path: string, options: AccountRequestOptions = {}): Promise<T> {
-  const request = () => performAccountRequest<T>(path, options);
+  const request = async () => {
+    const pending = requestSignal(options.signal, 20_000);
+    try {
+      return await performAccountRequest<T>(path, options, pending.signal);
+    } finally {
+      pending.dispose();
+    }
+  };
   return (options.userInitiated ?? Boolean(options.method))
     ? withUserOperation(request, { signal: options.signal })
     : request();
 }
 
-async function performAccountRequest<T>(path: string, options: AccountRequestOptions): Promise<T> {
+async function performAccountRequest<T>(
+  path: string,
+  options: AccountRequestOptions,
+  signal: AbortSignal
+): Promise<T> {
   let response: Response;
   try {
     const headers: Record<string, string> = {};
@@ -39,9 +51,7 @@ async function performAccountRequest<T>(path: string, options: AccountRequestOpt
       cache: 'no-store',
       headers: options.method || options.viewer ? headers : undefined,
       body: options.method ? JSON.stringify(options.body ?? {}) : undefined,
-      signal: options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)])
-        : AbortSignal.timeout(20_000)
+      signal
     };
     response = await fetch(path, options.userInitiated === false ? markBackgroundRequest(init) : init);
   } catch (error) {

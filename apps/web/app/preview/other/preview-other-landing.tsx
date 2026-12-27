@@ -9,7 +9,7 @@ const LotteryBoard = dynamic(() => import('../lotteries/lottery-board'));
 export default function PreviewOtherLanding({ page }: { page: PreviewOtherPage }) {
   const announcement = '暂无公告';
   return (
-    <main className={styles.pageContent}>
+    <div className={styles.pageContent}>
       {page.id === 'wishes' ? (
         <>
           <link
@@ -22,6 +22,6 @@ export default function PreviewOtherLanding({ page }: { page: PreviewOtherPage }
       ) : (
         <LotteryBoard announcement={announcement} />
       )}
-    </main>
+    </div>
   );
 }

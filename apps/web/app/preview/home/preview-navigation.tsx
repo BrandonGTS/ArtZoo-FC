@@ -12,13 +12,7 @@ import {
   useRef,
   useState
 } from 'react';
-import {
-  getPreviewPage,
-  getStandalonePage,
-  isPreviewOtherPage,
-  type PreviewPage,
-  previewPages
-} from '../preview-pages';
+import { getPreviewPage, getStandalonePage, type PreviewPage, previewPages } from '../preview-pages';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { canNavigate } from '../use-offline';
 import { cardWheelDelta } from './card-carousel';
@@ -417,11 +411,7 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
         onNavigate={standalone ? (target) => router.push(target.href) : (target) => moveTo(target)}
       />
 
-      <div
-        className={styles.previewViewport}
-        ref={viewportRef}
-        role={isPreviewOtherPage(page) ? undefined : 'main'}
-      >
+      <div className={styles.previewViewport} ref={viewportRef} role="main">
         <div className="site-backdrop" aria-hidden="true">
           <div className="backdrop-paper" />
           <div className="backdrop-animals" />

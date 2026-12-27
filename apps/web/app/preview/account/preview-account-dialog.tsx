@@ -1,6 +1,7 @@
 'use client';
 
 import { ConfigProvider } from 'antd';
+import { welcome } from './login-assets';
 import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
@@ -15,7 +16,7 @@ import type { InviteResult } from '../management/desk';
 import s from './account-dialog.module.css';
 
 const GuestContact = dynamic(() => import('../contact/guest-contact'), { ssr: false });
-const welcome = '/artzoo/preview/profile/welcome.webp';
+
 const headings = {
   login: ['Welcome', 'Back', '欢迎回来！'],
   checking: ['Please', 'Wait', '正在确认账号状态'],
@@ -46,14 +47,7 @@ export default function PreviewAccountDialog() {
     }
     if (!logged && dialog !== 'issued') return <AccountDialog key={dialog} entry={dialog} />;
   }
-  return (
-    !logged && (
-      <>
-        <link rel="prefetch" as="image" href={welcome} />
-        <GuestContact />
-      </>
-    )
-  );
+  return !logged && <GuestContact />;
 }
 
 function IssuedInvitation({ token }: { token: string }) {

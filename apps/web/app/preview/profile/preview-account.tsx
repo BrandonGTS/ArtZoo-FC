@@ -20,6 +20,7 @@ import { currentGreeting } from './greeting-client';
 import MenuIcon from './menu-icon';
 import type { Notice } from '../messages/inbox';
 import { useInboxState } from '../messages/use-inbox';
+import { prepareLogin } from '../account/login-assets';
 import home from '../home/home-preview.module.css';
 import s from './account.module.css';
 
@@ -342,7 +343,14 @@ export function AccountActions({ shortcuts }: { shortcuts?: InboxShortcut[] }) {
         >
           联系我们
         </button>
-        <button className={home.login} type="button" onClick={openLogin}>
+        <button
+          className={home.login}
+          type="button"
+          onFocus={prepareLogin}
+          onPointerEnter={prepareLogin}
+          onPointerDown={prepareLogin}
+          onClick={openLogin}
+        >
           登录
         </button>
       </>

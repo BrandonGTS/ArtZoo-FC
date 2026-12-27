@@ -169,16 +169,14 @@ function LikeButton({
   onLike(): Promise<void>;
 }) {
   const { logged, hintLogin } = usePreviewIdentity();
-  const countId = useId();
   const [busy, setBusy] = useState(false);
 
   return (
     <button
       type="button"
       className={styles.cardAction}
-      aria-label={label}
+      aria-label={label + ' ' + count}
       aria-pressed={liked}
-      aria-describedby={countId}
       aria-busy={busy}
       aria-disabled={busy}
       onClick={async () => {
@@ -193,7 +191,7 @@ function LikeButton({
       }}
     >
       <DailyActionIcon kind="like" active={liked} />
-      <span id={countId}>{count}</span>
+      <span>{count}</span>
     </button>
   );
 }

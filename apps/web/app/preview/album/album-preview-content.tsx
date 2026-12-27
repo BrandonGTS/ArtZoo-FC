@@ -217,7 +217,7 @@ export default function AlbumPreviewContent() {
                   <button
                     type="button"
                     className={styles.albumCard}
-                    aria-label={'打开相册：' + item.name}
+                    aria-label={'打开相册：' + item.name + ' ' + item.date + ' ' + item.count + '张'}
                     data-album-card={item.id}
                     onClick={() => {
                       remember({
@@ -242,9 +242,9 @@ export default function AlbumPreviewContent() {
                       )}
                     </span>
                     <span className={styles.caption}>
-                      <strong title={item.name}>{item.name}</strong>
+                      <strong title={item.name}>{item.name}</strong>{' '}
                       <span className={styles.meta}>
-                        {item.date}
+                        {item.date}{' '}
                         <span className={styles.quantity}>
                           <span className={styles.separator}> · </span>
                           <svg

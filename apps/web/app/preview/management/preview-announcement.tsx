@@ -43,7 +43,7 @@ export default function PreviewAnnouncement() {
         inert={holding}
         aria-busy={holding}
         aria-haspopup="dialog"
-        aria-label={'查看全文，公会公告 ' + excerpt}
+        aria-label={'公会公告' + excerpt + '查看全文'}
         onClick={(event) => show(event.currentTarget)}
       >
         <span className={home.mobileNoticeLabel} aria-hidden="true">
