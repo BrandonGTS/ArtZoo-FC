@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { FeatureBoundary } from '../page-state';
-import PreviewHeader from '../preview-header';
+import PreviewHeader, { PreviewPageTitle } from '../preview-header';
 import AlbumPreview from './album-preview';
 import EventPreview from '../../../components/home-activities';
 import styles from './home-preview.module.css';
@@ -11,17 +11,7 @@ export default function PreviewContent({ empty, children }: { empty?: string; ch
     <>
       <div className={styles.content} inert={!!children}>
         <PreviewHeader>
-          <div className={styles.hero}>
-            <h1 className={styles.visuallyHidden}>公会手记</h1>
-            <div className={styles.titleGroup}>
-              <div className={styles.title} lang="en" aria-hidden="true">
-                Guild <em>Journal</em>
-              </div>
-            </div>
-            <p className={styles.subtitle} aria-hidden="true">
-              公会手记
-            </p>
-          </div>
+          <PreviewPageTitle title="公会手记" />
         </PreviewHeader>
 
         <section id="featured" className={styles.features} aria-label="公会精选">
