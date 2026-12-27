@@ -19,7 +19,8 @@ import PreviewOperationIcon from '../preview-operation-icon';
 import { displayPrizeImage } from './ticket-state';
 import { canViewDraw, prizeFor } from './reveal-client';
 import { publicDraw, personalDraw, matchingWinners, type DrawRow } from './draw-ui';
-import { Stamps } from './ticket';
+import { useLotteryPhone } from './use-lottery-phone';
+import { Stamps, TicketFace } from './ticket';
 import { useCheckin } from './checkin';
 import { moderationError } from './lottery-client';
 import { useOffline, offlineDraft } from '../use-offline';
@@ -227,7 +228,12 @@ function MyEntry({ row, now, busy, act, confirmLeave }: EntryProps) {
   );
 }
 
-function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view' | 'scratch'>) {
+function TicketBody({
+  phone,
+  view,
+  scratch,
+  ...entry
+}: EntryProps & Pick<Props, 'view' | 'scratch'> & { phone: boolean }) {
   const { row, now } = entry;
   const [roster, showRoster] = useState(view === 'winners');
   const page = useRef<HTMLDivElement>(null);
@@ -236,6 +242,16 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
   const personal = personalDraw(row, access.signed);
   const prize = prizeFor(row, access.signed);
   const winners = roster && result;
+  const status =
+    row.state === 'CANCELLED'
+      ? '已取消'
+      : row.state === 'DRAWN'
+        ? '已开奖'
+        : now >= Date.parse(row.drawAt)
+          ? '等待开奖'
+          : row.kind === 'MONTHLY'
+            ? '统计中'
+            : '进行中';
   const creator = row.creator.displayName || '发起人';
   const stamp = result?.processedAt ?? row.drawAt;
   const { date, weekday, time } = formatPreviewDateTime(stamp);
@@ -254,27 +270,46 @@ function TicketBody({ view, scratch, ...entry }: EntryProps & Pick<Props, 'view'
       role="region"
       aria-label={winners ? '公开开奖结果' : '抽奖详情内容'}
     >
-      <header className={activity.heading + ' ' + styles.heading}>
-        <div className={activity.headingTags}>
-          <span className={tags.statusTag}>{row.kind === 'MONTHLY' ? '签到抽奖' : '普通抽奖'}</span>
-          <span className={tags.statusTag}>
-            {row.state === 'CANCELLED'
-              ? '已取消'
-              : row.state === 'DRAWN'
-                ? '已开奖'
-                : now >= Date.parse(row.drawAt)
-                  ? '等待开奖'
-                  : row.kind === 'MONTHLY'
-                    ? '统计中'
-                    : '进行中'}
-          </span>
+      {phone && !winners ? (
+        <div className={ticket.grid + ' ' + styles.stub}>
+          <article className={ticket.ticket} data-kind={row.kind}>
+            <TicketFace
+              title={row.title}
+              creator={creator}
+              prizes={row.prizes}
+              monthly={row.kind === 'MONTHLY'}
+            />
+            <div className={ticket.end}>
+              <time dateTime={stamp}>
+                <strong>
+                  {toBeijingParts(stamp).month}.{String(toBeijingParts(stamp).day).padStart(2, '0')}
+                </strong>
+                {time}
+              </time>
+              {row.state === 'OPEN' &&
+              row.mine.state === 'ACTIVE' &&
+              row.mine.eligible &&
+              now < Date.parse(row.drawAt) ? (
+                <b className={ticket.seal}>已参加</b>
+              ) : (
+                <span className={ticket.tear}>{status}</span>
+              )}
+            </div>
+          </article>
         </div>
-        <h2>{winners ? '公开开奖结果' : row.title}</h2>
-        <p>
-          {winners ? row.title + ' · ' : ''}
-          {creator} 发起
-        </p>
-      </header>
+      ) : (
+        <header className={activity.heading + ' ' + styles.heading}>
+          <div className={activity.headingTags}>
+            <span className={tags.statusTag}>{row.kind === 'MONTHLY' ? '签到抽奖' : '普通抽奖'}</span>
+            <span className={tags.statusTag}>{status}</span>
+          </div>
+          <h2>{winners ? '公开开奖结果' : row.title}</h2>
+          <p>
+            {winners ? row.title + ' · ' : ''}
+            {creator} 发起
+          </p>
+        </header>
+      )}
       <div className={activity.body + ' ' + styles.body}>
         <div className={activity.info}>
           {winners ? <Winners result={winners} /> : <PrizeList row={row} />}
@@ -364,6 +399,8 @@ type Confirmation = 'leave' | 'cancel' | 'moderate';
 
 export default function LotteryDialog(props: Props) {
   const { view, row, busy, change, close } = props;
+  const { phone, toolbar } = useLotteryPhone();
+  const pull = useRef<number | null>(null);
   const now = Date.parse(row.serverNow);
   const { access } = usePreviewAccount();
   const { dialog } = usePreviewIdentity();
@@ -422,7 +459,19 @@ export default function LotteryDialog(props: Props) {
       <DetailModal
         open
         title={row.title}
-        width={860}
+        width={phone ? '100%' : 860}
+        style={
+          phone
+            ? {
+                position: 'fixed',
+                top: 'auto',
+                bottom: 'calc(100dvh - var(--lottery-top, 0px) - var(--lottery-height, 100dvh))',
+                left: 0,
+                margin: 0,
+                maxWidth: 'none'
+              }
+            : undefined
+        }
         onCancel={close}
         footer={null}
         keyboard={!secondary && !busy}
@@ -430,13 +479,22 @@ export default function LotteryDialog(props: Props) {
         focusable={{ trap: !secondary }}
         wrapProps={{ inert: secondary }}
         closable={{ disabled: busy }}
-        className={home.previewDialog + ' ' + daily.detailDialog + ' ' + ticket.palette + ' ' + styles.dialog}
+        className={
+          home.previewDialog +
+          ' ' +
+          daily.detailDialog +
+          ' ' +
+          ticket.palette +
+          ' ' +
+          styles.dialog +
+          (phone ? ' ' + styles.drawer : '')
+        }
         classNames={{ header: home.visuallyHidden }}
         styles={{
           container: {
             background: 'var(--activities-paper)',
             padding: 0,
-            borderRadius: 'var(--card-radius)'
+            borderRadius: phone ? '1.5rem 1.5rem 0 0' : 'var(--card-radius)'
           },
           close: { insetBlockStart: 'var(--detail-control-top)', insetInlineEnd: 'var(--detail-control-end)' }
         }}
@@ -459,7 +517,32 @@ export default function LotteryDialog(props: Props) {
             </ConfigProvider>
           </div>
         )}
+        {phone && (
+          <div className={styles.mobileHeader} ref={toolbar}>
+            <span
+              className={styles.grip}
+              aria-hidden="true"
+              onPointerDown={(e) => {
+                if (e.isPrimary && e.button === 0) {
+                  pull.current = e.clientY;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }
+              }}
+              onPointerCancel={() => {
+                pull.current = null;
+              }}
+              onPointerUp={(e) => {
+                if (!e.isPrimary) return;
+                const y = pull.current;
+                pull.current = null;
+                if (y !== null && e.clientY - y > 65 && !busy && !secondary) close();
+              }}
+            />
+            抽奖详情
+          </div>
+        )}
         <TicketBody
+          phone={phone}
           row={row}
           now={now}
           view={view}

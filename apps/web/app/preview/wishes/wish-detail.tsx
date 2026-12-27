@@ -18,6 +18,7 @@ import { Discussion, useDiscussion } from '../../../components/discussion-commen
 import { useWishDetail, type DetailProps } from './use-wish-detail';
 import type { WishReply } from './wish-session';
 import control from '../preview-icon-controls.module.css';
+import { usePaperViewport } from './use-paper-viewport';
 import styles from './wish-board.module.css';
 
 function InterestList({ wishId, count }: { wishId: string; count: number }) {
@@ -95,6 +96,8 @@ function Sheet(props: DetailProps) {
   const [deleting, ask] = useState<Removal>();
   const returnFocus = useRef<HTMLElement | null>(null);
   const back = useRef<HTMLButtonElement>(null);
+  usePaperViewport(back);
+  const dragStart = useRef<number | null>(null);
   function menu(reply?: WishReply) {
     const target = reply ?? wish;
     if (!target) return null;
@@ -124,6 +127,24 @@ function Sheet(props: DetailProps) {
     <>
       {contextHolder}
       <div className="wb-detail-toolbar">
+        <span
+          className={styles.grip}
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (!event.isPrimary || event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            dragStart.current = event.clientY;
+          }}
+          onPointerCancel={() => {
+            dragStart.current = null;
+          }}
+          onPointerUp={(event) => {
+            if (!event.isPrimary) return;
+            const start = dragStart.current;
+            dragStart.current = null;
+            if (start !== null && event.clientY - start > 65) onClose();
+          }}
+        />
         {wish && <span className="wb-detail-category">{wish.category}</span>}
         <div className={'wb-toolbar-end ' + control.menu}>
           {wish && menu()}
@@ -197,21 +218,37 @@ function Sheet(props: DetailProps) {
           <section className={styles.participation} aria-label="心愿参与">
             <h3>感兴趣的成员</h3>
             <div className="wb-actions">
-              {wish.mine ? (
-                <span className={styles.owner}>我的心愿</span>
-              ) : (
-                <button
-                  className="wb-interest"
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={wish.interested}
-                  title={wish.interested ? '取消感兴趣' : undefined}
-                  onClick={() => (logged ? void detail.interest() : hintLogin('参与心愿'))}
-                >
-                  <MenuIcon name="heart" solid={wish.interested} />
-                  {!logged ? '登录后参与' : wish.interested ? '已感兴趣' : '感兴趣'}
-                </button>
-              )}
+              <div className={styles.dock}>
+                {!logged && (
+                  <button
+                    type="button"
+                    className={styles.replyShortcut}
+                    onClick={(event) =>
+                      event.currentTarget
+                        .closest('[data-detail]')
+                        ?.querySelector('.wb-discussion')
+                        ?.scrollIntoView({ block: 'start' })
+                    }
+                  >
+                    查看回复
+                  </button>
+                )}
+                {wish.mine ? (
+                  <span className={styles.owner}>我的心愿</span>
+                ) : (
+                  <button
+                    className="wb-interest"
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={wish.interested}
+                    title={wish.interested ? '取消感兴趣' : undefined}
+                    onClick={() => (logged ? void detail.interest() : hintLogin('参与心愿'))}
+                  >
+                    <MenuIcon name="heart" solid={wish.interested} />
+                    {!logged ? '登录后参与' : wish.interested ? '已感兴趣' : '感兴趣'}
+                  </button>
+                )}
+              </div>
               {wish.activity && (
                 <RelatedLink
                   source={'wish:' + id}

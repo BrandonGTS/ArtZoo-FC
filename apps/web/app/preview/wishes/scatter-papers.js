@@ -54,7 +54,15 @@ function paperPosition(note, space) {
   return { x, y: Number(drop) * (x > space.besideActions ? space.aboveActions : space.travelY) };
 }
 
+export function isPaperGrid(surface) {
+  return surface.ownerDocument?.defaultView?.getComputedStyle(surface).display === 'grid';
+}
+
 export function layoutPapers(surface, actions) {
+  if (isPaperGrid(surface)) {
+    updateReadablePapers(surface, surface.getBoundingClientRect());
+    return;
+  }
   const field = surface.getBoundingClientRect();
   const corner = actions.getBoundingClientRect();
   const positions = Array.from(surface.querySelectorAll('.wb-note'), (note) => {
@@ -241,6 +249,11 @@ export function scatterPapers(surface, actions, animate = false) {
     if (depth < 3) note.dataset.narrowY = [0.45, 0, 0.9][depth] + best.y * 0.1;
     else delete note.dataset.narrowY;
     note.style.setProperty('--wb-paper-layer', i + 1);
+  }
+  if (isPaperGrid(surface)) {
+    // Put unseen sheets first in both reading and keyboard order.
+    surface.append(...stack.reverse());
+    surface.scrollTop = 0;
   }
   layoutPapers(surface, actions);
   for (const note of stack) {

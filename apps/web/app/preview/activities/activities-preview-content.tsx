@@ -1,5 +1,6 @@
 'use client';
 
+import styles from './activities-preview.module.css';
 import { beijingDateKey } from '@artzoo/domain';
 import { Button } from 'antd';
 import { usePathname } from 'next/navigation';
@@ -101,10 +102,21 @@ export function ActivityRoute({ path, form }: { path: string; form?: CalendarFor
 export default function ActivitiesPreviewContent() {
   const path = usePathname().toLowerCase();
   const ready = useHydrated();
+  const { access } = usePreviewAccount();
   return (
     <div className={homeStyles.pageContent}>
       <PreviewHeader>
-        <PreviewPageTitle section="Events" title="活动广场" />
+        <PreviewPageTitle title="活动广场" />
+        {access.canHost && (
+          <button
+            className={styles.mobileCreate}
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => openDetail('/activities/new')}
+          >
+            ＋ 创建活动
+          </button>
+        )}
       </PreviewHeader>
       {ready && (
         <ActivitiesCalendar>

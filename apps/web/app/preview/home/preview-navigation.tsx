@@ -201,15 +201,15 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
     const activeControl = getPreviewNavControl(nav, from);
     const nextControl = getPreviewNavControl(nav, page);
     if (nav && highlight && activeControl && nextControl && activeControl !== nextControl) {
-      const navTop = nav.getBoundingClientRect().top - nav.scrollTop;
+      const bounds = nav.getBoundingClientRect();
+      const position = (control: HTMLElement) => {
+        const rect = control.getBoundingClientRect();
+        const x = rect.left - bounds.left + nav.scrollLeft;
+        const y = rect.top - bounds.top + nav.scrollTop;
+        return { transform: `translate(${x}px, ${y}px)` };
+      };
       animations.push(
-        highlight.animate(
-          [
-            translate(activeControl.getBoundingClientRect().top - navTop),
-            translate(nextControl.getBoundingClientRect().top - navTop)
-          ],
-          options
-        ),
+        highlight.animate([position(activeControl), position(nextControl)], options),
         activeControl.animate([{ color: 'var(--ink)' }, { color: 'var(--cream)' }], options),
         nextControl.animate([{ color: 'var(--cream)' }, { color: 'var(--ink)' }], options)
       );
@@ -224,6 +224,21 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
     void enter.finished.then(clear, clear);
     return clear;
   }, [page, pageIndex, accountId, detail, standalone]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    const viewport = window.visualViewport;
+    if (!root || !viewport) return;
+    const update = () => {
+      root.toggleAttribute(
+        'data-keyboard',
+        viewport.scale === 1 && window.innerHeight - viewport.height > 100
+      );
+    };
+    viewport.addEventListener('resize', update);
+    update();
+    return () => viewport.removeEventListener('resize', update);
+  }, []);
 
   useEffect(() => {
     const root = rootRef.current;

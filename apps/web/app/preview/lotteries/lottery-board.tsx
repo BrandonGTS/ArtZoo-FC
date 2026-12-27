@@ -6,7 +6,16 @@ import { useListState } from '../list-history';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Button, ConfigProvider } from 'antd';
-import { startTransition, Suspense, useEffect, useState } from 'react';
+import {
+  Fragment,
+  startTransition,
+  Suspense,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react';
 import { isMemberId } from '@artzoo/domain';
 import { useHydrated } from '../../../components/account/use-hydrated';
 import DetailModal from '../detail-modal';
@@ -52,6 +61,22 @@ function Catalog({ announcement }: { announcement: string }) {
   const category = completed ? 'completed' : scratching ? 'pending' : 'ongoing';
   const [query, setQuery] = useListState('query', '');
   const search = query.trim();
+  const [searchOpen, setSearchOpen] = useState(!!search);
+  const searchId = useId();
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (searchOpen && searchToggle.current === document.activeElement)
+      searchBox.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [searchOpen]);
+  const [phone, setPhone] = useState(false);
+  useLayoutEffect(() => {
+    const media = matchMedia('(width < 37.5rem)');
+    const sync = () => setPhone(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   const [page, setPage] = useListState('page', 1);
   const [view, setView] = useState<{ id: string; mode: TicketView }>();
   const [target, setTarget] = useState<string | undefined>(id);
@@ -72,6 +97,12 @@ function Catalog({ announcement }: { announcement: string }) {
   );
   const { data, category: visible } = display;
   const rows = data?.items ?? [];
+  const ongoing =
+    phone && visible === 'ongoing'
+      ? [...rows].sort((a, b) => Number(b.kind === 'MONTHLY') - Number(a.kind === 'MONTHLY'))
+      : rows;
+  const split =
+    phone && ongoing[0]?.kind === 'MONTHLY' ? ongoing.findIndex((row) => row.kind !== 'MONTHLY') : -1;
   const count = data?.pending ?? 0;
   const detail = selected.rows[0];
   const close = () =>
@@ -109,26 +140,28 @@ function Catalog({ announcement }: { announcement: string }) {
   return (
     <>
       <PreviewHeader announcement={announcement}>
-        <div className={home.hero}>
-          <h1 className={home.visuallyHidden}>抽奖</h1>
-          <div className={home.title} lang="en" aria-hidden="true">
-            Guild <em>Lottery</em>
-          </div>
-        </div>
+        <h1 className={home.visuallyHidden}>抽奖</h1>
       </PreviewHeader>
       {contextHolder}
       <div className={styles.tools + ' ' + styles.palette + ' ' + creation.createTools}>
         <div className={home.subtitle + ' ' + styles.categories}>
           <CollectionTabs
             variant="secondary"
-            className={album.categories}
+            className={album.categories + ' ' + home.headingTabs}
             tabs={[
               { key: 'ongoing', label: '进行中' },
               {
                 key: 'pending',
                 label: <>待揭晓{count > 0 && <span className={styles.badge}>{count}</span>}</>
               },
-              { key: 'completed', label: '历史抽奖' }
+              {
+                key: 'completed',
+                label: (
+                  <>
+                    历史<span className={styles.historySuffix}>抽奖</span>
+                  </>
+                )
+              }
             ].filter(({ key }) => access.signed || key !== 'pending')}
             activeKey={category}
             onTabChange={(value) =>
@@ -143,18 +176,61 @@ function Catalog({ announcement }: { announcement: string }) {
             }
           />
         </div>
-        <CollectionSearch
-          className={daily.searchField}
-          query={query}
-          onSearch={filter}
-          onClear={() => filter('')}
-          maxLength={80}
-          searchLabel="搜索抽奖标题"
-          placeholder="搜索抽奖"
-        />
+        <button
+          ref={searchToggle}
+          className={album.searchToggle}
+          type="button"
+          aria-label={searchOpen ? '收起搜索' : '展开搜索'}
+          aria-controls={searchId}
+          aria-expanded={searchOpen}
+          data-filtered={!!search || undefined}
+          onClick={() => setSearchOpen(!searchOpen)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="19"
+            height="19"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path
+              d={searchOpen ? 'M5 5l14 14M19 5L5 19' : 'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'}
+            />
+          </svg>
+        </button>
+        <search
+          ref={searchBox}
+          id={searchId}
+          data-open={searchOpen || undefined}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && searchToggle.current?.offsetWidth) {
+              setSearchOpen(false);
+              searchToggle.current.focus();
+            }
+          }}
+          className={styles.searchBox}
+          aria-label="抽奖"
+        >
+          <CollectionSearch
+            className={daily.searchField}
+            query={query}
+            onSearch={filter}
+            onClear={() => filter('')}
+            maxLength={80}
+            searchLabel="搜索抽奖标题"
+            placeholder="搜索抽奖"
+          />
+        </search>
         {access.canCreateLottery && (
-          <button className={styles.create} onClick={() => openDetail('/lotteries/new')}>
-            ＋ 发起抽奖
+          <button
+            aria-label="发起抽奖"
+            className={styles.create}
+            onClick={() => openDetail('/lotteries/new')}
+          >
+            ＋<span className={album.createLabel}> 发起抽奖</span>
           </button>
         )}
       </div>
@@ -182,16 +258,18 @@ function Catalog({ announcement }: { announcement: string }) {
       ) : rows.length ? (
         visible === 'ongoing' ? (
           <div inert={holding} aria-busy={holding} className={styles.grid + ' ' + styles.palette}>
-            {rows.map((row) => (
-              <Ticket
-                key={row.id}
-                row={row}
-                busy={list.busy}
-                blocked={list.offline || (!holding && list.loading)}
-                join={() => void change(row.id, 'join')}
-                open={openTicket(row.id)}
-                revealed={false}
-              />
+            {ongoing.map((row, index) => (
+              <Fragment key={row.id}>
+                {index === split && <div className={styles.group}>其他抽奖</div>}
+                <Ticket
+                  row={row}
+                  busy={list.busy}
+                  blocked={list.offline || (!holding && list.loading)}
+                  join={() => void change(row.id, 'join')}
+                  open={openTicket(row.id)}
+                  revealed={false}
+                />
+              </Fragment>
             ))}
           </div>
         ) : (

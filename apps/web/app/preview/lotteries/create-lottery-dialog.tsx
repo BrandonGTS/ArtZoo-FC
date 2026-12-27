@@ -22,11 +22,13 @@ import { errorDetail } from '../client';
 import type { MediaProgress } from '../media-client';
 import { prizeFile, type LotteryDraft, type PrizePhoto } from './lottery-create';
 import { lotteryPublisher, openPublished } from './lottery-create-session';
+import DiscardDraftModal from '../discard-draft-modal';
 import PaperModal, { DialogCloseButton } from '../../../components/ui/paper-modal';
 import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
 import activity from '../activities/create-activity-dialog.module.css';
 import detail from '../activities/activity-detail-dialog.module.css';
+import { useLotteryPhone } from './use-lottery-phone';
 import { Stamps, TicketFace } from './ticket';
 import ticket from './tickets.module.css';
 import styles from './create-lottery-dialog.module.css';
@@ -521,12 +523,39 @@ function Prizes({ model }: { model: Publication }) {
   );
 }
 
-function Preview({ model }: { model: Publication }) {
+function Publish({ model, phone = false }: { model: Publication; phone?: boolean }) {
+  const { pending, busy, progress, offline, winners } = model;
+  return (
+    <button
+      type={pending || phone ? 'button' : 'submit'}
+      aria-busy={busy}
+      disabled={busy || offline || winners > 1000}
+      onClick={pending ? () => void model.submit() : phone ? () => model.form.submit() : undefined}
+      className={detail.register + ' ' + activity.publish}
+    >
+      {busy
+        ? pending
+          ? '正在核对…'
+          : progress && progress.completed < progress.count
+            ? '正在上传…'
+            : '正在发布…'
+        : pending
+          ? '核对并重试'
+          : phone
+            ? '确认发布'
+            : '发布抽奖'}
+    </button>
+  );
+}
+function Preview({ model, phone }: { model: Publication; phone: boolean }) {
   const { values, monthly, prizes, winners, offline, pending, busy, progress, error } = model;
   const date = values.drawDate;
   const target = monthly ? values.minDays : null;
   return (
-    <aside className={activity.preview + ' ' + styles.preview} aria-label="抽奖券预览">
+    <aside
+      className={activity.preview + ' ' + styles.preview + (phone ? ' ' + ticket.grid : '')}
+      aria-label="抽奖券预览"
+    >
       <h3>抽奖券预览</h3>
       <article className={ticket.ticket} data-kind={values.kind}>
         <TicketFace
@@ -572,7 +601,39 @@ function Preview({ model }: { model: Publication }) {
             {prizes.length} 项 · {winners} 份
           </dd>
         </div>
+        {phone && (
+          <>
+            {monthly && (
+              <div>
+                <dt>签到月份</dt>
+                <dd>{values.month?.format('YYYY年MM月')}</dd>
+              </div>
+            )}
+            <div>
+              <dt>开奖时间（北京时间）</dt>
+              <dd>{date?.format('YYYY-MM-DD HH:mm')}</dd>
+            </div>
+          </>
+        )}
       </dl>
+      {phone && (
+        <section className={styles.review}>
+          <h3>奖品清单</h3>
+          {prizes.map((p, i) => (
+            <div key={i}>
+              {p.photo && <Image src={p.photo.preview} unoptimized alt="" width={44} height={44} />}
+              <span>{p.name?.trim()}</span>
+              <b>× {p.quantity}</b>
+            </div>
+          ))}
+          {values.claim?.trim() && (
+            <>
+              <h3>领奖说明</h3>
+              <p>{values.claim}</p>
+            </>
+          )}
+        </section>
+      )}
       {offline && (
         <p role="status" className={styles.error}>
           {offlineDraft}
@@ -589,23 +650,7 @@ function Preview({ model }: { model: Publication }) {
           {error}
         </p>
       )}
-      <button
-        type={pending ? 'button' : 'submit'}
-        aria-busy={busy}
-        disabled={busy || offline || winners > 1000}
-        onClick={pending ? () => void model.submit() : undefined}
-        className={detail.register + ' ' + activity.publish}
-      >
-        {busy
-          ? pending
-            ? '正在核对…'
-            : progress && progress.completed < progress.count
-              ? '正在上传…'
-              : '正在发布…'
-          : pending
-            ? '核对并重试'
-            : '发布抽奖'}
-      </button>
+      {!phone && <Publish model={model} />}
       <p className={activity.caption}>
         {pending
           ? '正在等待发布结果。重试会先查询原记录，未查到时再原样提交。'
@@ -649,6 +694,49 @@ export default function CreateLotteryDialog({ close }: { close(): void }) {
 function DraftDialog({ close }: { close(): void }) {
   const model = useDraft();
   const { removePrize, form, locked, busy } = model;
+  const { phone, toolbar } = useLotteryPhone(!model.receiptOnly);
+  const [current, go] = useState(0);
+  const step = model.pending ? 2 : current;
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [validating, check] = useState(false);
+  const screen = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (phone && screen.current) screen.current.scrollTop = 0;
+  }, [step, phone]);
+  function cancel() {
+    if (busy) return;
+    if (phone && !model.pending && form.isFieldsTouched()) return setDiscardOpen(true);
+    close();
+  }
+  function locateError() {
+    const first = form.getFieldsError().find((field) => field.errors.length);
+    if (!first) return;
+    go(['prizes', 'claim'].includes(String(first.name[0])) ? 1 : 0);
+    requestAnimationFrame(() => form.scrollToField(first.name, { focus: true, block: 'center' }));
+  }
+  async function next() {
+    if (validating || locked || step >= 2) return;
+    check(true);
+    try {
+      if (step === 0)
+        await form.validateFields([
+          'title',
+          'kind',
+          'audience',
+          'drawDate',
+          ...(model.monthly ? ['month', 'minDays'] : [])
+        ]);
+      else {
+        await form.validateFields(['prizes', 'claim'], { recursive: true });
+        if (model.winners > 1000) return;
+      }
+      go(step + 1);
+    } catch {
+      locateError();
+    } finally {
+      check(false);
+    }
+  }
   if (model.receiptOnly)
     return (
       <PaperModal
@@ -685,44 +773,96 @@ function DraftDialog({ close }: { close(): void }) {
         {model.offline && <p role="status">已离线，请联网后重试。</p>}
       </PaperModal>
     );
-  const secondary = removePrize !== null;
+  const secondary = removePrize !== null || discardOpen;
   return (
     <ConfigProvider locale={zhCN}>
       <DetailModal
         open
-        width={1120}
+        width={phone ? '100%' : 1120}
+        style={
+          phone
+            ? {
+                position: 'fixed',
+                top: 'var(--lottery-top, 0px)',
+                left: 0,
+                margin: 0,
+                maxWidth: 'none',
+                padding: 0
+              }
+            : undefined
+        }
         title="发起抽奖"
         closable={false}
-        onCancel={close}
+        onCancel={cancel}
         footer={null}
         keyboard={!secondary && !busy}
         mask={{ closable: !secondary && !busy }}
         focusable={{ trap: !secondary }}
         wrapProps={{ inert: secondary }}
-        className={[home.previewDialog, activity.modal, styles.modal, ticket.palette].join(' ')}
+        className={[
+          home.previewDialog,
+          activity.modal,
+          styles.modal,
+          ticket.palette,
+          phone ? styles.phone : ''
+        ].join(' ')}
         classNames={{
           container: activity.frame + ' ' + home.previewScrollbar + ' ' + styles.frame,
           header: home.visuallyHidden,
           mask: activity.mask
         }}
       >
-        <div className={activity.toolbar + ' ' + styles.toolbar}>
+        <div ref={toolbar} className={activity.toolbar + ' ' + styles.toolbar}>
           <h2>发起抽奖</h2>
-          <DialogCloseButton disabled={busy} aria-label="关闭发起抽奖" onClick={close} />
+          <DialogCloseButton disabled={busy} aria-label="关闭发起抽奖" onClick={cancel} />
         </div>
+        {phone && (
+          <ol className={styles.steps} aria-label="发起抽奖步骤" aria-live="polite">
+            {['基本信息', '奖品', '确认发布'].map((name, i) => (
+              <li key={name} aria-current={i === step ? 'step' : undefined} data-done={i < step || undefined}>
+                <span>{i < step ? '✓' : i + 1}</span>
+                {name}
+              </li>
+            ))}
+          </ol>
+        )}
         <Form
           layout="vertical"
           autoComplete="off"
           requiredMark={false}
           form={form}
           initialValues={initial}
-          onFinish={model.submit}
+          onFinish={
+            phone
+              ? (fields) => {
+                  if (step === 2 && !locked) void model.submit(fields);
+                }
+              : model.submit
+          }
+          onFinishFailed={phone ? locateError : undefined}
+          onKeyDown={
+            phone
+              ? (event) => {
+                  if (
+                    event.key === 'Enter' &&
+                    event.target instanceof HTMLInputElement &&
+                    !event.nativeEvent.isComposing &&
+                    !event.target.closest('.ant-picker,.ant-select')
+                  )
+                    event.preventDefault();
+                }
+              : undefined
+          }
           onValuesChange={model.clear}
           disabled={locked}
-          scrollToFirstError={{ focus: true, block: 'center' }}
+          scrollToFirstError={phone ? false : { focus: true, block: 'center' }}
           className={activity.grid + ' ' + styles.grid}
         >
-          <div className={activity.formContent}>
+          <div
+            className={activity.formContent + ' ' + styles.fields}
+            ref={screen}
+            data-step={phone ? step : undefined}
+          >
             <Settings model={model} />
             <Prizes model={model} />
             <section className={activity.section}>
@@ -740,10 +880,33 @@ function DraftDialog({ close }: { close(): void }) {
                 />
               </Form.Item>
             </section>
+            {phone && step === 0 && <p className={activity.caption}>发布后不可修改，关闭后不保留草稿。</p>}
           </div>
-          <Preview model={model} />
+          {(!phone || step === 2) && <Preview model={model} phone={phone} />}
+          {phone && (
+            <div className={styles.footer}>
+              {step > 0 && !model.pending && (
+                <Button shape="round" disabled={locked || validating} onClick={() => go(step - 1)}>
+                  上一步
+                </Button>
+              )}
+              {step < 2 ? (
+                <Button shape="round" type="primary" disabled={validating} onClick={() => void next()}>
+                  {step === 0 ? '下一步 · 设置奖品' : '核对抽奖券'}
+                </Button>
+              ) : (
+                <Publish model={model} phone />
+              )}
+            </div>
+          )}
         </Form>
       </DetailModal>
+      <DiscardDraftModal
+        open={discardOpen}
+        title="放弃本次抽奖草稿？"
+        onCancel={() => setDiscardOpen(false)}
+        onDiscard={close}
+      />
     </ConfigProvider>
   );
 }

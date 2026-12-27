@@ -3,21 +3,10 @@ import PreviewAnnouncement from './management/preview-announcement';
 import type { ReactNode } from 'react';
 import styles from './home/home-preview.module.css';
 
-export function PreviewPageTitle({
-  section,
-  title,
-  prefix = 'Guild'
-}: {
-  prefix?: string;
-  section: string;
-  title: string;
-}) {
+export function PreviewPageTitle({ title }: { title: string }) {
   return (
     <div className={styles.hero}>
       <h1 className={styles.visuallyHidden}>{title}</h1>
-      <div className={styles.title} lang="en" aria-hidden="true">
-        {prefix} <em>{section}</em>
-      </div>
       <p className={styles.subtitle} aria-hidden="true">
         {title}
       </p>

@@ -255,3 +255,60 @@
   mask-image: var(--artzoo-art-fade);
   filter: brightness(0.78) saturate(0.78);
 }
+
+.dots {
+  display: none;
+}
+@media (width < 37.5rem) {
+  .gallery {
+    margin-top: 0.375rem;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    padding-block: 0.25rem;
+  }
+  .position {
+    scroll-snap-align: start;
+    height: clamp(8.5rem, 38cqi, 12rem);
+    aspect-ratio: auto;
+  }
+  .position:has(.vacant) {
+    display: none;
+  }
+  .position .zoom:focus-visible {
+    outline-offset: -3px;
+  }
+  .dots {
+    grid-area: 1/1;
+    justify-self: center;
+    align-self: center;
+    position: relative;
+    display: flex;
+    justify-content: center;
+  }
+  .dots button {
+    width: clamp(1.5rem, 8vw, 2rem);
+    height: 2.75rem;
+  }
+  .dots button::after {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 1rem;
+    background: var(--artzoo-secondary);
+  }
+  .dots button[aria-current]::after {
+    width: 1.25rem;
+    background: var(--ink);
+  }
+}
+@media (width < 37.5rem) and (prefers-reduced-motion: no-preference) {
+  .gallery {
+    scroll-behavior: smooth;
+  }
+}

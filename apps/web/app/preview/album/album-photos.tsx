@@ -189,7 +189,7 @@ export default function AlbumPhotos(
         </p>
       )}
       <ul className={styles.photos} aria-label="照片缩略图" ref={grid} aria-busy={loading}>
-        <li hidden={!album.canUpload || !!selection}>
+        <li className={styles.uploadItem} hidden={!album.canUpload || !!selection}>
           <button className={styles.uploadTile} type="button" disabled={!album.canUpload} onClick={onUpload}>
             <svg
               aria-hidden="true"
@@ -212,6 +212,7 @@ export default function AlbumPhotos(
           const items: OperationMenuItem[] = [];
           const ref = { albumId: album.id, photoId: photo.id };
           const picked = slides.some((s) => samePhoto(s, ref));
+          const featured = picked && album.canFeature && !selection;
           if (album.canSetCover) {
             items.push({ key: 'cover', label: '设为封面', disabled: album.coverPhotoId === photo.id });
           }
@@ -239,10 +240,18 @@ export default function AlbumPhotos(
                   openDetail(albumPath + '?photoId=' + encodeURIComponent(photo.id));
                 }}
               >
-                <PreviewImage src={photo.thumbnail} alt="" fill />
-                <span className={styles.photoPosition} aria-hidden="true">
-                  {String(photo.position).padStart(2, '0')}
-                  {picked && album.canFeature && !selection && ' · 精选'}
+                <PreviewImage src={photo.thumbnail} alt="" width={480} height={270} />
+                <span
+                  className={styles.photoPosition}
+                  data-featured={featured || undefined}
+                  aria-hidden="true"
+                >
+                  <span className={styles.photoNumber}>{String(photo.position).padStart(2, '0')}</span>
+                  {featured && (
+                    <>
+                      <span className={styles.photoNumber}> · </span>精选
+                    </>
+                  )}
                 </span>
                 {selection ? (
                   <span className={styles.selectionIndicator} aria-hidden="true">

@@ -51,7 +51,6 @@
   --card-padding: clamp(1rem, 2.3vw, 2rem);
   --card-gap: clamp(0.625rem, 1.1vw, 1rem);
   --preview-heading-gap: clamp(0.75rem, 1.4vw, 1.5rem);
-  --preview-subtitle-gap: clamp(0.625rem, 1.2vw, 1rem);
 
   display: grid;
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
@@ -199,6 +198,67 @@
   stroke-width: 1.6;
   stroke-linejoin: round;
   stroke-linecap: round;
+}
+
+/* Reserve a separate row so the phone navigation never covers the last card. */
+@media (width < 37.5rem),
+  (pointer: coarse) and (orientation: landscape) and (height <= 31rem) and (width < 60rem) {
+  .preview {
+    --rail-width: 0px;
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+    block-size: 100dvh;
+    min-block-size: 0;
+  }
+
+  .preview .previewViewport {
+    grid-area: 1 / 1;
+    block-size: auto;
+    min-block-size: 0;
+  }
+
+  .sidebar {
+    grid-area: 2 / 1;
+    position: static;
+    container-type: normal;
+    grid-template: auto / minmax(0, 1fr);
+    margin: 0.375rem max(0.75rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom))
+      max(0.75rem, env(safe-area-inset-left));
+    block-size: auto;
+    padding: 0.375rem;
+    border-radius: 1.625rem;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 16%, transparent);
+  }
+
+  .logo,
+  .preview[data-keyboard] .sidebar {
+    display: none;
+  }
+
+  .sidebarNav {
+    --nav-item-size: 3.125rem;
+    --nav-item-radius: 1.25rem;
+    grid-row: 1;
+    overflow: clip;
+    max-block-size: none;
+  }
+
+  .sidebarNav ul {
+    grid-template-columns: repeat(var(--nav-page-count), minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .sidebarNav .navItem {
+    font-size: 0.75rem;
+  }
+
+  .navIcon {
+    inline-size: 1.3125rem;
+  }
+
+  .navHighlight {
+    inline-size: calc(100% / var(--nav-page-count));
+    transform: translateX(calc(clamp(0, var(--nav-index), var(--nav-page-count) - 1) * 100%));
+  }
 }
 
 @media (forced-colors: active) {
@@ -581,54 +641,6 @@
   grid-row: heading;
   align-self: end;
   margin-block-start: var(--preview-heading-gap);
-  container: preview-hero / inline-size;
-}
-
-.titleGroup {
-  inline-size: fit-content;
-  max-inline-size: 100%;
-}
-
-/* At the minimum heading font size, both words need about 18.5rem. */
-@container preview-hero (inline-size < 18.5rem) {
-  .titleGroup {
-    inline-size: min-content;
-  }
-}
-
-.title {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: clamp(3rem, 7vw, 6.5rem);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: -0.045em;
-  overflow-wrap: break-word;
-}
-
-.title em {
-  font-size: 0.92em;
-  font-weight: 400;
-}
-
-.dailyTitle {
-  display: grid;
-}
-
-.dailyTitle > span {
-  grid-area: 1 / 1;
-}
-
-/* Keep the narrow layout's subtitle width when the decorative title changes. */
-.dailyTitleMeasure {
-  visibility: hidden;
-}
-
-.dailyTitleMeasure::before {
-  content: 'Guild ';
-}
-
-.dailyTitleMeasure em::before {
-  content: 'Journal';
 }
 
 .subtitle {
@@ -637,7 +649,16 @@
   gap: clamp(0.625rem, 1.2vw, 1.125rem);
   max-inline-size: 34rem;
   min-block-size: var(--preview-subtitle-row-size, auto);
-  margin-block-start: var(--preview-subtitle-gap);
+}
+
+.preview .headingTabs :global(.ant-tabs-tab + .ant-tabs-tab) {
+  margin-inline-start: clamp(0.625rem, 10vw - 1.375rem, 2rem);
+}
+
+.subtitle,
+.preview .headingTabs :global(.ant-tabs .ant-tabs-tab .ant-tabs-tab-btn) {
+  color: var(--ink);
+  font-family: var(--artzoo-body-font);
   font-size: clamp(1.125rem, 1.8vw, 1.625rem);
   font-weight: 800;
   line-height: 1.2;
@@ -1026,7 +1047,6 @@
 @media (width >= 54rem) and (height <= 50rem) {
   .content {
     --preview-heading-gap: clamp(0.25rem, 10svh - 4.5rem, 0.75rem);
-    --preview-subtitle-gap: var(--preview-heading-gap);
     --preview-subtitle-row-size: auto;
     padding-block-end: 1rem;
   }
@@ -1150,10 +1170,6 @@
     min-block-size: clamp(7.25rem, 44cqi, 14rem);
   }
 
-  .title {
-    line-height: 1.12;
-  }
-
   .album .albumDots {
     align-self: start;
     margin: 0.75rem;
@@ -1177,10 +1193,91 @@
   }
 }
 
-@media (width < 24.5rem) {
-  /* Match the two-line notice space on the daily page at narrow widths. */
-  .previewScreen:is([data-preview-page='home'], [data-outgoing='home']) .announcement dd {
-    min-block-size: 2lh;
+.mobileNoticeLabel {
+  display: none;
+}
+
+@media (width < 37.5rem),
+  (pointer: coarse) and (orientation: landscape) and (height <= 31rem) and (width < 60rem) {
+  .pageHeader {
+    column-gap: 0.75rem;
+    grid-template-rows: [toolbar] minmax(2rem, auto) [notice-body] auto [heading] auto;
+  }
+
+  .announcement {
+    display: block;
+    grid-area: toolbar / 1;
+    align-self: center;
+    padding: 0;
+    min-inline-size: 0;
+  }
+
+  .announcement::before,
+  .announcement dt,
+  .announcement:has(.noAnnouncement),
+  .noticeLink > span,
+  .noticeExcerpt {
+    display: none;
+  }
+
+  .readAnnouncement {
+    min-block-size: 2.75rem;
+    align-items: center;
+    gap: 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--ink) 20%, var(--paper));
+    border-radius: 1rem;
+    padding-inline: 0.6875rem;
+    color: var(--ink);
+  }
+
+  .mobileNoticeLabel {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+
+  .content .pageHeader::before {
+    content: '';
+    grid-area: toolbar / 1;
+    align-self: center;
+    inline-size: 4.375rem;
+    block-size: 1.75rem;
+    background: var(--ink);
+    mask: url('/artzoo/logo-mask.png') left center / contain no-repeat;
+  }
+
+  .content .announcement {
+    grid-area: notice-body / 1 / heading / -1;
+    margin-block-start: 0.375rem;
+    max-inline-size: none;
+  }
+
+  .content .readAnnouncement {
+    inline-size: 100%;
+    border: 0;
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+  }
+
+  .content .mobileNoticeLabel {
+    padding-inline-end: 0.5625rem;
+    border-inline-end: 1px solid color-mix(in srgb, var(--ink) 20%, var(--paper));
+    font-size: inherit;
+  }
+
+  .content .mobileNoticeLabel span span {
+    display: none;
+  }
+
+  .content .noticeExcerpt {
+    display: block;
+    flex: 1;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
 }
 
@@ -1205,4 +1302,107 @@
 :global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-input-data-count),
 :global(html[data-theme='dark']) .previewDialog:global(.ant-modal) :global(.ant-form-item-extra) {
   color: var(--artzoo-secondary);
+}
+
+.albumLabel {
+  display: none;
+}
+
+@media (width < 37.5rem) {
+  /* Let the header take its natural height and share the remaining screen.
+     The minimum rows keep controls usable when the screen is too short. */
+  .content:has(> .features) {
+    grid-template-rows: auto minmax(0, 1fr);
+    block-size: 100%;
+    padding-block-end: 0.75rem;
+  }
+  .features {
+    --feature-gap: clamp(0.625rem, 1.5dvh, 0.875rem);
+    grid-template-rows: minmax(8.5rem, 43fr) minmax(calc(16.5rem + var(--feature-gap)), 57fr);
+  }
+  .album {
+    aspect-ratio: auto;
+    min-block-size: 0;
+    max-block-size: none;
+  }
+  .albumLabel {
+    display: block;
+    position: absolute;
+    inset: 0.75rem auto auto 0.75rem;
+    z-index: 1;
+    padding: 0.35rem 0.7rem;
+    border-radius: 99rem;
+    background: color-mix(in srgb, var(--ink) 90%, transparent);
+    color: var(--cream);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    pointer-events: none;
+  }
+  .album .albumDots {
+    place-self: end center;
+    margin: 0.375rem;
+    padding-block: 0;
+  }
+  .album .albumDots button {
+    block-size: 2rem;
+  }
+  .featureStack {
+    --ticket-height: 100%;
+    grid-template-rows: minmax(8rem, 31fr) minmax(8.5rem, 26fr);
+    min-block-size: 0;
+  }
+  .featureStack .cardCarousel {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .featureStack .cardMarkers {
+    inset: 0.5rem 0.75rem auto auto;
+  }
+  .event {
+    position: relative;
+    --inset: clamp(0.75rem, 4.5cqi, 1.25rem);
+  }
+  .eventArt {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    min-block-size: 0;
+    border-radius: inherit;
+  }
+  .eventArt::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      linear-gradient(90deg, var(--ink), transparent 98%), linear-gradient(0deg, var(--ink), transparent 80%);
+  }
+  .eventInfo,
+  .noEvent {
+    position: relative;
+    padding: 0.625rem var(--inset);
+  }
+  .eventInfo {
+    display: grid;
+    height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto;
+  }
+  .cardHeader {
+    display: contents;
+  }
+  .cardHeader time {
+    grid-row: 3;
+  }
+  .eventInfo h2 {
+    grid-row: 2;
+    align-self: end;
+    margin: 0;
+    font-size: clamp(1.125rem, 6cqi, 1.4rem);
+  }
+  .eventDetails {
+    display: flex;
+    border: 0;
+    padding: 0;
+    gap: 0.625rem;
+  }
 }

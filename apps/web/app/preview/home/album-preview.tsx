@@ -155,6 +155,7 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
             </div>
           ) : (
             <div className={styles.albumViewport}>
+              {!access.admin && <span className={styles.albumLabel}>精选相册</span>}
               {visibleSlides(activeSlide, previousSlide, reduceMotion).map((index) => {
                 const slide = slides[index];
                 if (!slide) return null;

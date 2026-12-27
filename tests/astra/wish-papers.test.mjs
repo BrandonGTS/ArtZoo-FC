@@ -42,7 +42,7 @@ function library(count) {
 function layOut(
   items,
   previous = new Set(),
-  { inert = false, emptyLine = false, outside = false, covered = false } = {}
+  { inert = false, emptyLine = false, outside = false, covered = false, grid = false } = {}
 ) {
   const surfaceBounds = { left: 0, top: 0, right: 1200, bottom: 600, width: 1200, height: 600 };
   const actions = { getBoundingClientRect: () => ({ left: 1050, top: 500 }) };
@@ -53,8 +53,8 @@ function layOut(
     ]);
     const button = {};
     const rect = () => {
-      const left = parseFloat(css.get('--wb-x')),
-        top = parseFloat(css.get('--wb-y'));
+      const left = grid ? index * 140 : parseFloat(css.get('--wb-x')),
+        top = grid ? 0 : parseFloat(css.get('--wb-y'));
       return { left, top, width: 100, height: 120, right: left + 100, bottom: top + 120 };
     };
     return {
@@ -83,6 +83,7 @@ function layOut(
   });
   layoutPapers(
     {
+      ownerDocument: grid ? { defaultView: { getComputedStyle: () => ({ display: 'grid' }) } } : undefined,
       querySelectorAll: () => sheets,
       getBoundingClientRect: () => surfaceBounds,
       inert,
@@ -295,4 +296,15 @@ test('multiple publishes before layout never overfill a batch or lose a covered 
     assert.equal(reset, seen.size === cards.length);
   }
   assert.equal(seen.size, cards.length);
+});
+
+test('grid sheets stay selectable but clipped or covered titles do not count as read', () => {
+  const items = [{ id: 'first' }, { id: 'second' }];
+  const visible = layOut(items, new Set(), { grid: true });
+  assert.deepEqual(visible.shown, new Set(['first', 'second']));
+  for (const state of [{ outside: true }, { covered: true }, { inert: true }]) {
+    const result = layOut(items, new Set(), { grid: true, ...state });
+    assert.deepEqual(result.enabled, ['first', 'second']);
+    assert.equal(result.shown.size, 0);
+  }
 });

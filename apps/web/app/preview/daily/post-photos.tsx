@@ -26,6 +26,9 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
               }}
             >
               <PreviewImage fill src={photo.url} alt="" />
+              {compact && i === 0 && photos.length > 1 && (
+                <span className={styles.photoCount}>{photos.length} 张</span>
+              )}
               {compact && i === 1 && photos.length > 2 && <b>+{photos.length - 2}</b>}
             </button>
           </span>

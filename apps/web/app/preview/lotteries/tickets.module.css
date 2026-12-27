@@ -890,3 +890,183 @@
     inset: calc(50% - 1.375rem) 0;
   }
 }
+
+@media (width < 37.5rem) {
+  .deck {
+    align-self: stretch;
+    min-block-size: 0;
+  }
+  .deck[data-ticket-stack] {
+    --step: clamp(0.375rem, 1.8cqi, 0.55rem);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .homeTicket .face {
+    padding: 0.375rem 4.5cqi 0.875rem;
+    gap: 0;
+  }
+  .homeTicket .stamps {
+    max-width: 11rem;
+  }
+  .homeTicket .brand {
+    min-height: 1.125rem;
+  }
+  .homeText h2 {
+    font-size: clamp(1rem, 5.2cqi, 1.25rem);
+  }
+  .homeText p {
+    margin-top: 0.15rem;
+  }
+  .homeTicket .end {
+    padding: 0.375rem;
+    gap: 0.25rem;
+  }
+  .homeTicket .end .tear {
+    padding-block: 0.35rem;
+  }
+}
+
+.searchBox {
+  display: contents;
+}
+@media (width < 37.5rem) {
+  .tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.25rem;
+    margin-bottom: 0.875rem;
+  }
+  .tools:has(.create) {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .tools .categories {
+    grid-column: 1;
+    min-width: 0;
+    gap: 0.4rem;
+  }
+  .tools .categories :global(.ant-tabs-nav) {
+    margin: 0;
+  }
+  .tools .categories :global(.ant-tabs-nav .ant-tabs-tab) {
+    padding-block: 0.5rem;
+  }
+  .tools .categories :global(.ant-tabs-nav .ant-tabs-tab + .ant-tabs-tab) {
+    margin-inline-start: clamp(0.375rem, 10vw - 1.625rem, 1rem);
+  }
+  .tools .badge {
+    min-width: 1rem;
+    font: 700 0.6875rem/1rem var(--artzoo-body-font);
+    margin-inline-start: 0.125rem;
+    padding: 0 0.1875rem;
+  }
+  .tools .create {
+    grid-area: 1/3;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    font: 500 1.375rem/1 var(--artzoo-body-font);
+  }
+  .tools .searchBox > :global(.collection-search) {
+    grid-area: 2/1/3/-1;
+    width: 100%;
+    margin-top: 0.625rem;
+  }
+  .searchBox:not([data-open]) > :global(.collection-search) {
+    display: none;
+  }
+  .grid {
+    gap: 0.875rem;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 1rem;
+    font-weight: 750;
+    color: var(--ink);
+    margin-top: 0.375rem;
+  }
+  .group::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--line);
+  }
+  .grid .ticket {
+    min-width: 0;
+  }
+  .grid .ticket .face {
+    padding: 1rem 1.125rem;
+    gap: 0.375rem;
+    min-height: 8.375rem;
+  }
+  .grid .ticket[data-kind='MONTHLY'] .face {
+    min-height: 9.625rem;
+    padding-block: 1.125rem;
+  }
+  .grid .ticket .face .details {
+    text-align: left;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .grid .ticket .face .details:has(.prize:not([data-placeholder])) {
+    grid-template-columns: clamp(2.75rem, 14cqi, 4.5rem) minmax(0, 1fr);
+  }
+  .grid .ticket .prize {
+    width: 100%;
+  }
+  .grid .ticket .prize[data-placeholder] {
+    display: none;
+  }
+  .grid .details :is(h2, p, small) {
+    overflow-wrap: anywhere;
+  }
+  .grid .details h2 {
+    word-break: keep-all;
+    text-wrap: pretty;
+    font: 800 clamp(1rem, 5cqi, 1.1875rem)/1.32 var(--artzoo-body-font);
+  }
+  .grid .details p {
+    font-size: 0.875rem;
+    margin: 0.25rem 0;
+  }
+  .grid .details small {
+    font-size: 0.8125rem;
+  }
+  .grid .ticket .end {
+    gap: 0.375rem;
+    padding: 0.8125rem 0.625rem;
+  }
+  .grid .ticket .end .tear {
+    min-height: 2.75rem;
+    padding-block: 0.375rem;
+    font-size: 0.8125rem;
+  }
+  .grid .ticket .end time strong {
+    font-size: 1.375rem;
+  }
+  .grid .ticket .face .stamps {
+    justify-self: start;
+    justify-content: start;
+    max-width: none;
+    gap: 0.25rem;
+  }
+  .grid .ticket .face .stamps i {
+    width: clamp(0.75rem, 4cqi, 1.0625rem);
+  }
+  .history .record {
+    padding-block: 0.625rem;
+    row-gap: 0.25rem;
+  }
+  .history .actions button {
+    min-height: 2.75rem;
+  }
+}
+@media (width < 22rem) {
+  .tools:has(.create) .historySuffix {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

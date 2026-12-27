@@ -360,3 +360,85 @@
     font-size: 0.7rem;
   }
 }
+
+@media (width < 37.5rem) {
+  .content .tabs :global(.ant-tabs .ant-tabs-tab),
+  .content .heading {
+    font-size: 1.125rem;
+    font-weight: 800;
+    min-height: 2.75rem;
+  }
+  .content [data-papers] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 1.25rem 0.125rem 1rem;
+    gap: 1.25rem 0.75rem;
+  }
+  .face {
+    padding: 0.5rem;
+  }
+  .photo img {
+    aspect-ratio: 1.95;
+  }
+  .photo span {
+    left: 0.25rem;
+    bottom: 0.25rem;
+    padding: 0.1rem 0.4rem;
+  }
+  .face strong {
+    font-size: 1rem;
+    margin: 0.5rem 0 0;
+    overflow-wrap: anywhere;
+  }
+  .hook {
+    margin: 0.25rem 0;
+    overflow-wrap: anywhere;
+  }
+  .facts {
+    gap: 0.25rem;
+    margin-top: 0.5rem;
+    padding: 0.5rem 0 0.125rem;
+    font-size: 0.75rem;
+  }
+  .facts > span {
+    gap: 0.125rem;
+    white-space: normal;
+  }
+  .content .event {
+    padding: 0.75rem 0;
+    gap: 0.5rem;
+  }
+  .content .art {
+    display: block;
+    width: clamp(3.75rem, 19cqi, 5.5rem);
+    aspect-ratio: 1;
+  }
+  .content .date {
+    min-width: 2.125rem;
+  }
+  .content .title {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .content .title h3 {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .content .event .open {
+    inline-size: 1rem;
+  }
+  .content .when {
+    gap: 0.15rem 0.5rem;
+  }
+}
+@media (width < 37.5rem) {
+  .content .tabs {
+    align-items: center;
+  }
+  .content .tabs :global(.ant-tabs .ant-tabs-nav) {
+    margin: 0;
+  }
+  .content .tabs :global(.ant-tabs .ant-tabs-tab) {
+    height: 2.75rem;
+  }
+}

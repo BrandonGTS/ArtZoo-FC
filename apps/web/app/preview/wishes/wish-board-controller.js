@@ -1,4 +1,4 @@
-import { scatterPapers, layoutPapers, liftPaper } from './scatter-papers';
+import { scatterPapers, layoutPapers, liftPaper, isPaperGrid } from './scatter-papers';
 import { animatePaperFlight } from './paper-flight';
 const angles = [-3, 2.4, -1.6, 3.8, -2.1, 1.2, 3.1, -3.6, 1.8, -2.7, 2.9, -1.3];
 const sizes = { s: 'small', m: 'regular', l: 'large' };
@@ -247,6 +247,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
     finishDrag(false);
     if (!actions || !event.isPrimary) return;
     draggedButton = null;
+    if (isPaperGrid(papers)) return;
     const button = event.target.closest('[data-open]:enabled');
     if (!button || event.button !== 0 || papers.inert) return;
     const card = button.closest('[data-wish]');
@@ -318,6 +319,9 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
   });
   if (actions) {
     observeLayout.observe(papers);
+    on(papers, 'scrollend', () => {
+      if (isPaperGrid(papers)) layoutPapers(papers, actions);
+    });
     observeLayout.observe(actions);
     on(shuffle, 'click', () => {
       if (selected || composePhase || shuffle.getAttribute('aria-disabled') === 'true') return;
@@ -402,7 +406,10 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
       const id = current.dataset.wish;
       if (id === wish.id || !wishes.some((item) => item.id === id)) retire(current);
     }
-    papers.append(card);
+    if (isPaperGrid(papers)) {
+      papers.prepend(card);
+      papers.scrollTop = 0;
+    } else papers.append(card);
     papers.style.setProperty('--wb-front-layer', layer);
     card.dataset.x = Math.random();
     card.dataset.y = Math.random();
@@ -463,6 +470,7 @@ export function mountWishBoard(root, { showDetail, overlay, onCancel, onShuffle 
       if (actions) layoutPapers(papers, actions);
     },
     shown() {
+      if (actions && isPaperGrid(papers)) layoutPapers(papers, actions);
       return new Set(
         Array.from(papers.querySelectorAll('[data-wish][data-shown]'), (card) => card.dataset.wish)
       );

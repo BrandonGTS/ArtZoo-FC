@@ -19,6 +19,8 @@ import book from './ticket-book.module.css';
 const theme = home.previewDialog + ' ' + ticket.palette;
 
 function Gallery({ items, manage }: { items: Keepsake[]; manage?(): void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [slide, setSlide] = useState(0);
   const [hovered, hover] = useState<number>();
   const [index, setIndex] = useState(0);
   const [view, setView] = useState(false);
@@ -57,7 +59,15 @@ function Gallery({ items, manage }: { items: Keepsake[]; manage?(): void }) {
   };
   return (
     <>
-      <div className={book.gallery} role="group" aria-label="中奖纪念券">
+      <div
+        ref={track}
+        onScroll={({ currentTarget: el }) => {
+          if (el.clientWidth) setSlide(Math.round(el.scrollLeft / el.clientWidth));
+        }}
+        className={book.gallery}
+        role="group"
+        aria-label="中奖纪念券"
+      >
         {slots.map((label, position) => {
           const item = items[position];
           return (
@@ -109,6 +119,22 @@ function Gallery({ items, manage }: { items: Keepsake[]; manage?(): void }) {
           );
         })}
       </div>
+      {multiple && (
+        <div className={book.dots} role="group" aria-label="切换纪念券">
+          {items.map((item, i) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-label={`第${i + 1}张：${item.title}`}
+              aria-current={slide === i ? 'true' : undefined}
+              onClick={() => {
+                const el = track.current;
+                if (el) el.scrollTo({ left: i * el.clientWidth });
+              }}
+            />
+          ))}
+        </div>
+      )}
       <PaperModal
         open={view}
         destroyOnHidden
@@ -157,7 +183,10 @@ export default function TicketBook({ visitor, memberId }: { visitor: boolean; me
   const manage = () => edit(viewer);
   if (!path) return null;
   return (
-    <section className={ticket.palette + ' ' + s.book}>
+    <section
+      data-empty={data && !visible.length ? (mine ? 'own' : 'visitor') : undefined}
+      className={ticket.palette + ' ' + s.book}
+    >
       <div className={s.heading}>
         <h2>纪念票册</h2>
         {mine && visible.length > 0 && (
