@@ -93,3 +93,46 @@ export function activeCalendarItem(items: readonly PreviewActivity[] = [], first
   if (firstAfter === undefined) return;
   return items.find((item) => !item.canceled && Date.parse(item.startsAt) >= firstAfter)?.id;
 }
+
+// Keep the visible week in one request, even across month and year boundaries.
+export function weekWindow(today: string, selected: string) {
+  const start = Date.parse(today);
+  const week = Math.floor((Date.parse(selected) - start) / (7 * 86400000));
+  const keys = Array.from({ length: 42 }, (_, i) =>
+    new Date(start + (week * 7 + i - 7) * 86400000).toISOString().slice(0, 10)
+  );
+  return {
+    keys,
+    week: keys.slice(7, 14),
+    path: 'activities?' + new URLSearchParams({ from: keys[0]!, to: keys[41]! })
+  };
+}
+
+export function mobileAgenda(
+  grouped: Map<string, PreviewActivity[]>,
+  day: string,
+  now: number,
+  automatic: boolean
+) {
+  const live = (a: PreviewActivity) =>
+    !a.canceled &&
+    !(a.mode === 'SERIES' && a.seriesCanceled) &&
+    Date.parse(a.startsAt) + a.durationMinutes * 60000 > now;
+  const selected = grouped.get(day) ?? [];
+  const all = [...new Map([...grouped.values()].flat().map((a) => [a.id, a])).values()].sort(
+    (a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)
+  );
+  const upcoming = all.filter(live);
+  const featured = automatic ? selected.filter(live) : selected;
+  const next = upcoming[0];
+  const fallback = automatic && !featured.length && next;
+  const focusDay = fallback ? beijingDateKey(fallback.startsAt) : day;
+  const cards = fallback ? (grouped.get(focusDay) ?? []).filter(live) : featured;
+  const shown = new Set(cards.map((a) => a.id));
+  return {
+    focusDay,
+    cards,
+    later: upcoming.filter((a) => !shown.has(a.id)),
+    history: all.filter((a) => !shown.has(a.id) && !live(a)).reverse()
+  };
+}

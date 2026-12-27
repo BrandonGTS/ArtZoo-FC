@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import {
   calendarItems,
+  weekWindow,
+  mobileAgenda,
   calendarWindow,
   calendarSelection,
   moveDate,
@@ -131,4 +133,31 @@ test('a public deep link reads its own detail without consulting a month, and ne
     href + '?query=1'
   ])
     assert.equal(activityReadPath(path, true), null);
+});
+
+test('mobile week keeps adjacent year dates together and shifts by seven days', () => {
+  const current = weekWindow('2026-12-27', '2027-01-02');
+  assert.equal(current.week[0], '2026-12-27');
+  assert.equal(current.week[6], '2027-01-02');
+  assert.equal(current.keys.length, 42);
+  assert.equal(weekWindow('2026-12-27', '2026-12-26').week[0], '2026-12-20');
+  assert.equal(weekWindow('2026-12-27', '2027-01-03').week[0], '2027-01-03');
+});
+test('automatic agenda skips canceled and ended events and keeps the next day carousel together', () => {
+  const day = '2026-12-27';
+  const now = Date.parse(day + 'T12:00+08:00');
+  const past = event(day + 'T09:00', 60);
+  const canceled = { ...event(day + 'T14:00', 60), canceled: true };
+  const first = event('2026-12-30T15:00', 60);
+  const second = event('2026-12-30T23:00', 120);
+  const last = event('2027-01-03T20:00', 90);
+  const items = calendarItems(weekWindow(day, day).keys, [last, second, first, canceled, past]);
+  const result = mobileAgenda(items, day, now, true);
+  assert.deepEqual(result.cards, [first, second]);
+  assert.deepEqual(result.later, [last]);
+  assert.deepEqual(result.history, [canceled, past]);
+  assert.deepEqual(mobileAgenda(items, day, now, false).cards, [past, canceled]);
+  assert.deepEqual(mobileAgenda(items, '2026-12-28', now, false).cards, []);
+  assert.deepEqual(mobileAgenda(items, day, now - 3 * 3600000, true).cards, [past]);
+  assert.deepEqual(mobileAgenda(new Map(), day, now, true).cards, []);
 });
