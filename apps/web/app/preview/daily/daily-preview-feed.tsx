@@ -211,6 +211,7 @@ function PostActions({
 
   return (
     <footer className={styles.counts}>
+      <time dateTime={post.createdAt}>{formatPreviewDateTime(post.createdAt).label}</time>
       <button
         type="button"
         className={styles.cardAction}
@@ -620,6 +621,15 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
   const { dialog, ready } = usePreviewIdentity();
   const hydrated = useHydrated();
   const detailPost = detail.data;
+  const [publishSlot, setPublishSlot] = useState<HTMLDivElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(!!keyword);
+  const searchId = useId();
+  const searchBox = useRef<HTMLElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (searchOpen && searchToggle.current === document.activeElement)
+      searchBox.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [searchOpen]);
   const [deleteTarget, setDeleteTarget] = useState<Removal>();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -683,22 +693,48 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
       <PreviewHeader>
         <div className={homeStyles.hero + ' ' + styles.hero}>
           <h1 className={homeStyles.visuallyHidden}>公会日常</h1>
-          <div
-            className={homeStyles.title + ' ' + styles.title + ' ' + homeStyles.dailyTitle}
-            lang="en"
-            aria-hidden="true"
-          >
-            <span>
-              Guild <em>Life</em>
-            </span>
-            <span className={homeStyles.dailyTitleMeasure}>
-              <em />
-            </span>
-          </div>
           <p className={homeStyles.subtitle + ' ' + styles.subtitle} aria-hidden="true">
             公会日常
           </p>
-          <search className={styles.shareSearch} aria-label="日常分享">
+          <button
+            ref={searchToggle}
+            className={styles.searchToggle}
+            type="button"
+            aria-label={searchOpen ? '收起搜索' : '展开搜索'}
+            aria-controls={searchId}
+            aria-expanded={searchOpen}
+            data-filtered={!!keyword || undefined}
+            onClick={() => setSearchOpen(!searchOpen)}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path
+                d={searchOpen ? 'M5 5l14 14M19 5L5 19' : 'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'}
+              />
+            </svg>
+          </button>
+          {access.signed && <div className={styles.publishSlot} ref={setPublishSlot} />}
+          <search
+            ref={searchBox}
+            id={searchId}
+            className={styles.shareSearch}
+            aria-label="日常分享"
+            data-open={searchOpen || undefined}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && searchToggle.current?.offsetWidth) {
+                setSearchOpen(false);
+                searchToggle.current.focus();
+              }
+            }}
+          >
             <ConfigProvider>
               <CollectionSearch
                 className={styles.searchField}
@@ -716,7 +752,9 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
           </search>
         </div>
       </PreviewHeader>
-      {access.signed && <DailyPreviewComposer key={identity} onPublish={feed.publish} />}
+      {access.signed && (
+        <DailyPreviewComposer key={identity} publishSlot={publishSlot} onPublish={feed.publish} />
+      )}
     </>
   );
   const cards = (

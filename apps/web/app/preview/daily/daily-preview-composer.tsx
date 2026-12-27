@@ -1,5 +1,6 @@
 'use client';
 
+import { createPortal } from 'react-dom';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { usePreviewAccount } from '../profile/preview-account';
 import { usePreviewIdentity } from '../profile/preview-identity';
@@ -8,11 +9,13 @@ import { shareDraft } from './share-draft';
 import styles from './daily-preview.module.css';
 
 export default function DailyPreviewComposer({
+  publishSlot,
   active = true,
   onPublish,
   imageKind,
   variant = 'share'
 }: {
+  publishSlot?: HTMLElement | null;
   active?: boolean;
   onPublish?(submission: DailyPreviewSubmission): Promise<void>;
   imageKind?: 'wish-reply' | 'album-reply';
@@ -26,6 +29,7 @@ export default function DailyPreviewComposer({
   const keepDraft = useRef(false);
   const returnFocus = useRef(true);
   const containerRef = useRef<HTMLDivElement>(null);
+  const mobilePrompt = useRef<HTMLButtonElement>(null);
   const promptRef = useRef<HTMLButtonElement>(null);
   const editorPanelRef = useRef<HTMLDivElement>(null);
   const editorPress = useRef<PointerEvent | null>(null);
@@ -96,7 +100,10 @@ export default function DailyPreviewComposer({
 
   useLayoutEffect(() => {
     if (expanded || draft === null) return;
-    if (returnFocus.current) promptRef.current?.focus({ preventScroll: true });
+    if (returnFocus.current) {
+      const prompt = mobilePrompt.current?.offsetWidth ? mobilePrompt.current : promptRef.current;
+      prompt?.focus({ preventScroll: true });
+    }
     if (keepDraft.current) return;
 
     const transitions = editorPanelRef.current?.getAnimations() ?? [];
@@ -120,6 +127,32 @@ export default function DailyPreviewComposer({
         editorPress.current = event.nativeEvent;
       }}
     >
+      {publishSlot &&
+        !expanded &&
+        createPortal(
+          <button
+            ref={mobilePrompt}
+            type="button"
+            className={styles.mobilePublish}
+            aria-controls={editorId}
+            onClick={open}
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4" />
+            </svg>
+            {hasDraft ? '继续编辑' : '发日常'}
+          </button>,
+          publishSlot
+        )}
       <div className={styles.publisherPanel} data-visible={!expanded ? '' : undefined} inert={expanded}>
         <div className={styles.publisherPanelContent}>
           <button
