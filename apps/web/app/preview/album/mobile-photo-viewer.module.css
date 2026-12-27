@@ -5,10 +5,12 @@
   max-height: none;
 }
 .viewer {
-  --night: #0c1715;
-  --light: #f7faf5;
-  --accent: #dcf1b9;
-  --glass: rgb(9 21 18 / 85%);
+  /* Keep a dark canvas in either theme, with the site's ink hue and contrast controls. */
+  --night: hsl(from var(--artzoo-shadow) h calc(s * 0.6) 7%);
+  --shade: hsl(from var(--night) h calc(s * 0.5) 3%);
+  --light: color-mix(in srgb, var(--ant-color-white) 75%, var(--cream));
+  --accent: var(--highlight);
+  --glass: color-mix(in srgb, var(--night) 85%, transparent);
   --inset-top: max(0.75rem, env(safe-area-inset-top));
   --inset-bottom: max(1.125rem, env(safe-area-inset-bottom));
   position: relative;
@@ -17,13 +19,21 @@
   overflow: hidden;
   overscroll-behavior: contain;
   color: var(--light);
-  background: radial-gradient(ellipse at center, #1b2d29, var(--night) 80%);
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--night) 91%, var(--light)),
+    var(--night) 80%
+  );
   user-select: none;
   -webkit-user-select: none;
 }
+:global(html[data-theme='dark']) .viewer {
+  --light: color-mix(in srgb, var(--ant-color-white) 75%, var(--artzoo-ink));
+  --accent: color-mix(in srgb, var(--artzoo-primary) 60%, var(--light));
+}
 .viewer[data-immersive],
 .viewer[data-zoomed] {
-  background: #070908;
+  background: var(--shade);
 }
 .stage {
   position: absolute;
@@ -107,7 +117,7 @@
 .header > div {
   display: grid;
   justify-items: center;
-  text-shadow: 0 1px 5px black;
+  text-shadow: 0 1px 5px var(--shade);
 }
 .header strong {
   font-size: 1.0625rem;
@@ -120,7 +130,7 @@
   font-size: 0.8125rem;
 }
 .header button {
-  background: rgb(255 255 255 / 9%);
+  background: color-mix(in srgb, var(--light) 9%, transparent);
 }
 .info,
 .problem {
@@ -170,7 +180,7 @@
 .tools {
   gap: 0.875rem;
   font: 600 0.9375rem/1.2 system-ui;
-  text-shadow: 0 1px 5px black;
+  text-shadow: 0 1px 5px var(--shade);
 }
 .viewer[data-zoomed] .tools {
   background: var(--glass);
@@ -225,7 +235,7 @@
 .map i {
   position: absolute;
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 150px rgb(0 0 0 / 50%);
+  box-shadow: 0 0 0 150px color-mix(in srgb, var(--shade) 50%, transparent);
 }
 @media (orientation: landscape) {
   .viewer {

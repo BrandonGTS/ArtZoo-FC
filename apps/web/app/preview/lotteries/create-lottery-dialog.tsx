@@ -22,6 +22,7 @@ import { errorDetail } from '../client';
 import type { MediaProgress } from '../media-client';
 import { prizeFile, type LotteryDraft, type PrizePhoto } from './lottery-create';
 import { lotteryPublisher, openPublished } from './lottery-create-session';
+import DiscardDraftModal from '../discard-draft-modal';
 import PaperModal, { DialogCloseButton } from '../../../components/ui/paper-modal';
 import DetailModal from '../detail-modal';
 import home from '../home/home-preview.module.css';
@@ -696,6 +697,7 @@ function DraftDialog({ close }: { close(): void }) {
   const { phone, toolbar } = useLotteryPhone(!model.receiptOnly);
   const [current, go] = useState(0);
   const step = model.pending ? 2 : current;
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [validating, check] = useState(false);
   const screen = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -703,13 +705,7 @@ function DraftDialog({ close }: { close(): void }) {
   }, [step, phone]);
   function cancel() {
     if (busy) return;
-    if (
-      phone &&
-      !model.pending &&
-      form.isFieldsTouched() &&
-      !window.confirm('退出后不会保留草稿，确定关闭吗？')
-    )
-      return;
+    if (phone && !model.pending && form.isFieldsTouched()) return setDiscardOpen(true);
     close();
   }
   function locateError() {
@@ -777,7 +773,7 @@ function DraftDialog({ close }: { close(): void }) {
         {model.offline && <p role="status">已离线，请联网后重试。</p>}
       </PaperModal>
     );
-  const secondary = removePrize !== null;
+  const secondary = removePrize !== null || discardOpen;
   return (
     <ConfigProvider locale={zhCN}>
       <DetailModal
@@ -905,6 +901,12 @@ function DraftDialog({ close }: { close(): void }) {
           )}
         </Form>
       </DetailModal>
+      <DiscardDraftModal
+        open={discardOpen}
+        title="放弃本次抽奖草稿？"
+        onCancel={() => setDiscardOpen(false)}
+        onDiscard={close}
+      />
     </ConfigProvider>
   );
 }

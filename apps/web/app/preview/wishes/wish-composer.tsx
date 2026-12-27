@@ -3,6 +3,7 @@
 import { Button, Input, Select, ConfigProvider } from 'antd';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useHydrated } from '../../../components/account/use-hydrated';
+import DiscardDraftModal from '../discard-draft-modal';
 import PaperModal from '../../../components/ui/paper-modal';
 import home from '../home/home-preview.module.css';
 import { usePreviewAccount } from '../profile/preview-account';
@@ -273,6 +274,7 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
     access.signed ? 'wishes/detail?id=' + encodeURIComponent(id) : null,
     access.accountId
   );
+  const [discardOpen, setDiscardOpen] = useState(false);
   const editForm = useRef<HTMLFormElement>(null);
   function cancelEdit() {
     const form = editForm.current;
@@ -283,7 +285,7 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
         fields.get('time') !== data.time ||
         fields.get('body') !== data.body ||
         form.dataset.changed === 'true';
-      if (dirty && !window.confirm('放弃未保存的心愿修改？')) return;
+      if (dirty) return setDiscardOpen(true);
     }
     close();
   }
@@ -294,6 +296,10 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
       <PaperModal
         open
         title="编辑心愿单"
+        keyboard={!discardOpen}
+        mask={{ closable: !discardOpen }}
+        focusable={{ trap: !discardOpen }}
+        wrapProps={{ inert: discardOpen }}
         width="40rem"
         onCancel={cancelEdit}
         className={home.previewDialog + ' ' + styles.root + (ready ? ' ' + styles.editModal : '')}
@@ -319,6 +325,12 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
           <p>只有作者能修改这张心愿单。</p>
         )}
       </PaperModal>
+      <DiscardDraftModal
+        open={discardOpen}
+        title="放弃心愿修改？"
+        onCancel={() => setDiscardOpen(false)}
+        onDiscard={close}
+      />
     </ConfigProvider>
   );
 }
