@@ -395,6 +395,10 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
         ref={viewportRef}
         role={isPreviewOtherPage(page) ? undefined : 'main'}
       >
+        <div className="site-backdrop" aria-hidden="true">
+          <div className="backdrop-paper" />
+          <div className="backdrop-animals" />
+        </div>
         <div className={styles.scrollHint} data-edge={edge} role="status">
           <div
             className={styles.scrollHintContent}

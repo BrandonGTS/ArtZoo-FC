@@ -1,5 +1,4 @@
 :global(html):has(.preview) {
-  --artzoo-page: var(--preview-page, #f2f2e8);
   --artzoo-body-font: system-ui, 'Microsoft YaHei', sans-serif;
 
   scrollbar-gutter: auto;
@@ -20,9 +19,6 @@
   --activity-participation-surface: color-mix(in oklab, var(--line) 24%, var(--activities-paper));
 }
 
-:global(html[data-theme='dark']):has(.preview) {
-  --preview-page: #121d19;
-}
 :global(html[data-theme='dark']) :is(.preview, .previewDialog) {
   --activities-paper: var(--artzoo-surface);
   --cream: #1e3028;
@@ -306,6 +302,51 @@
   min-inline-size: 0;
   block-size: 100dvh;
   overflow: clip;
+  isolation: isolate;
+}
+
+/* Keep one background behind both screens during page transitions. */
+.previewViewport :global(.site-backdrop) {
+  position: absolute;
+}
+
+.previewViewport :global(.backdrop-animals) {
+  background-position: -65px 21px;
+}
+
+:global(html[data-theme='dark']) .previewViewport :global(.backdrop-paper) {
+  opacity: 0.035;
+}
+
+:global(html[data-theme='dark']) .previewViewport :global(.backdrop-animals) {
+  opacity: 0.105;
+}
+
+.preview[data-active-page='home'] :global(.backdrop-animals) {
+  mask-image: linear-gradient(to top, transparent, black 4rem);
+}
+
+@media (width < 37.5rem) {
+  .previewViewport :global(.backdrop-animals) {
+    background-size: 440px 440px;
+    background-position: 207px 26px;
+  }
+
+  .preview[data-active-page='home'] :global(.backdrop-animals) {
+    opacity: 0.12;
+    mask-image: linear-gradient(to top, transparent 2rem, black 6rem);
+  }
+
+  /* Mobile feeds place body text directly on the paper. */
+  .preview:not([data-active-page='home']) :global(.backdrop-animals) {
+    opacity: 0.05;
+  }
+}
+
+@media (forced-colors: active) {
+  .previewViewport :global(.site-backdrop) {
+    display: none;
+  }
 }
 
 .previewScreen {
@@ -314,7 +355,6 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  background: var(--paper);
   transform: translateY(0);
 }
 
@@ -382,7 +422,6 @@
   place-items: center;
   block-size: var(--peek-size);
   padding-inline: var(--page-inset);
-  background: var(--cream);
   color: var(--ink);
   font-size: 0.875rem;
   text-align: center;
