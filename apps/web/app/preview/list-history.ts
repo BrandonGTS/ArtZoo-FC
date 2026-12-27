@@ -46,12 +46,48 @@ export function useListVisit(path: string, account: string, screen: RefObject<HT
   return lists.has(path) ? visit : null;
 }
 
-function trackScroll(list: HTMLElement, visit: Visit, field: string) {
+export function trackScroll(list: HTMLElement, visit: Visit, field: string) {
   const top = Number(visit.fields.get(field) ?? 0);
   const save = () => visit.fields.set(field, list.scrollTop);
-  list.scrollTo({ top, behavior: 'instant' });
-  list.addEventListener('scroll', save);
-  return () => list.removeEventListener('scroll', save);
+  const stop = () => list.removeEventListener('scroll', save);
+  if (top <= list.scrollHeight - list.clientHeight) {
+    list.scrollTo({ top, behavior: 'instant' });
+    list.addEventListener('scroll', save);
+    return stop;
+  }
+  const events = new AbortController();
+  const { signal } = events;
+  const finish = () => {
+    events.abort();
+    sizes.disconnect();
+    children.disconnect();
+    save();
+    list.addEventListener('scroll', save);
+  };
+  // The screen has a fixed height. Its children grow when the data and photos arrive.
+  const restore = () => {
+    if (signal.aborted) return;
+    list.scrollTo({ top, behavior: 'instant' });
+    if (list.scrollHeight - list.clientHeight >= top) finish();
+  };
+  const sizes = new ResizeObserver(restore);
+  const observe = () => {
+    sizes.disconnect();
+    for (const child of list.children) sizes.observe(child);
+    restore();
+  };
+  const children = new MutationObserver(observe);
+  children.observe(list, { childList: true });
+  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+    list.addEventListener(type, finish, { signal, passive: true });
+  }
+  observe();
+  return () => {
+    events.abort();
+    sizes.disconnect();
+    children.disconnect();
+    stop();
+  };
 }
 
 export function useListScroll(ref: RefObject<HTMLDivElement | null>, category: string) {

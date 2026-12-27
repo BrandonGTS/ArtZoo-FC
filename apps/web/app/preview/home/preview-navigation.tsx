@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { homeOverlay } from '../list-navigation';
+import { followDetailBack, homeOverlay, navigationAction } from '../list-navigation';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   type CSSProperties,
@@ -48,6 +48,7 @@ type Presentation = {
 
 export default function PreviewNavigation({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useLayoutEffect(() => followDetailBack(), [pathname]);
   const notice = useSearchParams().get('notice');
   const router = useRouter();
   const { notify, contextHolder } = useFeedbackMessage();
@@ -64,7 +65,10 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
   const screenRef = useRef<HTMLDivElement>(null);
   const visit = useListVisit(standalone ? pathname : page.href, accountId, screenRef);
   const outgoingRef = useRef<HTMLDivElement>(null);
+  const transition = useRef<{ origin: PreviewPage; stop(): void } | null>(null);
   const navigation = useRef<{
+    origin: PreviewPage;
+    latest: PreviewPage;
     destination: PreviewPage;
     rollback: number;
     from: PreviewPage;
@@ -107,11 +111,23 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
   }, []);
 
   const moveTo = useCallback(
-    (destination: PreviewPage) => {
-      if (navigation.current || screenRef.current?.inert) return;
+    (destination: PreviewPage, origin?: PreviewPage) => {
       if (!canNavigate(notify)) return closeHint();
+      if (navigation.current) {
+        navigation.current.latest = destination;
+        return;
+      }
+      const running = transition.current;
+      const start = origin ?? running?.origin;
+      const action = navigationAction(page.href, destination.href, start?.href);
+      if (action === 'ignore') return;
+      running?.stop();
+      if (action === 'back') {
+        window.history.back();
+        return;
+      }
       const screen = screenRef.current;
-      if (destination === page) {
+      if (action === 'reselect') {
         closeHint();
         if (detail) router.push(destination.href, { scroll: false });
         screen?.scrollTo({ top: 0 });
@@ -145,6 +161,8 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
         snapshot.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
       }
       navigation.current = {
+        origin: start ?? page,
+        latest: destination,
         destination,
         rollback,
         from: page,
@@ -155,7 +173,8 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
           screen && viewport ? screen.getBoundingClientRect().top - viewport.getBoundingClientRect().top : 0
       };
       setPresentation((current) => ({ ...current, destination }));
-      router.push(destination.href, { scroll: false });
+      if (action === 'replace') router.replace(destination.href, { scroll: false });
+      else router.push(destination.href, { scroll: false });
     },
     [closeHint, detail, page, router, notify, accountId]
   );
@@ -169,6 +188,11 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
     if (!pending || (pending.from === page && pending.account === accountId && !standalone)) return;
     window.clearTimeout(pending.rollback);
     navigation.current = null;
+    // Collapse clicks received while the first route was still loading into its entry.
+    if (pending.destination === page && pending.account === accountId && !detail && pending.latest !== page) {
+      moveTo(pending.latest, pending.origin);
+      return;
+    }
     const viewport = viewportRef.current;
     const incoming = screenRef.current;
     const layer = outgoingRef.current;
@@ -217,13 +241,16 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
 
     incoming.inert = true;
     const clear = () => {
+      if (transition.current?.stop !== clear) return;
+      transition.current = null;
       incoming.inert = false;
       screen.remove();
       for (const animation of animations) animation.cancel();
     };
+    transition.current = { origin: pending.origin, stop: clear };
     void enter.finished.then(clear, clear);
     return clear;
-  }, [page, pageIndex, accountId, detail, standalone]);
+  }, [page, pageIndex, accountId, detail, standalone, moveTo]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -387,7 +414,7 @@ export default function PreviewNavigation({ children }: { children: ReactNode })
         page={standalone ? undefined : page}
         navRef={navRef}
         highlightRef={highlightRef}
-        onNavigate={standalone ? (target) => router.push(target.href) : moveTo}
+        onNavigate={standalone ? (target) => router.push(target.href) : (target) => moveTo(target)}
       />
 
       <div
