@@ -30,7 +30,7 @@ export default function WishNotice({ id, replyId, close, onChange }: Props) {
         width="50rem"
         closable={false}
         onCancel={close}
-        className={home.previewDialog + ' ' + styles.root}
+        className={home.previewDialog + ' ' + styles.root + ' ' + styles.readModal}
         classNames={{ container: styles.notice, header: home.visuallyHidden }}
         afterOpenChange={show}
       >

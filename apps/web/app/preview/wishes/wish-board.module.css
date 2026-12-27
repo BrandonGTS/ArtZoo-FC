@@ -1329,13 +1329,7 @@
 }
 
 .heading > header {
-  margin-block-end: 0.85rem;
-  grid-template-rows: [toolbar] auto [notice-body] minmax(3.125rem, auto) [heading] auto;
-}
-@media (width < 54rem) {
-  .heading > header {
-    grid-template-rows: [toolbar] auto [notice-body] auto [heading] 3.125rem;
-  }
+  margin-block-end: 2rem;
 }
 
 .sign {
@@ -1732,4 +1726,340 @@
 :global(html[data-theme='dark']) .root :is(.boardActions, .sign) {
   --wb-astra-paper: #faf2df;
   --wb-ink: #163c30;
+}
+
+@media (width < 37.5rem) {
+  .root :global(.wb-board) {
+    block-size: clamp(22rem, calc(100svh - 10.75rem - env(safe-area-inset-bottom)), 54rem);
+  }
+  .root :global(.wb-papers) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: clamp(9.75rem, calc((100% - 1.625rem) / 3), 14rem);
+    align-content: start;
+    gap: 0.8125rem 0.625rem;
+    padding: 0.625rem;
+    margin-block-start: 1.25rem;
+    margin-block-end: var(--wb-actions-height);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overflow-anchor: none;
+    scroll-padding-block: 0.625rem;
+  }
+  .root :global(.wb-papers) > :global(.wb-empty) {
+    grid-column: 1 / -1;
+    align-self: center;
+  }
+  .root :global(.wb-papers) > :global(.wb-note)[data-paper] {
+    position: relative;
+    inset: auto;
+    inline-size: 100%;
+    min-block-size: 0;
+    rotate: calc(var(--wb-rest-angle) * 0.45);
+  }
+  .root :global(.wb-board) :global(.wb-note-open):enabled {
+    cursor: pointer;
+  }
+  /* The desktop hover scale can overflow the narrow grid gutters. */
+  .root
+    :global(.wb-papers)
+    :global(.wb-note):has(> :global(.wb-note-open):enabled:hover)
+    :global(.wb-paper-face) {
+    transform: none;
+  }
+  .root :global(.wb-board) :global(.wb-paper-face) {
+    padding: 0.5625rem;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .root :global(.wb-board) :global(.wb-note-summary):has([data-note-picture]:not([hidden])) {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    gap: 0.3125rem;
+  }
+  .root :global(.wb-board) :global(.wb-note-picture) {
+    aspect-ratio: auto;
+    block-size: 100%;
+  }
+  .root :global(.wb-board) :global(.wb-note) h2[data-note-title] {
+    font-size: clamp(0.875rem, 4.5cqi, 1rem);
+    line-height: 1.3;
+  }
+  .root :global(.wb-board) .noteFooter {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+  }
+  .root :global(.wb-board) :global(.wb-note-hook),
+  .root :global(.wb-board) .noteAuthor {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .root :global(.wb-board) :global(.wb-note-hook) {
+    flex: none;
+  }
+  .root :global(.wb-board) .noteAuthor {
+    min-inline-size: 0;
+    letter-spacing: normal;
+  }
+}
+
+.dock {
+  display: contents;
+}
+.grip,
+.replyShortcut {
+  display: none;
+}
+
+@media (width < 37.5rem),
+  (pointer: coarse) and (orientation: landscape) and (height <= 31rem) and (width < 60rem) {
+  /* Let fixed paper layers use the viewport rather than the page transition transform. */
+  :global([data-preview-page]):has(
+    .root [data-board] > :is([data-detail-layer], [data-compose-layer]):not([hidden])
+  ) {
+    transform: none;
+    overflow: hidden;
+    z-index: 50;
+  }
+  .root :global(.wb-board-frame):has(:is([data-detail-layer], [data-compose-layer]):not([hidden])) {
+    z-index: 10;
+  }
+  .root :global(.wb-board):has(> :is([data-detail-layer], [data-compose-layer]):not([hidden])) {
+    isolation: auto;
+  }
+  .root :global(.wb-board) > :is([data-detail-layer], [data-compose-layer], [data-flight]) {
+    position: fixed;
+    inset: var(--wish-top, 0px) 0 auto;
+    height: var(--wish-height, 100dvh);
+    padding: 0;
+    z-index: 10;
+    overscroll-behavior: contain;
+  }
+  .root :global(.wb-board) > [data-flight] {
+    z-index: 11;
+  }
+  .root :global(.wb-board) > [data-detail-layer],
+  .root.profileOverlay [data-detail-layer] {
+    align-items: end;
+    padding: 0;
+    background-color: rgb(12 28 22 / 48%);
+  }
+  .root:is(.editModal, .readModal):global(.ant-modal) {
+    position: fixed;
+    inset: var(--wish-top, 0px) 0 auto;
+    width: 100% !important;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    max-height: none;
+  }
+  .root:is(.readModal, .editModal):global(.ant-modal) .notice:global(.ant-modal-container) {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+  }
+  .root.readModal:global(.ant-modal) {
+    height: fit-content;
+    top: auto !important;
+    bottom: calc(100dvh - var(--wish-height, 100dvh) - var(--wish-top, 0px));
+  }
+  .root :is([data-detail], [data-editor]) {
+    --sheet-bar: #fbf2da;
+    --sheet-edge: color-mix(in srgb, var(--wb-ink) 17%, transparent);
+    --sheet-base: max(0.75rem, env(safe-area-inset-bottom));
+    --sheet-side: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right));
+    --sheet-foot: calc(3.5rem + var(--sheet-base));
+  }
+  :global(html[data-theme='dark']) .root :is([data-detail], [data-editor]) {
+    --sheet-bar: color-mix(in srgb, var(--artzoo-dialog) 85%, #805732);
+    background:
+      linear-gradient(145deg, rgb(39 36 29 / 94%), rgb(30 34 29 / 97%)),
+      var(--wb-art-vellum) center/cover;
+  }
+  .root.root [data-detail] {
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    block-size: min(calc(var(--wish-height, 100dvh) - env(safe-area-inset-top)), max(88dvh, 26rem));
+    border-radius: 1.45rem 1.45rem 0 0;
+  }
+  .root [data-detail] :global(.wb-detail-scroll) {
+    padding: 0 var(--sheet-side) 1rem;
+    flex: 1;
+    scroll-padding-block: 4rem 1rem;
+  }
+  .root [data-detail] :global(.wb-detail-scroll):has(.dock) {
+    margin-bottom: var(--sheet-foot);
+  }
+  .root [data-detail] :global(.wb-detail-toolbar) {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin-inline: calc(-1 * var(--sheet-side));
+    padding: 0.625rem var(--sheet-side) 0.125rem;
+    min-height: 3.75rem;
+    background: var(--sheet-bar);
+    border-bottom: 1px solid var(--sheet-edge);
+  }
+  .root [data-back] {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .grip {
+    display: flex;
+    justify-content: center;
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 30%;
+    height: 2.75rem;
+    touch-action: none;
+  }
+  .grip::before {
+    content: '';
+    width: 2.625rem;
+    height: 4px;
+    margin-top: 0.55rem;
+    background: var(--wb-muted);
+    opacity: 0.5;
+    border-radius: 4px;
+  }
+  .root [data-detail] :global(.wb-detail-heading) {
+    margin-block: 1rem 0.875rem;
+  }
+  .root [data-detail] :global(.wb-detail-heading) h2 {
+    margin-bottom: 0.375rem;
+  }
+  .root [data-detail] .participation {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    margin: 1rem 0;
+    padding: 0.5rem 0;
+    border-block: 1px solid var(--sheet-edge);
+  }
+  .root [data-detail] .participation h3 {
+    font-size: 0.9375rem;
+  }
+  .root [data-detail] :global(.wb-actions):not(:has(:global(.wb-cancel))) {
+    display: contents;
+  }
+  .root [data-detail] .dock,
+  .root [data-editor] :global(.wb-compose-actions) {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    block-size: var(--sheet-foot);
+    padding: 0.75rem var(--sheet-side) var(--sheet-base);
+    background: var(--sheet-bar);
+    border-top: 1px solid var(--sheet-edge);
+  }
+  .root [data-detail] .dock {
+    justify-content: flex-end;
+  }
+  /* Only the top-level composer belongs in the dock. Nested replies stay with their comment. */
+  .root [data-detail] :global(.wb-discussion) > div:has([data-reply-prompt]) {
+    position: absolute;
+    z-index: 5;
+    inset: auto calc(var(--sheet-side) + 7.75rem) var(--sheet-base) var(--sheet-side);
+  }
+  .root [data-detail] :global(.wb-discussion) > div[data-expanded]:has([data-reply-prompt]) {
+    inset: auto 0 0;
+    padding: 0.75rem var(--sheet-side) var(--sheet-base);
+    background: var(--sheet-bar);
+    border-top: 1px solid var(--sheet-edge);
+    max-block-size: calc(100% - 3.75rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .root [data-detail]:has(:global(.wb-discussion) > div[data-expanded]) .dock {
+    visibility: hidden;
+  }
+  .root [data-detail] :global(.wb-discussion) > div:has([data-reply-prompt]) > div:not([data-visible]) {
+    display: none;
+  }
+  .root [data-detail] :global(.wb-discussion) > div:has([data-reply-prompt]) > div[data-visible] {
+    transition: none;
+  }
+  .root [data-detail] :global(.wb-discussion) > div [data-reply-prompt],
+  .root [data-detail] .replyShortcut {
+    display: block;
+    flex: 1;
+    text-align: start;
+    border: 0;
+    border-radius: 2rem;
+    background: color-mix(in srgb, var(--wb-ink) 7%, transparent);
+    color: var(--wb-muted);
+    font: inherit;
+    font-size: 0.9375rem;
+    padding: 0 0.875rem;
+    min-height: 44px;
+  }
+  .root [data-detail] :global(.wb-interest) {
+    min-block-size: 44px;
+  }
+  .root.root [data-editor] {
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: none;
+    block-size: var(--wish-height, 100dvh);
+    max-block-size: none;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+  }
+  .root [data-editor] > div {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    padding-bottom: var(--sheet-foot);
+  }
+  .root [data-editor] h2 {
+    padding: calc(1rem + env(safe-area-inset-top)) var(--sheet-side) 1rem;
+    text-align: center;
+    font-size: 1.125rem;
+    background: var(--sheet-bar);
+    border-color: var(--sheet-edge);
+  }
+  .root [data-editor] [data-wish-form] {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 1.125rem var(--sheet-side);
+    scroll-padding-block: 1rem;
+  }
+  .root [data-editor] :global(.wb-compose-fields) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .root [data-editor] :global(.wb-compose-aside) {
+    margin-top: 1rem;
+  }
+  .root [data-editor] :global(.wb-compose-field) > :is(input, textarea, :global(.ant-select)) {
+    min-height: 46px;
+    font-size: 1rem;
+    border-radius: 0.625rem;
+  }
+  .root [data-editor] :global(.wb-compose-field) textarea {
+    min-height: clamp(6rem, 16dvh, 10rem);
+  }
+  .root [data-editor] .cover[data-filled='false'] {
+    aspect-ratio: auto;
+    height: clamp(4.5rem, 13dvh, 8rem);
+  }
+  .root [data-editor] :global(.wb-compose-actions) button {
+    height: 44px;
+    font-size: 1rem;
+    min-width: 5.5rem;
+  }
+  .root [data-editor] :global(.wb-compose-actions) button:last-child {
+    flex: 1;
+  }
 }

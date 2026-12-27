@@ -12,16 +12,19 @@ import { wishChanged, type Wish } from './wish-session';
 import { useOffline, offlineDraft } from '../use-offline';
 import { PreviewCoverInput, readPreviewImage } from '../preview-cover-input';
 import activity from '../activities/create-activity-dialog.module.css';
+import { usePaperViewport, phoneSheet } from './use-paper-viewport';
 import styles from './wish-board.module.css';
 
 const categories = ['坐骑收集', '高难挑战', '生产采集', '探索冒险', '成就收集', '其他心愿'];
 export default function WishComposer({
   onCancel,
   onSaved,
+  formRef,
   initial
 }: {
   onCancel(): void;
   onSaved(wish: Wish): void | Promise<void>;
+  formRef?: React.Ref<HTMLFormElement>;
   initial?: Wish;
 }) {
   const {
@@ -43,9 +46,12 @@ export default function WishComposer({
   const [reading, setReading] = useState(false);
   const rev = useRef(0);
   const id = useId();
+  const editor = useRef<HTMLElement>(null);
+  usePaperViewport(editor);
   return (
     <section
       className="wb-sheet wb-compose-paper"
+      ref={editor}
       data-editor
       data-surface="vellum"
       role={initial ? 'group' : 'dialog'}
@@ -55,7 +61,11 @@ export default function WishComposer({
       <div>
         <h2 id={id}>{initial ? '编辑心愿单' : '添加心愿单'}</h2>
         <form
+          ref={formRef}
           data-wish-form
+          data-changed={
+            initial && !posted && (category !== initial.category || cover !== (initial.coverUrl ?? ''))
+          }
           autoComplete="off"
           onSubmit={async (event) => {
             event.preventDefault();
@@ -263,6 +273,20 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
     access.signed ? 'wishes/detail?id=' + encodeURIComponent(id) : null,
     access.accountId
   );
+  const editForm = useRef<HTMLFormElement>(null);
+  function cancelEdit() {
+    const form = editForm.current;
+    if (form && data && matchMedia(phoneSheet).matches) {
+      const fields = new FormData(form);
+      const dirty =
+        fields.get('title') !== data.title ||
+        fields.get('time') !== data.time ||
+        fields.get('body') !== data.body ||
+        form.dataset.changed === 'true';
+      if (dirty && !window.confirm('放弃未保存的心愿修改？')) return;
+    }
+    close();
+  }
   if (!hydrated) return <p role="status">正在加载心愿…</p>;
   const ready = data?.mine && !error;
   return (
@@ -271,14 +295,20 @@ export function WishEdit({ id, close }: { id: string; close(): void }) {
         open
         title="编辑心愿单"
         width="40rem"
-        onCancel={close}
-        className={home.previewDialog + ' ' + styles.root}
+        onCancel={cancelEdit}
+        className={home.previewDialog + ' ' + styles.root + (ready ? ' ' + styles.editModal : '')}
         classNames={ready ? { container: styles.notice, header: home.visuallyHidden } : undefined}
         closable={!ready}
         footer={null}
       >
         {ready ? (
-          <WishComposer key={data.id} initial={data} onCancel={close} onSaved={close} />
+          <WishComposer
+            key={data.id}
+            formRef={editForm}
+            initial={data}
+            onCancel={cancelEdit}
+            onSaved={close}
+          />
         ) : loading ? (
           <p role="status">正在读取…</p>
         ) : error ? (
