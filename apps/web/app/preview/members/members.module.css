@@ -88,7 +88,7 @@
   border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
   border-radius: clamp(0.9rem, 4.6cqi, 1.35rem);
   overflow: hidden;
-  box-shadow: 0 4px 10px color-mix(in srgb, var(--ink) 7%, transparent);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--artzoo-shadow) 7%, transparent);
   padding-bottom: clamp(0.625rem, 3.2cqi, 0.975rem);
 }
 .banner {
@@ -110,7 +110,7 @@
   margin-top: calc(-0.54 * var(--portrait) - 1.2em);
   border: clamp(0.2rem, 1cqi, 0.3rem) solid var(--artzoo-surface);
   border-radius: 50%;
-  box-shadow: 0 0.2rem 0.5rem color-mix(in srgb, var(--ink) 16%, transparent);
+  box-shadow: 0 0.2rem 0.5rem color-mix(in srgb, var(--artzoo-shadow) 16%, transparent);
 }
 .name,
 .card p {

@@ -112,7 +112,7 @@ const compositionOptions = (Object.keys(PARTY_COMPOSITION_LABELS) as PartyCompos
 }));
 const selectClasses = { suffix: styles.selectSuffix };
 const formTokens = {
-  '--activity-form-error': controlTheme.token.colorError,
+  '--activity-form-error': 'var(--artzoo-error)',
   '--activity-form-control-height': controlTheme.token.controlHeight
     ? controlTheme.token.controlHeight + 'px'
     : undefined
@@ -812,7 +812,7 @@ export default function CreateActivityDialog({
         <form
           id={formId}
           ref={measureCard}
-          className={styles.grid}
+          className={styles.grid + ' ' + styles.activityForm}
           style={formTokens}
           onSubmit={publish}
           aria-busy={busy}

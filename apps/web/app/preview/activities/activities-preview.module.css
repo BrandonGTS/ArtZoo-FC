@@ -29,6 +29,11 @@
   background: var(--activities-paper);
 }
 
+:global(html[data-theme='dark']) .calendar {
+  --weekday-label: var(--artzoo-secondary);
+  --weekday-date: var(--ink);
+  --weekend: var(--artzoo-error);
+}
 .calendarHeader {
   display: flex;
   align-items: center;
@@ -97,6 +102,11 @@
 }
 
 @media (width <= 360px) {
+  :global(html[data-theme='dark']) .calendar {
+    --weekday-label: var(--artzoo-secondary);
+    --weekday-date: var(--ink);
+    --weekend: var(--artzoo-error);
+  }
   .calendarHeader {
     column-gap: 0.25rem;
   }
@@ -357,7 +367,7 @@
 @media (hover: hover) and (pointer: fine) {
   .activityCover > .detailTrigger:hover:not(:active) {
     background-color: color-mix(in srgb, var(--highlight) 76%, var(--cream));
-    box-shadow: 0 0.25rem 0.625rem color-mix(in srgb, var(--ink) 24%, transparent);
+    box-shadow: 0 0.25rem 0.625rem color-mix(in srgb, var(--artzoo-shadow) 24%, transparent);
   }
 }
 
@@ -470,6 +480,11 @@
     padding-block: clamp(0.875rem, 1.5vw, 1.5625rem);
   }
 
+  :global(html[data-theme='dark']) .calendar {
+    --weekday-label: var(--artzoo-secondary);
+    --weekday-date: var(--ink);
+    --weekend: var(--artzoo-error);
+  }
   .calendarHeader {
     margin-block-end: clamp(0.5rem, 1.1vw, 1rem);
   }
@@ -508,4 +523,13 @@
   .activitySlide {
     grid-template-rows: var(--activity-cover-height) auto;
   }
+}
+
+:global(html[data-theme='dark']) .activityCard {
+  --ink: #284737;
+  --cream: #e1efdf;
+  --line: #b8cebf;
+  --highlight: #bbdf9d;
+  --wish: #c9e6af;
+  --cover: #628771;
 }

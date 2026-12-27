@@ -1,6 +1,5 @@
 'use client';
 
-import { artzooTheme } from '../../../components/astra-theme';
 import { Button, ConfigProvider } from 'antd';
 import dynamic from 'next/dynamic';
 import { useId, useRef, useState } from 'react';
@@ -66,7 +65,7 @@ function usePhotoPage(record: Album) {
 export function HomePhoto({ id }: { id: string }) {
   const selected = useAlbumRead<Album>('albums/detail?id=' + encodeURIComponent(id));
   return (
-    <ConfigProvider theme={artzooTheme}>
+    <ConfigProvider>
       {selected.data ? (
         <FeaturedPhoto album={selected.data} />
       ) : (

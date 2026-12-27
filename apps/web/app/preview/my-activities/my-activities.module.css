@@ -45,7 +45,7 @@
   color: var(--ink);
   background: var(--activities-paper);
   font-weight: 700;
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 13%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--artzoo-shadow) 13%, transparent);
 }
 .period button:focus-visible {
   outline: 2px solid var(--artzoo-primary);

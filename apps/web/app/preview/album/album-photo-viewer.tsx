@@ -107,7 +107,9 @@ export default function AlbumPhotoViewer({
       style={{ maxWidth: 'none' }}
       className={`${home.previewDialog} ${styles.viewer}`}
       styles={{
-        mask: { backgroundColor: 'color-mix(in srgb, var(--artzoo-text) 78%, transparent)' },
+        mask: {
+          backgroundColor: 'var(--artzoo-photo-mask, color-mix(in srgb, var(--artzoo-text) 78%, transparent))'
+        },
         container: { background: 'transparent', padding: 0, border: 0, boxShadow: 'none' },
         body: { padding: 0 }
       }}

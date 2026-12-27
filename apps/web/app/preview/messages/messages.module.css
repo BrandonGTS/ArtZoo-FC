@@ -126,7 +126,7 @@
   border-radius: clamp(0.85rem, 1.5vw, 1.45rem);
   border: 1px solid var(--line);
   overflow: hidden;
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--artzoo-shadow) 6%, transparent);
 }
 .row {
   --pad: clamp(1.8rem, 3vw, 3.375rem);

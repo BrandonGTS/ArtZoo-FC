@@ -76,3 +76,12 @@
     position: static;
   }
 }
+
+:global(html[data-theme='dark']) .form .summary {
+  background: var(--artzoo-field);
+  color: var(--artzoo-ink);
+  box-shadow: inset 0 0 0 1px var(--artzoo-dialog-line);
+  --photo: var(--artzoo-fill);
+  --cover: var(--artzoo-primary);
+  --cream: var(--artzoo-page);
+}

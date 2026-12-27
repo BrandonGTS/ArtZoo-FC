@@ -1,7 +1,6 @@
 'use client';
 import { Button, ConfigProvider } from 'antd';
 import { useState, useRef, useLayoutEffect, useEffect, type FormEvent, type ReactNode } from 'react';
-import { artzooTheme } from '../../../components/astra-theme';
 import { useInbox, usePreviewAccount } from '../profile/preview-account';
 import { useOffline } from '../use-offline';
 import { errorDetail } from '../client';
@@ -151,7 +150,7 @@ export function ActivityConfirmation({
         }
       }}
     >
-      <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+      <ConfigProvider button={{ autoInsertSpace: false }}>
         <form
           className={styles.registrationForm}
           onSubmit={submit}

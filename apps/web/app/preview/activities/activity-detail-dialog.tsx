@@ -6,7 +6,6 @@ import { type CSSProperties, type PointerEvent, useId, useLayoutEffect, useRef, 
 import { usePreviewAccount } from '../profile/preview-account';
 import { DialogCloseButton } from '../../../components/ui/paper-modal';
 import OperationMenu from '../../../components/operation-menu';
-import { artzooTheme } from '../../../components/astra-theme';
 import homeStyles from '../home/home-preview.module.css';
 import { formatPreviewDateTime } from '../preview-format';
 import controlStyles from '../preview-icon-controls.module.css';
@@ -246,7 +245,7 @@ function ActivityDialog({ activity, onEdit, onClose, stale }: DetailProps & { on
                 {items.length > 0 && (
                   <ConfigProvider
                     key={menuKey}
-                    theme={artzooTheme}
+
                     button={{ autoInsertSpace: false }}
                     getPopupContainer={() => dialogRef.current ?? document.body}
                   >

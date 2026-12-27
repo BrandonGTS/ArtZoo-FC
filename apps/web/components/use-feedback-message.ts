@@ -85,7 +85,7 @@ export function useFeedbackMessage({
             padding: compact ? '10px min(2.5vw, 16px)' : '10px 16px',
             border: `1px solid ${color}`,
             borderRadius: token.borderRadius,
-            background: { success: '#E5EEDB', error: '#F7E4DC', warning: '#F8EDCE', info: '#E4EEEC' }[type],
+            background: `var(--feedback-${type})`,
             boxShadow: token.boxShadowSecondary,
             cursor: 'pointer'
           },

@@ -24,7 +24,6 @@ import { CollectionSearch, ListPagination } from '../../../components/collection
 import DailyActionIcon from '../../../components/daily/daily-action-icon';
 import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import { PreviewManagementMenu, PreviewDeleteDialog } from '../../../components/content-moderation-dialog';
-import { artzooTheme } from '../../../components/astra-theme';
 import { stickerLabelText } from '../../../components/stickers/sticker-codec';
 import StickerText from '../../../components/stickers/sticker-text';
 import PaperModal from '../../../components/ui/paper-modal';
@@ -700,7 +699,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
             公会日常
           </p>
           <search className={styles.shareSearch} aria-label="日常分享">
-            <ConfigProvider theme={artzooTheme}>
+            <ConfigProvider>
               <CollectionSearch
                 className={styles.searchField}
                 query={query}
@@ -762,7 +761,7 @@ export default function DailyPreviewFeed({ notice, memberId }: { notice?: DailyN
     <AuthorProfiles displayed={memberId}>
       {contextHolder}
       {!notice && cards}
-      <ConfigProvider theme={artzooTheme} button={{ autoInsertSpace: false }}>
+      <ConfigProvider button={{ autoInsertSpace: false }}>
         <PreviewDeleteDialog
           kind={deleteTarget?.replyId ? '回复' : '分享'}
           open={deleteOpen}

@@ -1112,3 +1112,11 @@ button.avatar:is(:hover, :focus-visible) {
   cursor: progress;
   opacity: 0.65;
 }
+
+:global(html[data-theme='dark']) .detailFrame {
+  --cream: var(--artzoo-dialog);
+}
+:global(html[data-theme='dark']) .photos b {
+  background: rgb(3 11 8 / 65%);
+  color: var(--ink);
+}

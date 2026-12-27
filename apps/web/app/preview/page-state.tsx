@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Component, type ComponentProps, type ReactNode } from 'react';
 import { useHydrated } from '../../components/account/use-hydrated';
-import { artzooTheme } from '../../components/astra-theme';
 import { ErrorNotice } from '../../components/account/account-ui';
 
 import { previewRestriction } from './profile/preview-access';
@@ -52,7 +51,7 @@ function StateCard(props: {
         </div>
         <h1>{title}</h1>
         {failure ? (
-          <ConfigProvider theme={artzooTheme}>
+          <ConfigProvider>
             <ErrorNotice message={message} />
           </ConfigProvider>
         ) : (

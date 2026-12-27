@@ -1,4 +1,4 @@
-import type { ThemeConfig } from 'antd';
+import { theme, type ThemeConfig } from 'antd';
 import { controlFocusShadows, selectFocusOutline } from './control-focus-theme';
 export const artzooTheme: ThemeConfig = {
   token: {
@@ -96,5 +96,71 @@ export const artzooTheme: ThemeConfig = {
     Card: { borderRadiusLG: 14, bodyPadding: 24, headerFontSize: 24, headerHeight: 56 },
     Dropdown: { paddingBlock: 4, controlItemBgHover: '#E4EBD8', colorTextLightSolid: '#FFFDF4' },
     Modal: { titleFontSize: 24, titleLineHeight: 34 / 24 }
+  }
+};
+
+export const nightTheme: ThemeConfig = {
+  algorithm: theme.darkAlgorithm,
+  token: {
+    ...artzooTheme.token,
+    colorPrimary: '#a5dbab',
+    colorPrimaryHover: '#bceac1',
+    colorPrimaryActive: '#89c99a',
+    colorTextLightSolid: '#11291f',
+    colorSuccess: '#9bdeb0',
+    colorWarning: '#f6cd86',
+    colorError: '#ffa69b',
+    colorInfo: '#a5dce6',
+    colorText: '#e3ebe2',
+    colorTextHeading: '#ecf5df',
+    colorTextSecondary: '#b6c7ba',
+    colorTextDisabled: '#91a296',
+    colorTextPlaceholder: '#a6b9ae',
+    colorBorder: '#789285',
+    colorBorderSecondary: '#476054',
+    colorSplit: '#476054',
+    colorBgBase: '#121d19',
+    colorBgLayout: '#121d19',
+    colorBgContainer: '#20332b',
+    colorBgElevated: '#263b31',
+    colorBgMask: '#050b09ac',
+    colorBgContainerDisabled: '#304239',
+    colorFillSecondary: '#324b3d',
+    colorLink: '#a5dbab',
+    colorLinkHover: '#bceac1',
+    colorLinkActive: '#89c99a',
+    boxShadow: '0 6px 14px #030b0838',
+    boxShadowSecondary: '0 8px 24px #030b0866'
+  },
+  components: {
+    Input: controlFocusShadows,
+    InputNumber: controlFocusShadows,
+    DatePicker: controlFocusShadows,
+    Select: selectFocusOutline,
+    Button: {
+      primaryColor: '#11291f',
+      defaultBg: '#20332b',
+      defaultColor: '#a5dbab',
+      defaultBorderColor: '#789285',
+      defaultHoverBg: '#324b3d',
+      defaultHoverColor: '#bceac1',
+      defaultActiveBg: '#3c5647',
+      defaultActiveColor: '#ecf5df',
+      defaultShadow: 'none',
+      primaryShadow: 'none',
+      paddingInline: 16,
+      contentFontSize: 16,
+      contentFontSizeLG: 16
+    },
+    Card: artzooTheme.components?.Card,
+    Modal: artzooTheme.components?.Modal,
+    Avatar: { containerSize: 40, textFontSize: 16, colorTextLightSolid: '#ecf5df' },
+    Menu: {
+      itemBg: 'transparent',
+      itemSelectedBg: '#324b3d',
+      itemSelectedColor: '#ecf5df',
+      itemHeight: 40,
+      itemBorderRadius: 12
+    }
   }
 };

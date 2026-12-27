@@ -3,7 +3,6 @@
 import type { DutyGroupKey } from '@artzoo/domain';
 import { ConfigProvider, Tabs } from 'antd';
 import type { ReactNode } from 'react';
-import { artzooTheme } from '../../../components/astra-theme';
 import type { PreviewActivitySeat } from './activities-preview-data';
 import styles from './activity-detail-dialog.module.css';
 
@@ -43,7 +42,7 @@ export default function PreviewActivityTeamTabs({
     return children(numberedSeats);
 
   return (
-    <ConfigProvider theme={artzooTheme}>
+    <ConfigProvider>
       <Tabs
         aria-label={label}
         className={styles.teamTabs}

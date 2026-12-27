@@ -237,7 +237,7 @@
   position: relative;
   display: grid;
   min-width: 0;
-  --wash: color-mix(in srgb, var(--stock) 79%, transparent);
+  --wash: color-mix(in srgb, var(--stock) var(--preview-face-opacity, 79%), transparent);
   background:
     linear-gradient(var(--wash), var(--wash)),
     var(--texture) center/cover;
@@ -335,7 +335,7 @@
   font-size: max(0.8rem, 2.45cqi);
   border-radius: 0 1rem 1rem 0;
   border-left: 2px dashed var(--rule);
-  --wash: color-mix(in srgb, var(--tint) 80%, transparent);
+  --wash: color-mix(in srgb, var(--tint) var(--preview-end-opacity, 80%), transparent);
   --side: left;
   transform-origin: left bottom;
   transition: transform 0.25s;
@@ -356,7 +356,7 @@
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .end:has(.tear:hover:enabled) {
     transform: perspective(40rem) rotateY(-14deg) rotate(2deg);
-    box-shadow: inset 10px 0 22px color-mix(in srgb, var(--ink) 12%, transparent);
+    box-shadow: inset 10px 0 22px color-mix(in srgb, var(--artzoo-shadow) 12%, transparent);
   }
 }
 .end[aria-hidden] {
@@ -646,7 +646,7 @@
     background: linear-gradient(var(--cover) 10%, currentColor 11% 13%, var(--ink) 14%, var(--cover));
     border-radius: 0.15rem 0.15rem 0.45rem 0.45rem;
     box-shadow:
-      inset 0 0 0 2px var(--ink),
+      inset 0 0 0 2px var(--artzoo-shadow),
       0 0.4rem 0.6rem color-mix(in srgb, var(--ink) 27%, transparent);
   }
   [data-winner] .outcome::before {
@@ -778,7 +778,7 @@
 @keyframes tear {
   16% {
     transform: perspective(40rem) rotate(5deg) rotateY(-26deg);
-    box-shadow: inset 1.2rem 0 1.2rem color-mix(in srgb, var(--ink) 18%, transparent);
+    box-shadow: inset 1.2rem 0 1.2rem color-mix(in srgb, var(--artzoo-shadow) 18%, transparent);
   }
   42% {
     transform: translate(calc(var(--drop) * 0.58), calc(var(--slot) - 104%)) rotate(-15deg)

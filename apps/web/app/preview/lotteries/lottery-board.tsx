@@ -17,6 +17,7 @@ import LotteryDialog, { type TicketView } from './lottery-dialog';
 import { lotteryTheme, usePreviewTickets } from './preview-tickets';
 import album from '../album/album-preview.module.css';
 import daily from '../daily/daily-preview.module.css';
+import creation from '../activities/create-activity-dialog.module.css';
 import home from '../home/home-preview.module.css';
 import { EmptyList, MissingState } from '../page-state';
 import PreviewHeader from '../preview-header';
@@ -116,7 +117,7 @@ function Catalog({ announcement }: { announcement: string }) {
         </div>
       </PreviewHeader>
       {contextHolder}
-      <div className={styles.tools + ' ' + styles.palette}>
+      <div className={styles.tools + ' ' + styles.palette + ' ' + creation.createTools}>
         <div className={home.subtitle + ' ' + styles.categories}>
           <CollectionTabs
             variant="secondary"

@@ -2,6 +2,15 @@
 
 :root {
   color-scheme: light;
+  --artzoo-error: #a34335;
+  --artzoo-warning: #79561a;
+  --artzoo-info: #315f67;
+  --artzoo-border: #78816a;
+  --artzoo-shadow: var(--artzoo-ink);
+  --feedback-success: #e5eedb;
+  --feedback-error: #f7e4dc;
+  --feedback-warning: #f8edce;
+  --feedback-info: #e4eeec;
   --artzoo-page: #faf2df;
   --artzoo-ink: #163c30;
   --artzoo-heading: #254b38;
@@ -16,6 +25,39 @@
   --artzoo-body-font: 'Patrick Hand', 'Xiaolai', sans-serif;
 }
 
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --artzoo-page: #121d19;
+  --artzoo-ink: #e1efdf;
+  --artzoo-heading: #ecf5df;
+  --artzoo-text: #e3ebe2;
+  --artzoo-secondary: #b6c7ba;
+  --artzoo-primary: #a5dbab;
+  --artzoo-line: #476054;
+  --artzoo-surface: #20332b;
+  --artzoo-fill: #324b3d;
+  --artzoo-border: #789285;
+  --artzoo-error: #ffa69b;
+  --artzoo-warning: #f6cd86;
+  --artzoo-info: #a5dce6;
+  --artzoo-shadow: #030b08;
+  --artzoo-dialog: #30443e;
+  --artzoo-field: #20332b;
+  --artzoo-photo-mask: rgb(2 8 6 / 90%);
+  --artzoo-dialog-line: #536b60;
+  --artzoo-scrim: rgb(2 9 7 / 76%);
+  --artzoo-dialog-edge:
+    0 0 0 1px rgb(192 225 206 / 29%), 0 8px 24px rgb(0 6 4 / 32%), 0 28px 80px rgb(0 6 4 / 47%);
+  --artzoo-art-fade: radial-gradient(ellipse closest-side, black 22%, rgb(0 0 0 / 86%) 48%, transparent 99%);
+
+  --feedback-success: #1e392b;
+  --feedback-error: #442c2b;
+  --feedback-warning: #403623;
+  --feedback-info: #20373b;
+}
+html[data-theme='dark'] .ant-modal-root .ant-modal-mask {
+  background-color: var(--artzoo-scrim);
+}
 * {
   box-sizing: border-box;
 }
@@ -241,7 +283,7 @@ img {
   min-width: 208px;
   box-sizing: border-box;
   padding: 7px;
-  border: 1px solid #78816a;
+  border: 1px solid var(--artzoo-border);
   border-radius: 12px;
   background: var(--artzoo-surface);
   display: flex;
@@ -281,7 +323,7 @@ img {
   max-width: calc(100vw - 32px);
   padding: 16px;
   background: var(--artzoo-surface);
-  border: 1px solid #78816a;
+  border: 1px solid var(--artzoo-border);
   border-radius: 12px;
   box-shadow: 0 6px 16px rgba(37, 75, 56, 0.18);
 }
@@ -773,7 +815,7 @@ img {
   .ant-select-status-error
 ),
 [data-artzoo-control-focus][aria-invalid='true'] {
-  --artzoo-control-focus-color: #a34335;
+  --artzoo-control-focus-color: var(--artzoo-error);
 }
 [data-artzoo-control-focus]:is(
   .ant-input-status-warning,
@@ -782,7 +824,7 @@ img {
   .ant-picker-status-warning,
   .ant-select-status-warning
 ) {
-  --artzoo-control-focus-color: #79561a;
+  --artzoo-control-focus-color: var(--artzoo-warning);
 }
 /* !important is limited to outline: AntD variants otherwise override it.
    Keyboard focus is explicitly restored below; buttons/links remain native. */

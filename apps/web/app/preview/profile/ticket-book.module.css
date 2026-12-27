@@ -250,3 +250,8 @@
     border: none;
   }
 }
+
+:global(html[data-theme='dark']) .print [data-placeholder] {
+  mask-image: var(--artzoo-art-fade);
+  filter: brightness(0.78) saturate(0.78);
+}

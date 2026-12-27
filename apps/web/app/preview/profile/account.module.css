@@ -122,7 +122,7 @@
   border-radius: 0.75rem;
   background: var(--activities-paper);
   box-shadow:
-    0 5px 20px color-mix(in srgb, var(--ink) 13%, transparent),
+    0 5px 20px color-mix(in srgb, var(--artzoo-shadow) 13%, transparent),
     0 0 0 1px color-mix(in srgb, var(--ink) 7%, transparent);
   overscroll-behavior: contain;
 }
@@ -133,7 +133,7 @@
   max-height: calc(100dvh - 6rem);
   overflow: auto;
   border: var(--rule);
-  box-shadow: 0 6px 20px -5px color-mix(in srgb, var(--ink) 11%, transparent);
+  box-shadow: 0 6px 20px -5px color-mix(in srgb, var(--artzoo-shadow) 11%, transparent);
 }
 
 .info {
@@ -370,7 +370,7 @@
   background: var(--activities-paper);
   border: 1px solid var(--photo);
   border-radius: 1.25rem;
-  box-shadow: 0 6px 24px color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--artzoo-shadow) 18%, transparent);
 }
 .greeting::before {
   content: '';
@@ -388,4 +388,10 @@
   top: auto;
   bottom: -0.55rem;
   transform: rotate(225deg);
+}
+
+:global(html[data-theme='dark']) .popup :is(.menu, .inbox) {
+  --activities-paper: var(--artzoo-dialog);
+  background: var(--artzoo-dialog);
+  box-shadow: var(--artzoo-dialog-edge);
 }

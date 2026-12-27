@@ -8,6 +8,7 @@ import DailyToolbarIcon from '../../../components/daily/daily-toolbar-icon';
 import PaperModal from '../../../components/ui/paper-modal';
 import { usePreviewIdentity } from '../profile/preview-identity';
 import { lotteryTheme } from '../lotteries/preview-tickets';
+import { useAppearance } from '../../../components/appearance';
 import MenuIcon from '../profile/menu-icon';
 import { Icon, usePreviewAccount } from '../profile/preview-account';
 import { menuDialogKeys, profileDialog } from '../profile/profile-dialog';
@@ -24,6 +25,32 @@ const titles = {
 type View = { screen: 'main' | 'password' | 'done' | 'groups' };
 type Exit = 'close' | 'login';
 
+const options = { system: '跟随系统', light: '浅色', dark: '暗色' };
+function AppearanceSettings() {
+  const { mode, select } = useAppearance();
+  return (
+    <fieldset className={s.appearance}>
+      <legend>外观</legend>
+      <div>
+        {(['system', 'light', 'dark'] as const).map((value) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="appearance"
+              value={value}
+              checked={mode === value}
+              onChange={() => select(value)}
+            />
+            <span>
+              <MenuIcon name={value} />
+              {options[value]}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
 function Overview({ show, query }: { show(view: View): void; query: ReturnType<typeof useQqGroups> }) {
   const { viewer, settings } = usePreviewAccount();
   const bound = query.data?.groups.filter((group) => group.binding).map((group) => group.name) ?? [];
@@ -86,6 +113,7 @@ function Overview({ show, query }: { show(view: View): void; query: ReturnType<t
                       : '绑定后，可通过群机器人报名活动。'}
         </p>
       </div>
+      <AppearanceSettings />
     </>
   );
 }
