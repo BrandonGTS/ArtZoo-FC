@@ -2,7 +2,7 @@
 
 import TabPanels from './tab-panels';
 import { useEffect } from 'react';
-import { ConfigProvider } from 'antd';
+import { ConfigProvider, Select } from 'antd';
 import { useSearchParams } from 'next/navigation';
 import { replaceListParam } from '../list-navigation';
 import { CollectionTabs } from '../../../components/collection-controls';
@@ -92,18 +92,21 @@ function Desk({ superAdmin }: { superAdmin: boolean }) {
             activeKey={key}
             onTabChange={choose}
           />
-          <label className={s.select}>
-            {tabLabel(key, label)}
-            <MenuIcon name="down" />
-            <select aria-label="管理栏目" value={key} onChange={(event) => choose(event.target.value)}>
-              {visible.map((item) => (
-                <option key={item.key} value={item.key}>
-                  {item.label}
-                  {counts[item.key] ? '（' + counts[item.key] + '）' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className={s.select}>
+            <Select
+              aria-label="管理栏目"
+              value={key}
+              onChange={choose}
+              showSearch={false}
+              virtual={false}
+              placement="bottomRight"
+              popupMatchSelectWidth={200}
+              listHeight={240}
+              suffixIcon={<MenuIcon name="down" />}
+              classNames={{ popup: { root: home.previewDialog + ' ' + s.sectionMenu } }}
+              options={visible.map((item) => ({ value: item.key, label: tabLabel(item.key, item.label) }))}
+            />
+          </div>
         </div>
       </div>
       <div

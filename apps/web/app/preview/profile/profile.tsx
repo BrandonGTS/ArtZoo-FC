@@ -91,9 +91,9 @@ export default function Profile({
                 </button>
               )}
               {!visitor && (
-                <button onClick={() => setEditor('cover')}>
+                <button className={s.camera} aria-label="更换封面" onClick={() => setEditor('cover')}>
                   <Icon name="camera" />
-                  更换封面
+                  <span>更换封面</span>
                 </button>
               )}
             </div>

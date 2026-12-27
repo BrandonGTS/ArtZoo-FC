@@ -337,3 +337,124 @@
     height: auto;
   }
 }
+
+@media (width < 37.5rem) {
+  .toolbar:has(.filters) {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .toolbar:has(.filters) .heading {
+    gap: 0.5rem;
+  }
+  .toolbar:has(.filters) h1 {
+    font-size: 1.125rem;
+    font-weight: 800;
+  }
+  .toolbar:has(.filters) .heading span {
+    font-size: 0.8125rem;
+    color: var(--artzoo-secondary);
+  }
+  .filters :global(.collection-search) {
+    grid-area: 1/2;
+  }
+  .filters :global(.collection-search input) {
+    font-size: 1rem;
+  }
+  .filters :global(.collection-tabs) {
+    grid-row: 2;
+  }
+  .toolbar .filters :global(.ant-tabs .ant-tabs-nav) {
+    margin: 0;
+  }
+  .toolbar .filters :global(.ant-tabs-tab) {
+    min-height: 2.75rem;
+    font-size: 1rem;
+    font-weight: 750;
+  }
+  .toolbar .filters :global(.collection-search:focus-within) {
+    grid-column: 1/-1;
+  }
+  .toolbar:has(:global(.collection-search:focus-within)) .heading {
+    display: none;
+  }
+  .grid {
+    gap: 0.75rem;
+  }
+  .grid .card {
+    --portrait: clamp(3.5rem, 16cqi, 4rem);
+    display: grid;
+    grid-template-columns: clamp(4.75rem, 24cqi, 6.5rem) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    gap: 0.2rem 0.875rem;
+    padding: 0 0.75rem 0 0;
+    font-size: 0.875rem;
+    border-radius: 1rem;
+  }
+  .grid .banner,
+  .grid .avatar {
+    grid-area: 1/1/-1/2;
+  }
+  .grid .banner {
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .grid .avatar {
+    margin: 0;
+    justify-self: center;
+  }
+  .grid .name,
+  .grid .server,
+  .grid .jobs,
+  .grid .card p {
+    max-width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+  .grid .name {
+    margin-top: 0.625rem;
+    gap: 0.5rem;
+  }
+  .grid .name h2 {
+    font-size: 1.0625rem;
+    line-height: 1.4;
+  }
+  .grid .name span {
+    font-size: 0.75rem;
+    padding-inline: 0.55rem;
+  }
+  .grid .server {
+    font-size: 0.8125rem;
+  }
+  .grid .card p {
+    display: block;
+    text-align: left;
+    height: auto;
+  }
+  .grid .card p span {
+    display: block;
+    width: 100%;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .grid .jobs {
+    --job-size: 1.25rem;
+    gap: 0.3rem;
+    margin: 0.125rem 0 0.625rem;
+  }
+  .grid .jobs:empty {
+    height: 0;
+    margin-top: 0;
+  }
+  .grid .card p:has(span:empty) {
+    height: 0;
+  }
+}
+
+@media (width < 23rem) {
+  .toolbar:has(.filters) .heading {
+    flex-direction: column;
+    align-items: start;
+    gap: 0;
+  }
+}

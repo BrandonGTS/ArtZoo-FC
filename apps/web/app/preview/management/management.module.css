@@ -425,30 +425,69 @@ button.row:focus-visible,
     display: none;
   }
   .select {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    position: relative;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
+    display: block;
+  }
+  .select :global(.ant-select) {
+    width: 10rem;
     min-height: 2.75rem;
-    box-sizing: border-box;
-    border: 1px solid var(--line);
-    border-radius: 3rem;
+    border-radius: 2rem;
+    font-size: 1rem;
     font-weight: 650;
+    background: var(--artzoo-surface);
+    color: var(--ink);
+    border-color: var(--line);
   }
-  .select select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
+  .select :global(.ant-select input) {
+    font-size: 1rem;
   }
-  .select:focus-within {
-    outline: 2px solid var(--artzoo-primary);
-    outline-offset: 2px;
+  .select :global(.ant-select-open) {
+    border-color: var(--ink);
   }
+  .page .select :global(.ant-select.ant-select-open .ant-select-content) {
+    opacity: 1;
+  }
+  .page .select :global(.ant-select .ant-select-suffix) {
+    color: var(--ink);
+    pointer-events: none;
+  }
+  .select :global(.ant-select-open .ant-select-suffix) {
+    transform: rotate(180deg);
+  }
+}
+.sectionMenu:global(.ant-select-dropdown) {
+  --ant-control-item-bg-active-hover: var(--highlight);
+  --ant-select-option-selected-bg: var(--highlight);
+  --ant-select-option-active-bg: color-mix(in srgb, var(--ink) 9%, transparent);
+  background: var(--artzoo-surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  padding: 0.375rem;
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--artzoo-shadow) 18%, transparent);
+}
+.sectionMenu:global(.ant-select-dropdown) :global(.ant-select-item.ant-select-item-option) {
+  display: flex;
+  align-items: center;
+  min-height: 2.875rem;
+  padding: 0.5rem 0.875rem;
+  font: 600 0.9375rem/1.4 var(--artzoo-body-font);
+  color: var(--ink);
+  border-radius: 0.6875rem;
+}
+.sectionMenu:global(.ant-select-dropdown) :global(.ant-select-item.ant-select-item-option-active) {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.sectionMenu:global(.ant-select-dropdown) :global(.ant-select-item.ant-select-item-option-selected) {
+  background: var(--highlight);
+  color: var(--ink);
+}
+.sectionMenu:global(.ant-select-dropdown) :global(.ant-select-item.ant-select-item-option-selected)::after {
+  content: '';
+  width: 0.45rem;
+  height: 0.8rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  margin-right: 0.25rem;
 }
 @media (width<38rem) {
   .field [role='group'] button,
@@ -689,9 +728,8 @@ button.row:focus-visible,
   .page .toolbar h1 {
     white-space: nowrap;
   }
-  .select {
-    gap: 0.2rem;
-    padding-inline: 0.5rem;
+  .select :global(.ant-select) {
+    width: 9.25rem;
   }
   .tabLabel {
     gap: 0.25rem;
