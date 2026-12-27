@@ -6,7 +6,7 @@ import { useListState } from '../list-history';
 import { ConfigProvider } from 'antd';
 import PreviewImage from '../preview-image';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { CollectionSearch, CollectionTabs, ListPagination } from '../../../components/collection-controls';
 import { useFeedbackMessage } from '../../../components/use-feedback-message';
 import { useHydrated } from '../../../components/account/use-hydrated';
@@ -30,6 +30,14 @@ export default function AlbumPreviewContent() {
   const [category, setCategory] = useListState('category', '全部');
   const [query, setQuery] = useListState('query', '');
   const appliedQuery = query.trim();
+  const [searchOpen, setSearchOpen] = useState(!!appliedQuery);
+  const searchId = useId();
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const searchBox = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (searchOpen && searchToggle.current === document.activeElement)
+      searchBox.current?.querySelector('input')?.focus({ preventScroll: true });
+  }, [searchOpen]);
   const params = useSearchParams();
   const [page, turn] = useListState('albumPage', 1);
   const { access } = usePreviewAccount();
@@ -116,13 +124,10 @@ export default function AlbumPreviewContent() {
                   公会相册
                 </h1>
               )}
-              <div className={home.title + ' ' + daily.title} lang="en" aria-hidden="true">
-                Guild <em>Album</em>
-              </div>
               <div className={styles.categoryLine}>
                 <CollectionTabs
                   variant="secondary"
-                  className={styles.categories}
+                  className={styles.categories + ' ' + home.headingTabs}
                   tabs={categories}
                   activeKey={category}
                   onTabChange={(next) => {
@@ -132,7 +137,41 @@ export default function AlbumPreviewContent() {
                   }}
                 />
               </div>
+              <button
+                ref={searchToggle}
+                className={styles.searchToggle}
+                type="button"
+                aria-label={searchOpen ? '收起搜索' : '展开搜索'}
+                aria-controls={searchId}
+                aria-expanded={searchOpen}
+                data-filtered={!!appliedQuery || undefined}
+                onClick={() => setSearchOpen(!searchOpen)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="19"
+                  height="19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d={searchOpen ? 'M5 5l14 14M19 5L5 19' : 'M17 17l5 5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0'}
+                  />
+                </svg>
+              </button>
               <search
+                ref={searchBox}
+                id={searchId}
+                data-open={searchOpen || undefined}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && searchToggle.current?.offsetWidth) {
+                    setSearchOpen(false);
+                    searchToggle.current.focus();
+                  }
+                }}
                 className={daily.shareSearch + ' ' + styles.tools + ' ' + creation.createTools}
                 aria-label="相册"
               >
@@ -151,7 +190,9 @@ export default function AlbumPreviewContent() {
                   placeholder="搜索相册"
                 />
                 {access.signed && (
-                  <NewButton onClick={() => edit({ account: access.accountId })}>创建相册</NewButton>
+                  <NewButton onClick={() => edit({ account: access.accountId })}>
+                    <span className={styles.createLabel}>创建相册</span>
+                  </NewButton>
                 )}
               </search>
             </div>
@@ -203,7 +244,24 @@ export default function AlbumPreviewContent() {
                     <span className={styles.caption}>
                       <strong title={item.name}>{item.name}</strong>
                       <span className={styles.meta}>
-                        {item.date} · {item.count}张
+                        {item.date}
+                        <span className={styles.quantity}>
+                          <span className={styles.separator}> · </span>
+                          <svg
+                            aria-hidden="true"
+                            width="15"
+                            height="15"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          >
+                            <path d="M6 4h15v14H6zM3 8v13h14M6 14l5-5 5 5 2-2 3 3" />
+                          </svg>
+                          {item.count}张
+                        </span>
                       </span>
                     </span>
                   </button>

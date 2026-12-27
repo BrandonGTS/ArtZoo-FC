@@ -117,6 +117,9 @@ export default function AlbumPreviewDetail({
   const titleId = useId();
   const grid = useRef<HTMLUListElement>(null);
   const focusAfterRemoval = useRef<number | null>(null);
+  const [tiles, setTiles] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   const [bulk, setBulk] = useState(false);
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const uploadOpen = !!opened && album.canUpload && !album.uploadsClosed && opened.viewer === expectedViewer;
@@ -268,16 +271,52 @@ export default function AlbumPreviewDetail({
     }
   }
   return (
-    <section aria-labelledby={titleId}>
+    <section className={styles.gallery} aria-labelledby={titleId} data-tiles={bulk || tiles || undefined}>
       {contextHolder}
       <button className={styles.back} type="button" onClick={onBack}>
-        ← 返回{returnTo}
+        <span className={styles.backText}>← 返回{returnTo}</span>
+        <svg
+          aria-hidden="true"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
       </button>
-      <header className={styles.detailHeader}>
+      <header className={styles.detailHeader} data-expanded={expanded || undefined}>
         <div className={styles.detailHeading}>
           <h1 className={styles.galleryTitle} id={titleId}>
             {album.name}
           </h1>
+          {!bulk && album.canUpload && !album.uploadsClosed && (
+            <button
+              className={styles.mobileUpload}
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => toggleUpload(true)}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 16V3m-6 6 6-6M12 3l6 6M4 15v5h16v-5" />
+              </svg>
+              上传照片
+            </button>
+          )}
           {menu.length > 0 ? (
             <div className={`${styles.detailMenu} ${controlStyles.menu}`}>
               <OperationMenu
@@ -296,7 +335,10 @@ export default function AlbumPreviewDetail({
         </div>
         <p className={styles.detailSummary}>
           <span>{album.creator}</span>
-          <span>{album.date}创建</span>
+          <span>
+            {album.date}
+            <span className={styles.created}>创建</span>
+          </span>
           <span>{album.count} 张照片</span>
           {linked && (
             <span>
@@ -307,8 +349,56 @@ export default function AlbumPreviewDetail({
             </span>
           )}
         </p>
+        <div className={styles.galleryTools}>
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? '收起' : '详情'}
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d={expanded ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} />
+            </svg>
+          </button>
+          {!bulk && (
+            <button
+              type="button"
+              aria-label={tiles ? '切换到原比例视图' : '切换到三列视图'}
+              onClick={() => setTiles(!tiles)}
+            >
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              >
+                <path
+                  d={
+                    tiles
+                      ? 'M3 3h18v7H3zM3 14h18v7H3z'
+                      : 'M3 3h4v4H3zM10 3h4v4h-4zM17 3h4v4h-4zM3 10h4v4H3zM10 10h4v4h-4zM17 10h4v4h-4zM3 17h4v4H3zM10 17h4v4h-4zM17 17h4v4h-4z'
+                  }
+                />
+              </svg>
+            </button>
+          )}
+        </div>
         {album.description && <p className={styles.description}>{album.description}</p>}
-        <dl className={styles.permissions}>
+        <dl id={detailsId} className={styles.permissions}>
           <div>
             <dt>可见范围</dt>
             <dd>{ALBUM_VISIBILITY_LABELS[album.visibility]}</dd>
