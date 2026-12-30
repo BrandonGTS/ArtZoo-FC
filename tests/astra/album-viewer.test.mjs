@@ -1,17 +1,9 @@
 import assert from 'node:assert/strict';
 import { test, afterEach } from 'node:test';
 import { errorDetail } from '../../apps/web/components/account/api.ts';
-import { sessionInvalid } from '../../apps/web/app/preview/client.ts';
-import {
-  albumDraft,
-  photoStep,
-  profilePhotosPath,
-  readProfilePhotos
-} from '../../apps/web/app/preview/album/album-viewer-client.ts';
+import { albumDraft, photoStep } from '../../apps/web/app/preview/album/album-viewer-client.ts';
 
 const original = {
-  fetch: globalThis.fetch,
-  window: globalThis.window,
   XMLHttpRequest: globalThis.XMLHttpRequest
 };
 afterEach(() => {
@@ -22,35 +14,9 @@ afterEach(() => {
 });
 const uuid = () => crypto.randomUUID();
 const member = uuid();
-const ok = (data) => Response.json({ ok: true, data });
 const options = () => ({ signal: new AbortController().signal, onProgress: () => {} });
 const validError = (e) => errorDetail(e).code === 'VALIDATION_ERROR';
-const invalid = (e) => errorDetail(e).code === 'SERVICE_UNAVAILABLE';
 const file = (name) => ({ name, data: new File(['photo'], name, { type: 'image/jpeg' }) });
-const row = (position) => {
-  const base = '/api/astra/media/' + uuid() + '/';
-  return {
-    id: uuid(),
-    uploader: member,
-    position,
-    albumId: uuid(),
-    albumName: '相册',
-    name: '照片.jpg',
-    url: base + 'preview',
-    thumbnail: base + 'thumbnail',
-    canDelete: true,
-    canModerate: false
-  };
-};
-const items = Array.from({ length: 25 }, (_, i) => row(i + 1));
-const photos = (page) => ({
-  page,
-  total: 25,
-  totalPages: 3,
-  items: items.slice((page - 1) * 12, page * 12),
-  missing: false
-});
-
 test('global navigation crosses every 24-photo and 12-photo boundary without skipping or wrapping', () => {
   for (const [size, total] of [
     [24, 120],
@@ -86,74 +52,6 @@ test('global navigation crosses every 24-photo and 12-photo boundary without ski
     [1.5, 24, 120, 0]
   ])
     assert.equal(photoStep(...args), null);
-});
-
-test('the member query encodes both ids, and the server may return the page containing a selected photo', async () => {
-  const target = items[23].id;
-  const path = profilePhotosPath(member, 1, target);
-  let captured;
-  globalThis.fetch = async (path, init) => {
-    captured = [path, init.method, init.credentials, init.cache];
-    return ok(photos(2));
-  };
-  assert.deepEqual(await readProfilePhotos(path, options().signal), photos(2));
-  assert.deepEqual(captured, [
-    '/api/astra/albums/profile?memberId=' + member + '&page=1&locate=' + target,
-    'GET',
-    'same-origin',
-    'no-store'
-  ]);
-  const q = new URLSearchParams(profilePhotosPath('x&y=z', 1, '?a=1').split('?')[1]);
-  assert.deepEqual(Object.fromEntries(q), { memberId: 'x&y=z', page: '1', locate: '?a=1' });
-  globalThis.fetch = async () => ok(photos(3));
-  assert.equal(
-    (await readProfilePhotos(profilePhotosPath(member, 3), options().signal)).items[0].position,
-    25
-  );
-});
-
-test('member pages distinguish removal from a malformed response, different uploader, or expired request', async () => {
-  const path = profilePhotosPath(member, 1, uuid());
-  globalThis.fetch = async () => ok({ ...photos(1), missing: true });
-  assert.equal((await readProfilePhotos(path, options().signal)).missing, true);
-  globalThis.fetch = async () => ok(photos(1));
-  await assert.rejects(readProfilePhotos(path, options().signal), invalid);
-  const first = photos(1);
-  for (const bad of [
-    { ...first, totalPages: 2 },
-    { ...first, items: items.slice(0, 13) },
-    { ...first, items: items.slice(0, 10) },
-    { ...first, items: [{ ...items[0], uploader: uuid() }, ...first.items.slice(1)] },
-    { ...first, items: [{ ...items[0], position: 99 }, ...first.items.slice(1)] },
-    { ...first, items: [{ ...items[0], id: items[1].id }, ...first.items.slice(1)] }
-  ]) {
-    globalThis.fetch = async () => ok(bad);
-    await assert.rejects(readProfilePhotos(profilePhotosPath(member, 1), options().signal), invalid);
-  }
-  const stale = new AbortController();
-  globalThis.fetch = async () => {
-    stale.abort();
-    return ok(first);
-  };
-  await assert.rejects(readProfilePhotos(profilePhotosPath(member, 1), stale.signal), { name: 'AbortError' });
-});
-
-test('private photos signal lost access and a transport error stays retryable', async () => {
-  globalThis.window = new EventTarget();
-  let invalidated = 0;
-  window.addEventListener(sessionInvalid, () => invalidated++);
-  const path = profilePhotosPath(member, 1);
-  globalThis.fetch = async () => {
-    throw new Error('offline');
-  };
-  await assert.rejects(
-    readProfilePhotos(path, options().signal),
-    (e) => errorDetail(e).code === 'NETWORK_ERROR'
-  );
-  globalThis.fetch = async () =>
-    Response.json({ ok: false, error: { code: 'FORBIDDEN', message: '无权访问。' } }, { status: 403 });
-  await assert.rejects(readProfilePhotos(path, options().signal), (e) => errorDetail(e).code === 'FORBIDDEN');
-  assert.equal(invalidated, 1);
 });
 
 test('upload validates the owner, count and 180-character names before starting a batch', async () => {

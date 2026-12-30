@@ -1,9 +1,6 @@
-import { isMemberId as isUuid } from '@artzoo/domain';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
 import { AccountApiError } from '../../../components/account/api';
-import { apiRead } from '../client';
 import { createImageBatch, type MediaProgress } from '../media-client';
-import type { PhotoPage } from './album-preview-data';
 
 export type UploadPhoto = { name: string; url: string };
 type Picked = { name: string; data: Blob };
@@ -55,46 +52,4 @@ export function photoStep(page: number, size: number, total: number, index: numb
   const offset = (page - 1) * size + index;
   if (!Number.isSafeInteger(offset) || size <= 0 || page < 1 || offset < 0 || offset >= total) return null;
   return { page: Math.floor(offset / size) + 1, index: offset % size };
-}
-
-export function profilePhotosPath(memberId: string, page: number, locate?: string) {
-  const query = new URLSearchParams({ memberId, page: String(page) });
-  if (locate) query.set('locate', locate);
-  return 'albums/profile?' + query;
-}
-
-export async function readProfilePhotos(path: string, signal: AbortSignal) {
-  const result = await apiRead<PhotoPage>(path, signal);
-  signal.throwIfAborted();
-  const query = new URLSearchParams(path.split('?')[1]);
-  const id = query.get('locate');
-  if (
-    !Array.isArray(result?.items) ||
-    result.items.length > 12 ||
-    typeof result.missing !== 'boolean' ||
-    !Number.isSafeInteger(result.total) ||
-    result.total < 0 ||
-    result.totalPages !== Math.ceil(result.total / 12) ||
-    !Number.isSafeInteger(result.page) ||
-    result.page < 1 ||
-    result.page > Math.max(1, result.totalPages) ||
-    result.items.length !== Math.min(12, result.total - (result.page - 1) * 12) ||
-    new Set(result.items.map((row) => row?.id)).size !== result.items.length ||
-    result.items.some(
-      (row, i) =>
-        typeof row?.id !== 'string' ||
-        !isUuid(row.id) ||
-        typeof row.albumId !== 'string' ||
-        !isUuid(row.albumId) ||
-        (row.uploader !== undefined && row.uploader !== query.get('memberId')) ||
-        typeof row.name !== 'string' ||
-        typeof row.albumName !== 'string' ||
-        typeof row.thumbnail !== 'string' ||
-        typeof row.url !== 'string' ||
-        row.position !== (result.page - 1) * 12 + i + 1
-    ) ||
-    (id && result.missing === result.items.some((row) => row.id === id))
-  )
-    throw new AccountApiError({ code: 'SERVICE_UNAVAILABLE', message: '暂时无法确认照片列表，请重试。' });
-  return result;
 }

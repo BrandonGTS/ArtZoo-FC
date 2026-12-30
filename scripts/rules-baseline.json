@@ -1,7 +1,7 @@
 {
   "说明": "整理前已存在的问题。检查只拦截新增问题；修好一项就从这里删掉一项，数字只能往下改。",
-  "importantCount": 101,
-  "unsafeRawSqlCount": 14,
+  "importantCount": 25,
+  "unsafeRawSqlCount": 0,
   "sourceReadingTests": [],
   "machinePaths": []
 }
