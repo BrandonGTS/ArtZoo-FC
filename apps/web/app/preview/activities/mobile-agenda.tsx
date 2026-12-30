@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import { fromBeijingPicker } from '@artzoo/domain';
 import { formatPreviewDateTime } from '../preview-format';
 import { openDetail } from '../list-navigation';
@@ -22,6 +22,7 @@ export function WeekStrip({
   choose: (day: string) => void;
   expand: () => void;
 }) {
+  const weekId = useId();
   const touch = useRef<{ x: number; y: number } | null>(null);
   const date = formatPreviewDateTime(fromBeijingPicker(selected + 'T00:00'));
   function move(offset: number) {
@@ -71,6 +72,7 @@ export function WeekStrip({
         {days.map((key) => {
           const d = new Date(key),
             info = formatPreviewDateTime(fromBeijingPicker(key + 'T00:00'));
+          const dayLabel = d.getUTCDate() === 1 ? d.getUTCMonth() + 1 + '/1' : d.getUTCDate();
           const items = events.get(key);
           return (
             <button
@@ -78,14 +80,18 @@ export function WeekStrip({
               type="button"
               aria-pressed={key === selected}
               aria-current={key === today ? 'date' : undefined}
-              aria-label={
-                info.date + ' 周' + info.weekday + (items ? '，' + items.map((a) => a.title).join('、') : '')
-              }
+              aria-describedby={weekId + key}
               data-event={items ? '' : undefined}
               onClick={() => choose(key)}
             >
               <small>{info.weekday}</small>
-              <span>{d.getUTCDate() === 1 ? d.getUTCMonth() + 1 + '/1' : d.getUTCDate()}</span>
+              <span>{dayLabel}</span>
+              <small id={weekId + key} hidden>
+                {info.date +
+                  ' 周' +
+                  info.weekday +
+                  (items ? '，' + items.map((a) => a.title).join('、') : '')}
+              </small>
             </button>
           );
         })}

@@ -1,6 +1,7 @@
 import { mediaVariant } from '../media-client';
 import PreviewImage from '../preview-image';
-import { useRef, useState } from 'react';
+import { openDailyPhoto, closeDailyPhoto, historyBelongsToPhoto } from '../list-navigation';
+import { useLayoutEffect, useId, useRef, useState } from 'react';
 import AlbumPhotoViewer from '../album/album-photo-viewer';
 import type { LocalPhoto } from '../preview-photos';
 import styles from './daily-preview.module.css';
@@ -9,6 +10,18 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
   const [index, select] = useState(0);
   const [open, show] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const layer = useId();
+  const [visited, markVisited] = useState(false);
+  const closing = useRef(false);
+  useLayoutEffect(() => {
+    if (!visited) return;
+    const sync = () => {
+      closing.current = false;
+      show(historyBelongsToPhoto(layer));
+    };
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, [layer, visited]);
   if (!photos?.length) return null;
   return (
     <>
@@ -22,6 +35,8 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
               onClick={(e) => {
                 trigger.current = e.currentTarget;
                 select(i);
+                markVisited(true);
+                openDailyPhoto(layer);
                 show(true);
               }}
             >
@@ -45,7 +60,12 @@ export default function PostPhotos({ photos, compact }: { photos?: LocalPhoto[];
         open={open}
         index={index}
         onChange={select}
-        onClose={() => show(false)}
+        onClose={() => {
+          if (closing.current) return;
+          if (!historyBelongsToPhoto(layer)) return show(false);
+          closing.current = true;
+          closeDailyPhoto(layer);
+        }}
         afterClose={() => trigger.current?.focus({ preventScroll: true })}
       />
     </>

@@ -1,5 +1,6 @@
 'use client';
 
+import { preload } from 'react-dom';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
 import { Button } from 'antd';
@@ -72,12 +73,19 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
     [activeSlide, currentAlbum?.key, reduceMotion, select]
   );
 
+  const upcoming = slides[(activeSlide + 1) % slides.length]?.artwork;
   useEffect(() => {
     if (!canRotate) return;
     let timer: number | undefined;
+    let prepare: number | undefined;
     const scheduleRotation = () => {
       window.clearTimeout(timer);
+      window.clearTimeout(prepare);
       if (document.visibilityState !== 'visible') return;
+      prepare = window.setTimeout(() => {
+        if (upcoming && document.visibilityState === 'visible')
+          preload(upcoming, { as: 'image', fetchPriority: 'low' });
+      }, rotationInterval - 1500);
       timer = window.setTimeout(() => {
         if (document.visibilityState !== 'visible') return;
         showSlide((activeSlide + 1) % slides.length);
@@ -88,9 +96,10 @@ export default function AlbumPreview({ empty, covered }: { empty?: boolean; cove
     document.addEventListener('visibilitychange', scheduleRotation);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(prepare);
       document.removeEventListener('visibilitychange', scheduleRotation);
     };
-  }, [activeSlide, canRotate, slides.length, showSlide]);
+  }, [activeSlide, canRotate, slides.length, showSlide, upcoming]);
 
   return (
     <section

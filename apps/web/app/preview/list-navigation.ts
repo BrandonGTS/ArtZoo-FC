@@ -63,24 +63,62 @@ export function openDetail(path: string, browser: Browser = window) {
   });
   browser.history.pushState({ astraList: browser.history.state?.astraList, astraDetail: key }, '', url);
 }
+// Browser Back bypasses the dialog's close handler. Only restore the opener
+// when leaving this detail for its own list, never when dismissing a photo.
+export function followDetailBack() {
+  const key = history.state?.astraDetail;
+  const layer = layers.get(key);
+  if (!layer) return;
+  // React can unmount the detail during the router's own popstate handler.
+  // The route cleanup sees the destination even in that case.
+  return () => {
+    if (location.pathname !== layer.section || history.state?.astraDetail === key) return;
+    requestAnimationFrame(() => {
+      const target = layer.trigger;
+      if (
+        location.pathname === layer.section &&
+        target instanceof HTMLElement &&
+        target.isConnected &&
+        document.activeElement === document.body
+      )
+        target.focus({ preventScroll: true });
+    });
+  };
+}
+
 export function closeDetail(list: string, browser: Browser = window) {
   const { history, location } = browser;
   const key = history.state?.astraDetail;
   if (key && layers.has(key)) {
-    const trigger = layers.get(key)?.trigger;
-    // Back is asynchronous. Restoring focus before popstate lets the still-open
-    // modal trap immediately take it back, then drop it when it unmounts.
-    if (trigger && trigger instanceof HTMLElement) {
-      const restore = () => {
-        if (trigger.isConnected && document.activeElement === document.body)
-          trigger.focus({ preventScroll: true });
-      };
-      window.addEventListener('popstate', () => requestAnimationFrame(restore), { once: true });
-    }
     history.back();
     return;
   }
   const url = new URL(list, location.href);
   if (url.origin === new URL(location.href).origin)
     history.replaceState({ astraList: history.state?.astraList }, '', url);
+}
+
+export function openDailyPhoto(key: string, browser: Browser = window) {
+  const { history, location } = browser;
+  const { astraList, astraDetail, astraAuthors, astraProfilePost, astraLayer } = history.state ?? {};
+  history.pushState(
+    { astraList, astraDetail, astraAuthors, astraProfilePost, astraLayer, astraDailyPhoto: key },
+    '',
+    location.href
+  );
+}
+
+export function closeDailyPhoto(key: string, browser: Browser = window) {
+  if (historyBelongsToPhoto(key, browser)) browser.history.back();
+}
+
+export function historyBelongsToPhoto(key: string, browser: Browser = window) {
+  return browser.history.state?.astraDailyPhoto === key;
+}
+
+// A burst of choices owns one history entry until its transition settles.
+export function navigationAction(current: string, destination: string, origin?: string) {
+  if (destination === current) return origin ? 'ignore' : 'reselect';
+  if (destination === origin) return 'back';
+  return origin ? 'replace' : 'push';
 }

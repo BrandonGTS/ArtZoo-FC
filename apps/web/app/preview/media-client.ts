@@ -1,4 +1,5 @@
 'use client';
+import { requestSignal } from '../../components/shared/request-signal';
 
 import { AVATAR_RULES, isMemberId as isUuid, type ApiResult } from '@artzoo/domain';
 import { PHOTO_RULES } from '@artzoo/media/photo-contract';
@@ -218,8 +219,8 @@ export function createImageBatch(
     }
     if (active) throw new AccountApiError({ code: 'CONFLICT', message: '图片正在上传，请稍候。' });
     const controller = new AbortController();
-    const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal;
-    signal.throwIfAborted();
+    external?.throwIfAborted();
+    const { signal, dispose } = requestSignal(external, undefined, controller);
     active = controller;
     const pending = jobs.filter((job) => !job.result);
     for (const job of pending) job.loaded = 0;
@@ -265,6 +266,7 @@ export function createImageBatch(
       if (failure) throw failure;
       return jobs.map((job) => job.result!);
     } finally {
+      dispose();
       active = undefined;
     }
   }

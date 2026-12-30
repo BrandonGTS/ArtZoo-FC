@@ -6,11 +6,13 @@ import { closeDetail, homeOverlay } from './list-navigation';
 import { getStandalonePage, getPreviewPage, isPreviewOtherPage } from './preview-pages';
 import { MissingState, LoadingState, PreviewPageBody } from './page-state';
 import PreviewContent from './home/preview-content';
-import DailyPreviewContent from './daily/daily-preview-content';
-import AlbumPreviewContent from './album/album-preview-content';
-import ActivitiesPreviewContent, { ActivityRoute } from './activities/activities-preview-content';
+import { loadDaily, loadAlbum, loadActivities } from './page-loaders';
 import PreviewOtherLanding from './other/preview-other-landing';
 
+const DailyPreviewContent = dynamic(loadDaily);
+const AlbumPreviewContent = dynamic(loadAlbum);
+const ActivitiesPreviewContent = dynamic(loadActivities);
+const ActivityRoute = dynamic(() => loadActivities().then((m) => m.ActivityRoute));
 const HomePhoto = dynamic(() => import('./album/album-preview-detail').then((m) => m.HomePhoto));
 const HomeTicket = dynamic(() => import('./lotteries/lottery-board').then((m) => m.HomeTicket));
 const Profile = dynamic(() => import('./profile/profile'), { loading: LoadingState });

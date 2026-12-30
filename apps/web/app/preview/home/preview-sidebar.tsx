@@ -1,5 +1,6 @@
 'use client';
 
+import { preparePage } from '../page-loaders';
 import Link from 'next/link';
 import { useLayoutEffect, type CSSProperties, type RefObject } from 'react';
 import { type PreviewPage, previewPages } from '../preview-pages';
@@ -70,6 +71,9 @@ export default function PreviewSidebar({
               <Link
                 className={styles.navItem}
                 href={destination.href}
+                onPointerEnter={() => preparePage(destination.id)}
+                onPointerDown={() => preparePage(destination.id)}
+                onFocus={() => preparePage(destination.id)}
                 data-preview-nav-page={destination.id}
                 aria-current={page === destination ? 'page' : undefined}
                 onNavigate={(event) => {

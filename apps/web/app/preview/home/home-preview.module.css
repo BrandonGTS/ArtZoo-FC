@@ -1,5 +1,4 @@
 :global(html):has(.preview) {
-  --artzoo-page: var(--preview-page, #f2f2e8);
   --artzoo-body-font: system-ui, 'Microsoft YaHei', sans-serif;
 
   scrollbar-gutter: auto;
@@ -20,9 +19,6 @@
   --activity-participation-surface: color-mix(in oklab, var(--line) 24%, var(--activities-paper));
 }
 
-:global(html[data-theme='dark']):has(.preview) {
-  --preview-page: #121d19;
-}
 :global(html[data-theme='dark']) :is(.preview, .previewDialog) {
   --activities-paper: var(--artzoo-surface);
   --cream: #1e3028;
@@ -306,6 +302,51 @@
   min-inline-size: 0;
   block-size: 100dvh;
   overflow: clip;
+  isolation: isolate;
+}
+
+/* Keep one background behind both screens during page transitions. */
+.previewViewport :global(.site-backdrop) {
+  position: absolute;
+}
+
+.previewViewport :global(.backdrop-animals) {
+  background-position: -65px 21px;
+}
+
+:global(html[data-theme='dark']) .previewViewport :global(.backdrop-paper) {
+  opacity: 0.035;
+}
+
+:global(html[data-theme='dark']) .previewViewport :global(.backdrop-animals) {
+  opacity: 0.105;
+}
+
+.preview[data-active-page='home'] :global(.backdrop-animals) {
+  mask-image: linear-gradient(to top, transparent, black 4rem);
+}
+
+@media (width < 37.5rem) {
+  .previewViewport :global(.backdrop-animals) {
+    background-size: 440px 440px;
+    background-position: 207px 26px;
+  }
+
+  .preview[data-active-page='home'] :global(.backdrop-animals) {
+    opacity: 0.12;
+    mask-image: linear-gradient(to top, transparent 2rem, black 6rem);
+  }
+
+  /* Mobile feeds place body text directly on the paper. */
+  .preview:not([data-active-page='home']) :global(.backdrop-animals) {
+    opacity: 0.05;
+  }
+}
+
+@media (forced-colors: active) {
+  .previewViewport :global(.site-backdrop) {
+    display: none;
+  }
 }
 
 .previewScreen {
@@ -314,7 +355,6 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
-  background: var(--paper);
   transform: translateY(0);
 }
 
@@ -382,7 +422,6 @@
   place-items: center;
   block-size: var(--peek-size);
   padding-inline: var(--page-inset);
-  background: var(--cream);
   color: var(--ink);
   font-size: 0.875rem;
   text-align: center;
@@ -496,6 +535,47 @@
   grid-template: auto 1fr / minmax(0, 1fr);
   min-block-size: 100%;
   padding-block-end: clamp(1rem, 2.8vw, 2.5rem);
+}
+
+.content:has(> .filing) {
+  grid-template-rows: auto 1fr auto;
+  padding-block-end: 0.5rem;
+}
+
+.filing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 0.75rem;
+  padding-block-start: 0.5rem;
+  color: var(--artzoo-secondary);
+  font-size: 0.75rem;
+}
+
+.filing a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.filing a:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (width < 37.5rem) {
+  .filing {
+    flex-direction: column;
+  }
+
+  .filing span {
+    display: none;
+  }
 }
 
 .pageHeader {
@@ -1312,13 +1392,15 @@
   /* Let the header take its natural height and share the remaining screen.
      The minimum rows keep controls usable when the screen is too short. */
   .content:has(> .features) {
-    grid-template-rows: auto minmax(0, 1fr);
     block-size: 100%;
     padding-block-end: 0.75rem;
   }
   .features {
     --feature-gap: clamp(0.625rem, 1.5dvh, 0.875rem);
-    grid-template-rows: minmax(8.5rem, 43fr) minmax(calc(16.5rem + var(--feature-gap)), 57fr);
+    --album-min: 8.5rem;
+    --stack-min: calc(16.5rem + var(--feature-gap));
+    min-block-size: calc(var(--album-min) + var(--feature-gap) + var(--stack-min));
+    grid-template-rows: minmax(var(--album-min), 43fr) minmax(var(--stack-min), 57fr);
   }
   .album {
     aspect-ratio: auto;
