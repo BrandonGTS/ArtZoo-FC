@@ -54,11 +54,12 @@ function baseRefFromArgs() {
 
 const baseline = JSON.parse(readFileSync('scripts/rules-baseline.json', 'utf8'));
 const files = trackedFiles();
+const isMigration = (f) => /^packages\/db\/(?:prisma|astra)\/migrations\//.test(f);
 const isProductCode = (f) =>
   /^(apps|packages|plugins)\//.test(f) &&
   /\.(ts|tsx|mjs|js|cjs|py|css)$/.test(f) &&
   !/\.test\.|\/tests?\//.test(f) &&
-  !f.startsWith('packages/db/prisma/migrations/');
+  !isMigration(f);
 
 // ── 1. 命名：不出现工单号、发布号、schema 号、日期 ─────────────────────
 const NAMING_PATTERNS = [
@@ -72,8 +73,7 @@ const NAMING_PATTERNS = [
   /historical\d+/i,
   /fresh\d{2,}/i
 ];
-const namingExempt = (f) =>
-  f.startsWith('packages/db/prisma/migrations/') || /\/optimized\/[^/]+\.[0-9a-f]{8,}\./.test(f);
+const namingExempt = (f) => isMigration(f) || /\/optimized\/[^/]+\.[0-9a-f]{8,}\./.test(f);
 for (const f of files) {
   if (namingExempt(f)) continue;
   const hit = NAMING_PATTERNS.find((p) => p.test(f));
@@ -190,9 +190,7 @@ if (base) {
     });
 
   // 8a. 已有迁移只增不改
-  const touchedMigrations = changed.filter(
-    (c) => c.path.startsWith('packages/db/prisma/migrations/') && c.status !== 'A'
-  );
+  const touchedMigrations = changed.filter((c) => isMigration(c.path) && c.status !== 'A');
   if (touchedMigrations.length && process.env.ALLOW_MIGRATION_REWRITE !== '1')
     for (const c of touchedMigrations)
       fail(

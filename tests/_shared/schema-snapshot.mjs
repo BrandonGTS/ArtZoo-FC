@@ -9,8 +9,6 @@
 //   以及迁移写入的初始数据（随机 ID 和时间换成占位符，其余原样记录）。
 // 不包含：Prisma 自己的 _prisma_migrations 表（测试和快照都不经过 Prisma 跑迁移）。
 
-import { readFileSync } from 'node:fs';
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const q = (name) => '"' + name.replaceAll('"', '""') + '"';
 
@@ -167,17 +165,6 @@ export async function schemaSnapshot(client) {
     out.push('', `### ${q(t.relname)}（${data.length} 行）`, ...lines);
   }
   return out.join('\n').trim() + '\n';
-}
-
-export const SNAPSHOT_FILE = new URL('../../packages/db/prisma/schema-snapshot.txt', import.meta.url);
-
-/** 读取仓库里保存的快照；文件不存在时返回空字符串。 */
-export function savedSnapshot() {
-  try {
-    return readFileSync(SNAPSHOT_FILE, 'utf8');
-  } catch {
-    return '';
-  }
 }
 
 /**

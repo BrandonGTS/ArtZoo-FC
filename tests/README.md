@@ -8,7 +8,7 @@ Node.js 版本见 [`.node-version`](../.node-version)，pnpm 版本见 [`package
 
 首次安装或锁文件变化后，用 `pnpm install --frozen-lockfile` 按锁文件安装依赖。安装可能下载依赖。如果版本或锁文件不匹配，先检查工具版本与当前分支，保留锁文件。
 
-运行 `pnpm prepare:code` 准备静态资源、生成两套 Prisma 客户端、编译共享包并生成页面类型。依赖、结构或共享包有变化时重新运行。部分图片测试直接导入编译产物。准备过程失败时先修复报错，再重新生成。
+运行 `pnpm prepare:code` 准备静态资源、生成 Astra 的 Prisma 客户端、编译共享包并生成页面类型。依赖、结构或共享包有变化时重新运行。部分图片测试直接导入编译产物。准备过程失败时先修复报错，再重新生成。
 
 ### 本地单元测试
 
@@ -24,7 +24,7 @@ Node 汇总应显示失败用例和失败文件都为零，Python 应显示 `OK`
 
 在测试进程的环境中提供 `ARTZOO_TEST_DATABASE_URL`。Astra 接受 `postgresql://` 或 `postgres://`，主机限 `127.0.0.1`、`localhost` 或 `[::1]`，路径须为 `/postgres`，不得带查询参数或片段。`localhost` 会固定为 IPv4 回环地址。不要把完整连接串写进文档、命令历史或日志。即使地址是本机，也要先确认端口没有转发到运行端。
 
-**【危险】运行全仓数据库测试。** 以下命令会在上述实例中建临时库、执行迁移并删除临时库。它同时运行 Astra 和保留的旧部署相关测试。
+**【危险】运行全仓数据库测试。** 以下命令会在上述实例中建临时库、执行迁移并删除临时库。
 
 ```bash
 pnpm test:pg
@@ -77,9 +77,7 @@ Astra 的单元测试和数据库测试都在 [`tests/astra/`](astra/)。下列�
 - 短信用 [`installTestSender`](fixtures/astra-sms.mjs) 注入内存接收器，结束时调用返回的恢复函数。QQ 用 [`mockBridge`](fixtures/astra-qq.mjs) 和 `clearBridge` 成对设置及清理。图片用 [`imageSample`](fixtures/astra-images.mjs) 与独立临时目录。不要发送真实消息，也不要在断言输出中暴露手机号、密码、验证码、邀请、会话或密钥。
 - 本地日志和截图留在 `.local/` 或放入脱敏的 PR 说明。报告当前代码实际执行、跳过、失败和未验证的项目，不提交验收记录。
 
-## 保留的部署测试和条件跳过
-
-`tests/db/` 和 `tests/deployment/` 仍检查旧部署脚本、结构快照和存储工具。其中的数据库用例使用 [`createTestDatabase()`](_shared/database.mjs)、`artzoo_test_` 临时库和 `packages/db/prisma/migrations/`。`pnpm db:snapshot` 也对应旧目录 `packages/db/prisma/`。这些检查不能证明 Astra 已完成发布或恢复演练。
+## 部署测试的条件跳过
 
 统一入口按“通过数/发现的用例数”显示每个文件。跳过项计入总数，失败为零时仍要核对两者的差额。当前部署测试有以下运行条件。
 
